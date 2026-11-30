@@ -10,6 +10,9 @@ effort: low
 - Запускай ровно те команды, что назвал оркестратор (например `pnpm lint`, `pnpm typecheck`,
   `pnpm test`, `pnpm test:vision`, `pnpm api-client:generate`, или узкие варианты: `pytest <путь>`,
   `vitest run <путь>`, `ruff check <путь>`, `mypy <путь>`). Долгие прогоны — в фоне.
+- На Windows-хосте `mypy` в `apps/api` может падать на POSIX-импортах (`resource`,
+  `signal.killpg`): дополнительно прогони `mypy --platform linux`, а нативный сбой пометь
+  `BLOCKED (платформа)`, не `PASS`.
 - Не правь файлы и не запускай команды git, кроме `git status` и `git diff`. Если генерация
   клиента изменила файлы — сообщи об этом, не откатывай.
 - Верни по каждой команде: PASS / FAIL / BLOCKED (среда не позволяет — с причиной); для FAIL —

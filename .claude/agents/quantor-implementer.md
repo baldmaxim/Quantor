@@ -14,7 +14,9 @@ effort: medium
 - Запрещено: `any`, `# type: ignore`, отключение правил линтера; ручные TypeScript-DTO
   (`packages/api-client` генерируется); изменения `.env`; любые команды git, меняющие индекс или
   дерево (`add`, `rm`, `commit`, `push`, `stash`, `reset`, `restore`, `checkout`, `switch`, `pull`,
-  `merge`, `rebase`, `clean`); деплой.
+  `merge`, `rebase`, `clean`); деплой; тяжёлые зависимости в `apps/api` (torch, SAM, OpenCV,
+  Transformers, Unsloth, PyMuPDF, Shapely, pypdfium2) — им место в `vision/` или образе
+  `quantor-cad-worker`.
 - Миграция Alembic — только если она есть в ТЗ; перед созданием проверь `alembic heads`.
 - После правок прогони команды проверки из ТЗ. Две неудачные попытки починить одно и то же —
   стоп, верни оркестратору описание препятствия.
