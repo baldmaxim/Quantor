@@ -19,6 +19,7 @@ from typing import Any, Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.cad_ai_review import AI_MODEL_KEY, payload_ai_model
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.domain import JobStatus, JobType
@@ -224,6 +225,10 @@ def _walls_payload(
     if zones.frame is not None:
         # кадр вида: знаки отметок плана -> участки плиты (`--frame`, cad_walls v1.15)
         payload["view_frame"] = list(zones.frame)
+    ai_model = payload_ai_model(parent.payload)
+    if ai_model is not None:
+        # модель прогона петли ИИ идёт по цепочке: преобразование -> конструкции -> проверки
+        payload[AI_MODEL_KEY] = ai_model
     if hints:
         # замечания проверяющего (`--hints`, v1.26): рамки в pt PDF, в мм их переводит исполнитель
         payload["hints"] = hints
@@ -286,6 +291,7 @@ _INPUT_KEYS: Final = (
     "view_zone",
     "view_frame",
     "hints",
+    AI_MODEL_KEY,
 )
 
 

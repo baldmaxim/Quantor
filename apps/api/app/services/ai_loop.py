@@ -41,7 +41,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad import MAX_COMMENT_LENGTH, CadRemarkWrite
-from app.contracts.cad_ai_review import AiLoopPilot, AiReviewResult
+from app.contracts.cad_ai_review import AiLoopPilot, AiReviewResult, loop_model, payload_ai_model
 from app.contracts.cad_ai_style import AiStyleResult
 from app.contracts.cad_convert_hints import CadHatchClass
 from app.core.config import Settings
@@ -337,7 +337,7 @@ async def _enqueue_style(
         "pdf_page": page_index + 1,
         "view": view,
         "iteration": 1,
-        "model": pilot.model,
+        "model": loop_model(convert.payload, pilot),
         "sources": pilot.sources,
     }
     return await jobs_service.enqueue(
@@ -712,7 +712,11 @@ async def _classes_reconvert_exists(
 ) -> bool:
     """Есть ли уже задание преобразования с классами оформления этой страницы (по ключу)."""
     params = _classes_reconvert_params(convert, page_index, classes)
-    key = cad_service.idempotency_key(uuid.UUID(str(convert.payload["revision_id"])), params)
+    key = cad_service.idempotency_key(
+        uuid.UUID(str(convert.payload["revision_id"])),
+        params,
+        payload_ai_model(convert.payload),
+    )
     return await jobs_service.find_by_idempotency_key(session, idempotency_key=key) is not None
 
 

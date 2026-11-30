@@ -32,6 +32,7 @@ from app.contracts.cad_ai_review import (
     AiReviewResult,
     AiRole,
     AiUsage,
+    loop_model,
 )
 from app.core.config import Settings
 from app.domain import JobStatus, JobType
@@ -189,7 +190,7 @@ async def enqueue_for_walls(
         "view": view,
         "role": role,
         "iteration": iteration,
-        "model": pilot.model,
+        "model": loop_model(walls.payload, pilot),
         "sources": pilot.sources,
     }
     digest = hashlib.sha256(cad.params_bytes(payload)).hexdigest()

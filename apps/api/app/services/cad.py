@@ -22,6 +22,7 @@ from typing import Any, Final
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.cad_ai_review import AI_MODEL_KEY, check_ai_model
 from app.contracts.cad_convert_hints import CadConvertHints
 from app.core.config import Settings
 from app.domain import JobStatus, JobType
@@ -185,9 +186,15 @@ def refresh_limits(job: Job, settings: Settings) -> None:
     job.payload = {**payload, "params": new_params, "params_sha256": params_sha256(new_params)}
 
 
-def idempotency_key(revision_id: uuid.UUID, params: dict[str, Any]) -> str:
-    """Тот же PDF, движок и параметры — то же задание; новый движок — новое."""
-    return f"cad:{revision_id}:{ENGINE_VERSION}:{params_sha256(params)[:16]}"
+def idempotency_key(
+    revision_id: uuid.UUID, params: dict[str, Any], ai_model: str | None = None
+) -> str:
+    """Тот же PDF, движок и параметры — то же задание; новый движок — новое.
+
+    Модель прогона петли ИИ входит в ключ только когда задана: без неё ключ прежний.
+    """
+    key = f"cad:{revision_id}:{ENGINE_VERSION}:{params_sha256(params)[:16]}"
+    return f"{key}:{ai_model}" if ai_model is not None else key
 
 
 def artifact_storage_key(revision_id: uuid.UUID, job_id: uuid.UUID, attempt: int, name: str) -> str:
@@ -288,7 +295,11 @@ async def schedule_convert(
     settings: Settings,
     auto_scale: bool = False,
     convert_hints: CadConvertHints | None = None,
+    ai_model: str | None = None,
 ) -> Job:
+    """Ставит преобразование; `ai_model` - модель петли ИИ этого прогона (иначе модель пилота)."""
+    if ai_model is not None:
+        check_ai_model(ai_model)
     if not is_pdf(revision):
         raise DomainError(ErrorCode.CAD_INPUT_INVALID, "Источник ревизии не PDF")
     scales = await resolve_scales(session, revision=revision, pages=pages, auto_scale=auto_scale)
@@ -311,6 +322,7 @@ async def schedule_convert(
         params=params,
         style_ref=style_ref,
         settings=settings,
+        ai_model=ai_model,
     )
 
 
@@ -322,15 +334,23 @@ async def enqueue_convert(
     params: dict[str, Any],
     style_ref: dict[str, Any] | None,
     settings: Settings,
+    ai_model: str | None = None,
 ) -> Job:
-    """Ставит преобразование с готовыми параметрами; ключ идемпотентности - от всех параметров."""
+    """Ставит преобразование с готовыми параметрами; ключ идемпотентности - от всех параметров.
+
+    `ai_model` (из набора `AI_LOOP_MODELS`) уходит в полезную нагрузку и в ключ: тот же лист с
+    другой моделью - новое задание; параметры движка и их хеш модель не меняет.
+    """
+    if ai_model is not None:
+        check_ai_model(ai_model)
     job = await jobs_service.enqueue(
         session,
         job_type=JobType.CAD_PDF_CONVERT,
         workspace_id=project.workspace_id,
         project_id=project.id,
-        idempotency_key=idempotency_key(revision.id, params),
+        idempotency_key=idempotency_key(revision.id, params, ai_model),
         payload={
+            **({AI_MODEL_KEY: ai_model} if ai_model is not None else {}),
             "revision_id": str(revision.id),
             "params": params,
             "params_sha256": params_sha256(params),

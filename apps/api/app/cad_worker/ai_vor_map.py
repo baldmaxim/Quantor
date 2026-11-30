@@ -31,7 +31,7 @@ from app.contracts.ai_vor_map import (
     AiVorMapReport,
     AiVorMapResult,
 )
-from app.contracts.cad_ai_review import AiLoopPilot, AiUsage
+from app.contracts.cad_ai_review import AiLoopPilot, AiUsage, loop_model
 from app.contracts.vor_fill import VorObjectRead, VorQuantityUnit
 from app.core.config import Settings
 from app.domain import JobStatus, JobType
@@ -229,7 +229,8 @@ async def enqueue_for_project(
         "document_id": str(document.id),
         "item_ids": [str(item.id) for item in items],
         "objects": [package_object(obj) for obj in objects],
-        "model": pilot.model,
+        # ВОР - уровень проекта, родительского прогона листа нет: модель пилота
+        "model": loop_model(None, pilot),
     }
     return await jobs.enqueue(
         session,

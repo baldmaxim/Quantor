@@ -2,7 +2,8 @@
 
 import math
 import re
-from typing import Annotated, Literal
+from collections.abc import Mapping
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -23,6 +24,18 @@ Priority = Literal["blocking", "major", "minor"]
 
 _SOURCE_KEY = re.compile(r"^[a-z_]{2,32}$")
 
+# Допустимые модели петли ИИ: только список, без ветвлений по имени (ADR-0006).
+AI_LOOP_MODELS = ("claude-opus-5-5", "claude-fable-5-2")
+# Ключ полезной нагрузки преобразования и конструкций: модель одного прогона петли.
+AI_MODEL_KEY = "ai_model"
+
+
+def check_ai_model(value: str) -> str:
+    """Модель из набора допустимых; иначе `ValueError`."""
+    if value not in AI_LOOP_MODELS:
+        raise ValueError(f"Модель ИИ-петли: одна из {', '.join(AI_LOOP_MODELS)}")
+    return value
+
 
 class AiLoopPilot(BaseModel):
     """Пилот: проект, модель и источники (абсолютные пути `.md` на kg_claude)."""
@@ -30,9 +43,7 @@ class AiLoopPilot(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project_id: UUID
-    model: str = Field(
-        default="claude-opus-5-5", min_length=1, max_length=64, pattern=r"^[a-z0-9.-]+$"
-    )
+    model: Annotated[str, AfterValidator(check_ai_model)] = AI_LOOP_MODELS[0]
     max_iterations: int = Field(default=3, ge=1, le=5)
     sources: dict[str, str] = Field(min_length=1, max_length=8)
 
@@ -45,6 +56,21 @@ class AiLoopPilot(BaseModel):
         ):
             raise ValueError("Укажите абсолютные пути к Markdown на kg_claude")
         return self
+
+
+def payload_ai_model(payload: Mapping[str, Any] | None) -> str | None:
+    """Модель прогона петли из полезной нагрузки задания; нет или недопустима - None."""
+    chosen = payload.get(AI_MODEL_KEY) if payload is not None else None
+    return chosen if isinstance(chosen, str) and chosen in AI_LOOP_MODELS else None
+
+
+def loop_model(payload: Mapping[str, Any] | None, pilot: AiLoopPilot) -> str:
+    """Модель задания петли: из нагрузки родителя (преобразование, конструкции), иначе пилот.
+
+    Прогон листа с выбранной моделью несёт её дальше по всей цепочке заданий; без выбора -
+    `AiLoopPilot.model`. Недопустимое значение в нагрузке игнорируется.
+    """
+    return payload_ai_model(payload) or pilot.model
 
 
 def _check_bbox_px(value: list[float]) -> list[float]:

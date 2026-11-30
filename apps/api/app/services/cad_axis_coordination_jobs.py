@@ -28,6 +28,7 @@ from app.contracts.cad_ai_coordination import (
     AiCoordinationResult,
     AiCoordinationView,
 )
+from app.contracts.cad_ai_review import loop_model
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.domain import JobStatus, JobType
@@ -294,7 +295,7 @@ async def enqueue_coordination(
     payload: dict[str, object] = {
         "role": ROLE,
         "project_id": str(target_walls.project_id),
-        "model": pilot.model,
+        "model": loop_model(target_walls.payload, pilot),
         "sources": pilot.sources,
         "prompt_version_id": str(prompt.id),
         "prompt_version": prompt.version,
