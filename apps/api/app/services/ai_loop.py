@@ -9,10 +9,15 @@
 convert (первое, без подсказок) -> style (по виду) -> classes? -> convert с hatch_classes
 convert/walls -> corrector (<= max_iterations на вид) -> needs_correction ->
   open missing_wall/missing_door -> convert с подсказками (+ классы + перенос замечаний)
-  иначе open false_wall -> walls по замечаниям (cad_walls --hints)
+  иначе open false_wall (новое: рамка не покрыта прежним перестроением) -> walls по замечаниям
   иначе -> verifier
 corrector ready_for_human_review или круги исчерпаны -> verifier
 ```
+
+Замечания `false_wall` перестроение не закрывает: применённые рамки хранятся в маркере задания
+конструкций (`false_wall_bboxes`), повтор той же находки (IoU >= 0.5) перестроения не ставит и
+не отключает гейт застоя. Если исполнимого шага нет, на правщике ставится `stop_reason`:
+`repeated_findings` (всё уже применялось) или `no_executor` (остались находки без исполнителя).
 
 Круг считается по виду цепочки преобразований листа (ревизия, страница, вид), а не по одному
 заданию конструкций. Цепочка начинается с последнего преобразования без подсказок (корень):
@@ -78,6 +83,8 @@ _OPEN: Final = "open"
 SYSTEM_USER: Final = uuid.UUID(int=0)
 _CONFIDENT: Final = ("high", "medium")
 SIGNATURES_NAME: Final = "hatch_signatures.json"
+# Порог IoU: рамка `false_wall` с таким перекрытием с уже применённой - та же находка, не новая.
+FALSE_WALL_IOU_THRESHOLD: Final = 0.5
 
 
 def pilot_for_project(project_id: uuid.UUID | None, settings: Settings) -> AiLoopPilot | None:
@@ -422,6 +429,55 @@ async def _latest_walls(
         .execution_options(populate_existing=True)
     )
     return rows.first()
+
+
+def _bbox_iou(a: Sequence[float], b: Sequence[float]) -> float:
+    """IoU двух рамок `(x0, y0, x1, y1)`; для вырожденных рамок - 0."""
+    inter_w = min(a[2], b[2]) - max(a[0], b[0])
+    inter_h = min(a[3], b[3]) - max(a[1], b[1])
+    if inter_w <= 0 or inter_h <= 0:
+        return 0.0
+    inter = inter_w * inter_h
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _is_new_false_wall(
+    remark_bbox: Sequence[float],
+    applied_bboxes: Sequence[Sequence[float]],
+    iou_threshold: float = FALSE_WALL_IOU_THRESHOLD,
+) -> bool:
+    """`false_wall` новое, если ни одна применённая рамка не перекрывает его с IoU >= порога."""
+    return all(_bbox_iou(remark_bbox, applied) < iou_threshold for applied in applied_bboxes)
+
+
+def _marker_bboxes(job: Job) -> list[tuple[float, float, float, float]]:
+    """Рамки `false_wall_bboxes` из маркера перестроения; некорректные значения пропускаются."""
+    marker = _loop_marker(job)
+    if marker.get("reason") != "false_wall":
+        return []
+    raw = marker.get("false_wall_bboxes")
+    if not isinstance(raw, list):
+        return []
+    result: list[tuple[float, float, float, float]] = []
+    for item in raw:
+        if (
+            isinstance(item, list)
+            and len(item) == 4
+            and all(isinstance(v, int | float) and not isinstance(v, bool) for v in item)
+        ):
+            result.append((float(item[0]), float(item[1]), float(item[2]), float(item[3])))
+    return result
+
+
+async def _applied_false_wall_bboxes(
+    session: AsyncSession, convert: Job, page_index: int, view: int
+) -> list[tuple[float, float, float, float]]:
+    """Рамки `false_wall`, по которым перестроение уже ставилось для вида этого преобразования."""
+    jobs = await cad_walls.walls_jobs_of_view(
+        session, parent=convert, page_index=page_index, view=view
+    )
+    return [bbox for job in jobs for bbox in _marker_bboxes(job)]
 
 
 async def _walls_context(session: AsyncSession, walls: Job) -> tuple[Job, int, int] | None:
@@ -1023,7 +1079,15 @@ async def _after_corrector(
     remarks = await cad_remarks.list_remarks(
         session, job=convert, attempt=attempt, page_index=page_index, view=view
     )
-    has_open_false_wall = any(row.status == _OPEN and row.type == "false_wall" for row in remarks)
+    open_false_walls = [row for row in remarks if row.status == _OPEN and row.type == "false_wall"]
+    has_open_false_wall = bool(open_false_walls)
+    false_wall_bboxes = [
+        (row.bbox_x0, row.bbox_y0, row.bbox_x1, row.bbox_y1) for row in open_false_walls
+    ]
+    has_new_false_wall = False
+    if has_open_false_wall:
+        applied = await _applied_false_wall_bboxes(session, convert, page_index, view)
+        has_new_false_wall = any(_is_new_false_wall(bbox, applied) for bbox in false_wall_bboxes)
     hints = cad_convert_hints.hints_from_remarks(remarks, page_index + 1)
     reconvert_params: dict[str, Any] | None = None
     has_new_reconvert = False
@@ -1042,7 +1106,7 @@ async def _after_corrector(
             await jobs_service.find_by_idempotency_key(session, idempotency_key=key) is None
         )
 
-    if progress is not None and progress.status == "stagnated" and not has_open_false_wall:
+    if progress is not None and progress.status == "stagnated" and not has_new_false_wall:
         _with_marker(review, stop_reason="engine_blocked")
         v_walls, v_convert = await _resolve_best_for_verifier(
             session, walls, convert, best_walls_id
@@ -1064,16 +1128,30 @@ async def _after_corrector(
             return
         # Те же подсказки уже были: повтор вернул бы то же задание, цикл не продвинется.
         log.warning("ai_loop_reconvert_same_hints", job_id=str(convert.id))
-    if has_open_false_wall:
+    rebuild_refused = False
+    if has_new_false_wall:
         try:
             rebuilt = await cad_walls.schedule_rebuild_by_remarks(
                 session, storage, walls_job=walls, settings=settings
             )
-        except DomainError:
+        except (DomainError, HTTPException):
             log.warning("ai_loop_rebuild_refused", job_id=str(walls.id))
+            rebuild_refused = True
         else:
-            _with_marker(rebuilt, reason="false_wall", rebuild_of=str(review.id))
+            _with_marker(
+                rebuilt,
+                reason="false_wall",
+                rebuild_of=str(review.id),
+                false_wall_bboxes=[list(bbox) for bbox in false_wall_bboxes],
+            )
             return
-    # Движку подсказывать нечего (прочие типы замечаний): итог за проверщиком.
+    elif has_open_false_wall:
+        # Перестроение замечания не закрывает: те же находки не перестраиваем второй раз.
+        log.warning("ai_loop_false_wall_repeated", job_id=str(walls.id))
+    if not rebuild_refused:
+        # Исполнимого шага нет: причину остановки видно на правщике.
+        executable_open = hints is not None or has_open_false_wall
+        _with_marker(review, stop_reason="repeated_findings" if executable_open else "no_executor")
+    # Движку подсказывать нечего или всё уже применялось: итог за проверщиком.
     v_walls, v_convert = await _resolve_best_for_verifier(session, walls, convert, best_walls_id)
     await _start_verifier(session, v_walls, v_convert, pilot, settings)

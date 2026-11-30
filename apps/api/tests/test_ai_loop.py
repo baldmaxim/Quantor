@@ -21,7 +21,7 @@ from app.core.config import Settings
 from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode
 from app.models import CadRemark, DocumentRevision, Job
-from app.services import ai_loop, cad_convert_hints, cad_walls
+from app.services import ai_loop, cad_ai_feedback, cad_convert_hints, cad_walls
 from app.storage.base import StorageUnavailableError
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 from tests.doc_questions_support import add_pdf, make_project
@@ -292,6 +292,7 @@ async def _remark(
     *,
     status: str = "open",
     user: uuid.UUID = ai_loop.SYSTEM_USER,
+    bbox: tuple[float, float, float, float] = (10.0, 20.0, 30.0, 40.0),
 ) -> None:
     from app.services import cad_remarks
 
@@ -308,7 +309,7 @@ async def _remark(
                 "comment": f"замечание {key}",
                 "reviewer": "ИИ правщик · круг 1",
                 "status": status,
-                "bbox_pt": [10.0, 20.0, 30.0, 40.0],
+                "bbox_pt": list(bbox),
                 "dxf_sha256": DXF,
             }
         ),
@@ -371,6 +372,17 @@ def test_merge_classes_drops_low_confidence_and_disputed_signatures() -> None:
     ]
     # Те же числа и разный класс у видов страницы: спорная подпись не передаётся движку.
     assert [c.signature_id for c in ai_loop.merge_classes([same, clashing, other])] == ["x"]
+
+
+def test_is_new_false_wall_by_iou() -> None:
+    applied = [(10.0, 20.0, 30.0, 40.0)]
+    assert not ai_loop._is_new_false_wall((10.0, 20.0, 30.0, 40.0), applied)
+    # Сдвиг на 2 pt: IoU = 18*18 / (2*400 - 324) ~ 0.68 - та же находка.
+    assert not ai_loop._is_new_false_wall((12.0, 22.0, 32.0, 42.0), applied)
+    # Сдвиг на 10 pt: IoU = 10*10 / (2*400 - 100) ~ 0.14 - другая область.
+    assert ai_loop._is_new_false_wall((20.0, 30.0, 40.0, 50.0), applied)
+    assert ai_loop._is_new_false_wall((100.0, 100.0, 120.0, 120.0), applied)
+    assert ai_loop._is_new_false_wall((10.0, 20.0, 30.0, 40.0), [])
 
 
 def test_pilot_for_project() -> None:
@@ -721,6 +733,145 @@ async def test_same_hints_fall_back_to_false_wall_rebuild_then_verifier(
     assert len(await _reviews(db_session, "verifier")) == 1
 
 
+def _stagnated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ai_loop, "_read_walls_json", AsyncMock(return_value={}))
+    monkeypatch.setattr(ai_loop, "_read_convert_checks", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        cad_ai_feedback,
+        "check_round_progress",
+        lambda *args, **kwargs: cad_ai_feedback.RoundProgress(
+            status="stagnated", prev_score=1.0, curr_score=1.0, reasons=()
+        ),
+    )
+
+
+async def test_first_false_wall_rebuild_records_bboxes_in_marker(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    await _remark(db_session, ctx.convert, "ai-1", "false_wall")
+    walls = await _walls(db_session, ctx.convert)
+    rebuilt = Job(
+        id=uuid.uuid4(),
+        project_id=ctx.project_id,
+        workspace_id=ctx.workspace_id,
+        job_type=JobType.CAD_WALLS,
+        payload={},
+    )
+    rebuild = AsyncMock(return_value=rebuilt)
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    review = await _review(db_session, walls, "needs_correction")
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    rebuild.assert_awaited_once()
+    marker = rebuilt.payload["ai_loop"]
+    assert marker["reason"] == "false_wall"
+    assert marker["false_wall_bboxes"] == [[10.0, 20.0, 30.0, 40.0]]
+    assert await _reviews(db_session, "verifier") == []
+
+
+async def test_repeated_false_wall_with_stagnation_stops_as_engine_blocked(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    # Рамка сдвинута, но перекрывается с уже применённой (IoU > 0.5).
+    await _remark(db_session, ctx.convert, "ai-2", "false_wall", bbox=(11.0, 21.0, 31.0, 41.0))
+    walls = await _walls(
+        db_session,
+        ctx.convert,
+        reason="false_wall",
+        false_wall_bboxes=[[10.0, 20.0, 30.0, 40.0]],
+    )
+    _stagnated(monkeypatch)
+    rebuild = AsyncMock()
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    review = await _review(db_session, walls, "needs_correction")
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    await db_session.commit()
+    rebuild.assert_not_awaited()
+    assert review.payload["ai_loop"]["stop_reason"] == "engine_blocked"
+    assert len(await _reviews(db_session, "verifier")) == 1
+
+
+async def test_repeated_false_wall_without_stagnation_stops_as_repeated_findings(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    await _remark(db_session, ctx.convert, "ai-2", "false_wall")
+    walls = await _walls(
+        db_session,
+        ctx.convert,
+        reason="false_wall",
+        false_wall_bboxes=[[10.0, 20.0, 30.0, 40.0], "мусор", [1, 2]],
+    )
+    rebuild = AsyncMock()
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    review = await _review(db_session, walls, "needs_correction")
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    await db_session.commit()
+    rebuild.assert_not_awaited()
+    assert review.payload["ai_loop"]["stop_reason"] == "repeated_findings"
+    assert len(await _reviews(db_session, "verifier")) == 1
+
+
+async def test_false_wall_in_another_area_is_rebuilt_again(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    await _remark(db_session, ctx.convert, "ai-2", "false_wall", bbox=(200.0, 200.0, 220.0, 220.0))
+    walls = await _walls(
+        db_session, ctx.convert, reason="false_wall", false_wall_bboxes=[[10.0, 20.0, 30.0, 40.0]]
+    )
+    rebuilt = Job(
+        id=uuid.uuid4(),
+        project_id=ctx.project_id,
+        workspace_id=ctx.workspace_id,
+        job_type=JobType.CAD_WALLS,
+        payload={},
+    )
+    rebuild = AsyncMock(return_value=rebuilt)
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    review = await _review(db_session, walls, "needs_correction")
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    rebuild.assert_awaited_once()
+    assert rebuilt.payload["ai_loop"]["false_wall_bboxes"] == [[200.0, 200.0, 220.0, 220.0]]
+
+
+async def test_rebuild_refused_by_not_found_does_not_set_stop_reason(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    await _remark(db_session, ctx.convert, "ai-2", "false_wall")
+    walls = await _walls(db_session, ctx.convert)
+    monkeypatch.setattr(
+        cad_walls, "schedule_rebuild_by_remarks", AsyncMock(side_effect=HTTPException(404))
+    )
+    review = await _review(db_session, walls, "needs_correction")
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    await db_session.commit()
+    assert "stop_reason" not in review.payload.get("ai_loop", {})
+    assert len(await _reviews(db_session, "verifier")) == 1
+
+
 async def test_needs_correction_without_hintable_remarks_goes_to_verifier(
     db_session: AsyncSession,
     build_api: Callable[..., AsyncClient],
@@ -733,6 +884,7 @@ async def test_needs_correction_without_hintable_remarks_goes_to_verifier(
     review = await _review(db_session, walls, "needs_correction")
     await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
     await db_session.commit()
+    assert review.payload["ai_loop"]["stop_reason"] == "no_executor"
     assert len(await _reviews(db_session, "verifier")) == 1
     assert len(await _jobs(db_session, JobType.CAD_PDF_CONVERT)) == 1
 
