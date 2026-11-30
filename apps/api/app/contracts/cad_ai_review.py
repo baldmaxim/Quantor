@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from app.contracts.ai_loop_models import AI_LOOP_MODELS, check_ai_model, payload_ai_model
 from app.contracts.cad import CadRemarkType
 from app.domain import JobStatus
 
@@ -23,18 +24,6 @@ AiJobRole = Literal["corrector", "verifier", "style", "coordination"]
 Priority = Literal["blocking", "major", "minor"]
 
 _SOURCE_KEY = re.compile(r"^[a-z_]{2,32}$")
-
-# Допустимые модели петли ИИ: только список, без ветвлений по имени (ADR-0006).
-AI_LOOP_MODELS = ("claude-opus-5-5", "claude-fable-5-2")
-# Ключ полезной нагрузки преобразования и конструкций: модель одного прогона петли.
-AI_MODEL_KEY = "ai_model"
-
-
-def check_ai_model(value: str) -> str:
-    """Модель из набора допустимых; иначе `ValueError`."""
-    if value not in AI_LOOP_MODELS:
-        raise ValueError(f"Модель ИИ-петли: одна из {', '.join(AI_LOOP_MODELS)}")
-    return value
 
 
 class AiLoopPilot(BaseModel):
@@ -56,12 +45,6 @@ class AiLoopPilot(BaseModel):
         ):
             raise ValueError("Укажите абсолютные пути к Markdown на kg_claude")
         return self
-
-
-def payload_ai_model(payload: Mapping[str, Any] | None) -> str | None:
-    """Модель прогона петли из полезной нагрузки задания; нет или недопустима - None."""
-    chosen = payload.get(AI_MODEL_KEY) if payload is not None else None
-    return chosen if isinstance(chosen, str) and chosen in AI_LOOP_MODELS else None
 
 
 def loop_model(payload: Mapping[str, Any] | None, pilot: AiLoopPilot) -> str:

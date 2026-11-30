@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+import multiprocessing
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -230,3 +232,14 @@ async def test_walls_payload_inherits_model_of_convert(
     assert "ai_model" not in payload_of()
     ctx.convert.payload = {**ctx.convert.payload, "ai_model": FABLE}
     assert payload_of()["ai_model"] == FABLE
+
+
+@pytest.mark.parametrize("module", ["app.cad_worker", "app.services.cad", "app.contracts.cad"])
+def test_module_imports_in_fresh_process(module: str) -> None:
+    """Цикл импорта роняет исполнитель CAD только в чистом процессе (запуск `app.cad_worker`)."""
+    process = multiprocessing.get_context("spawn").Process(
+        target=importlib.import_module, args=(module,)
+    )
+    process.start()
+    process.join(120)
+    assert process.exitcode == 0, f"импорт {module} в чистом процессе упал"

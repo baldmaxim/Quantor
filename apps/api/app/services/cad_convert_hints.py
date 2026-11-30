@@ -15,7 +15,7 @@ from typing import Any, Final
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.cad_ai_review import payload_ai_model
+from app.contracts.ai_loop_models import payload_ai_model
 from app.contracts.cad_convert_hints import (
     MAX_CONVERT_HINTS,
     MAX_HINT_COMMENT_LENGTH,

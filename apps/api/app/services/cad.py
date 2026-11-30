@@ -22,7 +22,7 @@ from typing import Any, Final
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.cad_ai_review import AI_MODEL_KEY, check_ai_model
+from app.contracts.ai_loop_models import AI_MODEL_KEY, check_ai_model
 from app.contracts.cad_convert_hints import CadConvertHints
 from app.core.config import Settings
 from app.domain import JobStatus, JobType

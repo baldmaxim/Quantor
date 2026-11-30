@@ -19,7 +19,7 @@ from typing import Any, Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.cad_ai_review import AI_MODEL_KEY, payload_ai_model
+from app.contracts.ai_loop_models import AI_MODEL_KEY, payload_ai_model
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.domain import JobStatus, JobType

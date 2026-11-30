@@ -40,8 +40,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.ai_loop_models import payload_ai_model
 from app.contracts.cad import MAX_COMMENT_LENGTH, CadRemarkWrite
-from app.contracts.cad_ai_review import AiLoopPilot, AiReviewResult, loop_model, payload_ai_model
+from app.contracts.cad_ai_review import AiLoopPilot, AiReviewResult, loop_model
 from app.contracts.cad_ai_style import AiStyleResult
 from app.contracts.cad_convert_hints import CadHatchClass
 from app.core.config import Settings
