@@ -82,6 +82,8 @@ _OPEN: Final = "open"
 # Замечания пишет система (ИИ), а не пользователь портала: автор - нулевой идентификатор.
 SYSTEM_USER: Final = uuid.UUID(int=0)
 _CONFIDENT: Final = ("high", "medium")
+# Классы, не создающие кладку: низкая уверенность их не отбрасывает (иначе теряется «утеплитель»).
+_NO_MASONRY_CLASSES: Final = ("ignore", "insulation")
 SIGNATURES_NAME: Final = "hatch_signatures.json"
 # Порог IoU: рамка `false_wall` с таким перекрытием с уже применённой - та же находка, не новая.
 FALSE_WALL_IOU_THRESHOLD: Final = 0.5
@@ -263,14 +265,15 @@ def _style_result(job: Job) -> AiStyleResult | None:
 def merge_classes(results: Sequence[AiStyleResult]) -> list[CadHatchClass]:
     """Классы подписей видов страницы -> один список для преобразования страницы.
 
-    Уверенность `low` отбрасывается. Подпись с теми же числами, но разным классом у разных видов
+    Уверенность `low` отбрасывается, кроме классов `ignore` и `insulation` (кладку они не создают).
+    Подпись с теми же числами, но разным классом у разных видов
     считается спорной и не передаётся. Больше 20 - берутся первые по порядку видов.
     """
     chosen: dict[tuple[float, ...], tuple[str, CadHatchClass]] = {}
     disputed: set[tuple[float, ...]] = set()
     for result in results:
         for item in result.classes:
-            if item.confidence not in _CONFIDENT:
+            if item.confidence not in _CONFIDENT and item.class_name not in _NO_MASONRY_CLASSES:
                 continue
             key = (*(round(value, 3) for value in item.color), round(item.pen_pt, 3))
             key = (*key, round(item.angle_deg, 1), round(item.pitch_pt, 2))

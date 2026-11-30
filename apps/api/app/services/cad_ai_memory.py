@@ -31,6 +31,8 @@ from app.models import CadRemark, CadReviewMemory, CadStyleMemory
 _MIN_LESSON_LENGTH = 10
 _MAX_LESSON_KEY_TEXT = 300
 _SIGNATURES_SCHEMA = "quantor.cad_hatch_signatures.v1"
+# Классы, допустимые CHECK `class_name_known` таблицы `cad_style_memory` (миграция 0056).
+_MEMORY_CLASSES = ("masonry", "monolith", "ignore")
 
 
 def _fmt_num(value: float, digits: int) -> str:
@@ -217,6 +219,9 @@ async def record_style_classes(
     """Сохраняет или обновляет классы штриховок проекта в `cad_style_memory`."""
     recorded = 0
     for item in classes:
+        if item.class_ not in _MEMORY_CLASSES:
+            # `insulation` в память не пишется: CHECK таблицы его не знает (нужна миграция).
+            continue
         stmt = build_style_upsert_stmt(
             workspace_id=workspace_id,
             project_id=project_id,

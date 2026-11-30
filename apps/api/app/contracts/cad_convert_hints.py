@@ -40,7 +40,7 @@ class CadConvertHint(BaseModel):
         return self
 
 
-HatchClassName = Literal["monolith", "masonry", "ignore"]
+HatchClassName = Literal["monolith", "masonry", "ignore", "insulation"]
 UnitFloat = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
