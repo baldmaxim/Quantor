@@ -220,7 +220,7 @@ async def record_style_classes(
     recorded = 0
     for item in classes:
         if item.class_ not in _MEMORY_CLASSES:
-            # `insulation` в память не пишется: CHECK таблицы его не знает (нужна миграция).
+            # `insulation` и `glazing` в память не пишутся: CHECK таблицы их не знает.
             continue
         stmt = build_style_upsert_stmt(
             workspace_id=workspace_id,

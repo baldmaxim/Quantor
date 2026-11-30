@@ -377,11 +377,12 @@ def test_merge_classes_drops_low_confidence_and_disputed_signatures() -> None:
     assert [c.signature_id for c in ai_loop.merge_classes([same, clashing, other])] == ["x"]
 
 
-def test_merge_classes_keeps_low_ignore_and_insulation_only() -> None:
+def test_merge_classes_keeps_low_ignore_insulation_and_glazing_only() -> None:
     kept = _result(
         [
             {**_style_class("insulation", "low"), "pen_pt": 0.5, "signature_id": "ins"},
             {**_style_class("ignore", "low"), "pen_pt": 0.6, "signature_id": "ign"},
+            {**_style_class("glazing", "low"), "pen_pt": 0.9, "signature_id": "gls"},
             {**_style_class("masonry", "low"), "pen_pt": 0.7, "signature_id": "mas"},
             {**_style_class("monolith", "low"), "pen_pt": 0.8, "signature_id": "mon"},
         ]
@@ -390,6 +391,7 @@ def test_merge_classes_keeps_low_ignore_and_insulation_only() -> None:
     assert [(c.signature_id, c.class_) for c in merged] == [
         ("ins", "insulation"),
         ("ign", "ignore"),
+        ("gls", "glazing"),
     ]
 
 

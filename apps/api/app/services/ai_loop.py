@@ -83,7 +83,7 @@ _OPEN: Final = "open"
 SYSTEM_USER: Final = uuid.UUID(int=0)
 _CONFIDENT: Final = ("high", "medium")
 # Классы, не создающие кладку: низкая уверенность их не отбрасывает (иначе теряется «утеплитель»).
-_NO_MASONRY_CLASSES: Final = ("ignore", "insulation")
+_NO_MASONRY_CLASSES: Final = ("ignore", "insulation", "glazing")
 SIGNATURES_NAME: Final = "hatch_signatures.json"
 # Порог IoU: рамка `false_wall` с таким перекрытием с уже применённой - та же находка, не новая.
 FALSE_WALL_IOU_THRESHOLD: Final = 0.5
@@ -265,7 +265,7 @@ def _style_result(job: Job) -> AiStyleResult | None:
 def merge_classes(results: Sequence[AiStyleResult]) -> list[CadHatchClass]:
     """Классы подписей видов страницы -> один список для преобразования страницы.
 
-    Уверенность `low` отбрасывается, кроме классов `ignore` и `insulation` (кладку они не создают).
+    Уверенность `low` отбрасывается, кроме `ignore`, `insulation` и `glazing` (кладку не создают).
     Подпись с теми же числами, но разным классом у разных видов
     считается спорной и не передаётся. Больше 20 - берутся первые по порядку видов.
     """

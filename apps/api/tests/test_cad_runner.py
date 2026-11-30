@@ -944,11 +944,12 @@ def test_hatch_classes_allow_empty_or_missing_hints(runner: ModuleType) -> None:
     runner.parse_params(_params(convert_hints=with_both))
 
 
-def test_hatch_classes_accept_insulation(runner: ModuleType) -> None:
-    hints = _convert_hints(hints=[], hatch_classes=[_hatch_class(**{"class": "insulation"})])
+@pytest.mark.parametrize("class_name", ["insulation", "glazing"])
+def test_hatch_classes_accept_insulation_and_glazing(runner: ModuleType, class_name: str) -> None:
+    hints = _convert_hints(hints=[], hatch_classes=[_hatch_class(**{"class": class_name})])
     params = runner.parse_params(_params(convert_hints=hints))
     document = runner.job_document([1, 3], params)["operator_convert_hints"]
-    assert document["hatch_classes"][0]["class"] == "insulation"
+    assert document["hatch_classes"][0]["class"] == class_name
 
 
 @pytest.mark.parametrize(

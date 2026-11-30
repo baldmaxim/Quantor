@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.cad_ai_review import AiSourceCopy, AiUsage
 
-StyleClassName = Literal["monolith", "masonry", "ignore", "insulation"]
+StyleClassName = Literal["monolith", "masonry", "ignore", "insulation", "glazing"]
 StyleConfidence = Literal["high", "medium", "low"]
 MAX_STYLE_CLASSES = 20
 STYLE_SIGNATURES_SCHEMA = "quantor.cad_hatch_signatures.v1"

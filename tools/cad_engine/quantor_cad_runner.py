@@ -291,7 +291,7 @@ CONVERT_HINT_TYPES = ("missing_wall", "missing_door")
 MAX_CONVERT_HINTS = 250
 MAX_CONVERT_HINT_ID = 64
 MAX_HATCH_CLASSES = 20
-HATCH_CLASS_VALUES = ("monolith", "masonry", "ignore", "insulation")
+HATCH_CLASS_VALUES = ("monolith", "masonry", "ignore", "insulation", "glazing")
 HATCH_CLASS_FIELDS = {"signature_id", "color", "pen_pt", "angle_deg", "pitch_pt", "class"}
 
 
@@ -318,7 +318,7 @@ def _check_hatch_classes_shape(classes: Any, bad: Any) -> None:
         if not (_is_finite_number(item.get("pitch_pt")) and item["pitch_pt"] > 0):
             raise bad("pitch_pt - число больше 0")
         if item.get("class") not in HATCH_CLASS_VALUES:
-            raise bad("class - monolith, masonry, ignore или insulation")
+            raise bad("class - monolith, masonry, ignore, insulation или glazing")
         ident = item.get("signature_id")
         if ident is not None and (not isinstance(ident, str) or not 0 < len(ident) <= 100):
             raise bad("signature_id - строка до 100 символов")
