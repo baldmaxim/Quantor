@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="quantor-ai-") as directory:
     names = {"manifest.json", "walls.json", "project_context.json", "source.pdf", "plan.png",
              "overlay.png", "slab_overlay.png", "prompt.txt", "schema.json", "render.json",
              "walls_summary.json", "tiles.json"}
-    optional = {"prev_round_diff.json"}
+    optional = {"prev_round_diff.json", "review_memory.json"}
     tile_pattern = re.compile("tiles/r[0-9]+c[0-9]+_(pdf|overlay)[.]png")
     tile_count = 0
     with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
@@ -218,11 +218,12 @@ def review(root: Path, ssh_config: str, timeout: int) -> None:
             if path.stat().st_size > 32 * 1024 * 1024:
                 raise ValueError(f"Файл пакета превышает 32 МиБ: {name}")
             archive.add(path, arcname=name)
-        prev_diff = root / "prev_round_diff.json"
-        if prev_diff.is_file() and prev_diff.stat().st_size > 2:
-            if prev_diff.stat().st_size > 32 * 1024 * 1024:
-                raise ValueError("Файл пакета превышает 32 МиБ: prev_round_diff.json")
-            archive.add(prev_diff, arcname="prev_round_diff.json")
+        for optional_name in ("prev_round_diff.json", "review_memory.json"):
+            opt_path = root / optional_name
+            if opt_path.is_file() and opt_path.stat().st_size > 2:
+                if opt_path.stat().st_size > 32 * 1024 * 1024:
+                    raise ValueError(f"Файл пакета превышает 32 МиБ: {optional_name}")
+                archive.add(opt_path, arcname=optional_name)
     command = [
         "ssh",
         "-F",

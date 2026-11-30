@@ -47,12 +47,13 @@ from app.models import CadRemark, Job, PageGeometry, Sheet
 from app.services import cad as cad_service
 from app.services import (
     cad_ai_feedback,
+    cad_ai_memory,
     cad_convert_hints,
     cad_remarks,
     cad_walls,
 )
 from app.services import jobs as jobs_service
-from app.storage.base import ObjectStorage, StorageUnavailableError
+from app.storage.base import ObjectNotFoundError, ObjectStorage, StorageUnavailableError
 
 log = get_logger(__name__)
 
@@ -64,6 +65,7 @@ _HOOK_ERRORS: Final = (
     ValueError,
     KeyError,
     HTTPException,
+    ObjectNotFoundError,
     StorageUnavailableError,
 )
 
@@ -503,15 +505,51 @@ async def _start_corrector(
 # ------------------------------------------------------------------ хуки автохода
 
 
-async def after_convert(session: AsyncSession, convert: Job, settings: Settings) -> None:
+async def after_convert(
+    session: AsyncSession,
+    convert: Job,
+    settings: Settings,
+    storage: ObjectStorage | None = None,
+) -> None:
     """Успех `cad_pdf_convert`: перенос замечаний; у первого прогона плана - роль «оформление»."""
     try:
-        await _after_convert_impl(session, convert, settings)
+        await _after_convert_impl(session, convert, settings, storage)
     except _HOOK_ERRORS:
         log.warning("ai_loop_hook_failed", hook="after_convert", job_id=str(convert.id))
 
 
-async def _after_convert_impl(session: AsyncSession, convert: Job, settings: Settings) -> None:
+def merge_style_memory_views(
+    view_results: Sequence[tuple[Sequence[CadHatchClass], bool]],
+) -> list[CadHatchClass] | None:
+    """Объединяет классы памяти по всем видам одной страницы.
+
+    Страница считается покрытой только если каждый её вид полностью покрыт памятью
+    (`fully_covered=True`), нет конфликта классов по каноническому ключу между видами и
+    итоговый список непуст (до 20 классов).
+    """
+    if not view_results or not all(covered for _, covered in view_results):
+        return None
+    chosen: dict[str, tuple[str, CadHatchClass]] = {}
+    for classes, _ in view_results:
+        for item in classes:
+            key = cad_ai_memory.hatch_signature_key(
+                item.color, item.pen_pt, item.angle_deg, item.pitch_pt
+            )
+            known = chosen.get(key)
+            if known is None:
+                chosen[key] = (item.class_, item)
+            elif known[0] != item.class_:
+                return None
+    merged = [pair[1] for pair in chosen.values()][:20]
+    return merged if merged else None
+
+
+async def _after_convert_impl(
+    session: AsyncSession,
+    convert: Job,
+    settings: Settings,
+    storage: ObjectStorage | None = None,
+) -> None:
     pilot = pilot_for_project(convert.project_id, settings)
     if pilot is None or convert.job_type is not JobType.CAD_PDF_CONVERT:
         return
@@ -525,14 +563,83 @@ async def _after_convert_impl(session: AsyncSession, convert: Job, settings: Set
     if not is_first_convert(convert):
         return
     not_plans = await cad_walls._not_plan_pages(session, convert)
+    views_by_page: dict[int, list[int]] = {}
     for page_index, view in _plan_views(convert):
         if page_index in not_plans:
             continue
-        try:
-            async with session.begin_nested():
-                await _enqueue_style(session, convert, pilot, page_index, view)
-        except _HOOK_ERRORS:
-            log.warning("ai_loop_style_enqueue_failed", job_id=str(convert.id), view=view)
+        views_by_page.setdefault(page_index, []).append(view)
+
+    raw_memory_pages = _loop_marker(convert).get("style_memory_pages")
+    handled_memory_pages = {
+        page
+        for page in (raw_memory_pages if isinstance(raw_memory_pages, list) else [])
+        if type(page) is int
+    }
+
+    for page_index, views in views_by_page.items():
+        if page_index in handled_memory_pages:
+            continue
+        if (
+            storage is not None
+            and convert.project_id is not None
+            and convert.workspace_id is not None
+        ):
+            try:
+                raw_by_view: list[dict[str, Any] | None] = [
+                    await _read_json_artifact(
+                        storage,
+                        convert,
+                        f"{cad_service.view_folder(page_index, view)}/{SIGNATURES_NAME}",
+                    )
+                    for view in views
+                ]
+                if all(raw is not None for raw in raw_by_view):
+                    async with session.begin_nested():
+                        view_results = [
+                            await cad_ai_memory.lookup_style_classes(
+                                session,
+                                workspace_id=convert.workspace_id,
+                                project_id=convert.project_id,
+                                raw_signatures=raw,
+                            )
+                            for raw in raw_by_view
+                            if raw is not None
+                        ]
+                        page_classes = merge_style_memory_views(view_results)
+                        if page_classes is not None:
+                            if not await _classes_reconvert_exists(
+                                session, convert, page_index, page_classes
+                            ):
+                                params = _classes_reconvert_params(
+                                    convert, page_index, page_classes
+                                )
+                                job = await cad_convert_hints.enqueue_reconvert(
+                                    session, convert, params, settings
+                                )
+                                _with_marker(job, reason="style_memory")
+                            existing_pages = _loop_marker(convert).get("style_memory_pages")
+                            pages_set = {
+                                page
+                                for page in (
+                                    existing_pages if isinstance(existing_pages, list) else []
+                                )
+                                if type(page) is int
+                            }
+                            pages_set.add(page_index)
+                            _with_marker(convert, style_memory_pages=sorted(pages_set))
+                            continue
+            except (*_HOOK_ERRORS, TypeError, AttributeError):
+                log.warning(
+                    "ai_loop_style_memory_lookup_failed",
+                    job_id=str(convert.id),
+                    page_index=page_index,
+                )
+        for view in views:
+            try:
+                async with session.begin_nested():
+                    await _enqueue_style(session, convert, pilot, page_index, view)
+            except _HOOK_ERRORS:
+                log.warning("ai_loop_style_enqueue_failed", job_id=str(convert.id), view=view)
 
 
 def _classes_reconvert_params(
@@ -584,6 +691,19 @@ async def _after_style(
         return
     results = [result for job in styles if (result := _style_result(job)) is not None]
     classes = merge_classes(results)
+    if classes and convert.project_id is not None and convert.workspace_id is not None:
+        try:
+            async with session.begin_nested():
+                await cad_ai_memory.record_style_classes(
+                    session,
+                    workspace_id=convert.workspace_id,
+                    project_id=convert.project_id,
+                    classes=classes,
+                    source_job_id=style.id,
+                    verified=False,
+                )
+        except _HOOK_ERRORS:
+            log.warning("ai_loop_style_memory_record_failed", job_id=str(convert.id))
     if classes:
         if not await _classes_reconvert_exists(session, convert, page_index, classes):
             params = _classes_reconvert_params(convert, page_index, classes)
@@ -657,6 +777,9 @@ async def _after_walls_impl(session: AsyncSession, walls: Job, settings: Setting
             # Та же блокировка, что у `_after_style`: правщика ставит тот, кто закончил
             # позже, и без неё оба при одновременном завершении увидели бы друг друга идущими.
             await session.refresh(convert, with_for_update=True)
+            style_memory_pages = _loop_marker(convert).get("style_memory_pages")
+            if isinstance(style_memory_pages, list) and page_index in style_memory_pages:
+                return  # идёт или уже создано перестроение по памяти оформления
             styles = await _style_jobs(session, convert, page_index)
             if any(job.status in _ACTIVE for job in styles):
                 return  # оформление ещё идёт: ход продолжит его хук
@@ -707,6 +830,16 @@ async def _resolve_best_for_verifier(
             if ctx is not None:
                 return candidate, ctx[0]
     return current_walls, current_convert
+
+
+def filter_remarks_for_memory(remarks: Sequence[CadRemark]) -> list[CadRemark]:
+    """Отбирает замечания для памяти: закрытые (`resolved`) или созданные человеком."""
+    return [
+        remark
+        for remark in remarks
+        if remark.status == "resolved"
+        or (remark.created_by is not None and remark.created_by != SYSTEM_USER)
+    ]
 
 
 async def _after_corrector(
@@ -841,6 +974,37 @@ async def _after_corrector(
             log.warning("ai_loop_pending_slab_zones_failed", job_id=str(review.id), exc_info=True)
 
     if verdict == "ready_for_human_review":
+        if review.workspace_id is not None:
+            try:
+                async with session.begin_nested():
+                    raw_remarks = await cad_remarks.list_remarks(
+                        session, job=convert, attempt=attempt, page_index=page_index, view=view
+                    )
+                    confirmed_remarks = filter_remarks_for_memory(raw_remarks)
+                    if confirmed_remarks:
+                        await cad_ai_memory.record_lessons_from_remarks(
+                            session,
+                            workspace_id=review.workspace_id,
+                            project_id=review.project_id,
+                            remarks=confirmed_remarks,
+                            outcome="confirmed",
+                        )
+                    convert_classes = cad_convert_hints.hatch_classes_of(convert)
+                    if (
+                        convert_classes
+                        and convert.workspace_id is not None
+                        and convert.project_id is not None
+                    ):
+                        await cad_ai_memory.record_style_classes(
+                            session,
+                            workspace_id=convert.workspace_id,
+                            project_id=convert.project_id,
+                            classes=convert_classes,
+                            source_job_id=convert.id,
+                            verified=True,
+                        )
+            except _HOOK_ERRORS:
+                log.warning("ai_loop_review_memory_record_failed", job_id=str(review.id))
         v_walls, v_convert = (
             await _resolve_best_for_verifier(session, walls, convert, best_walls_id)
             if progress is not None and progress.status == "regressed"

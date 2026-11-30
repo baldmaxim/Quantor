@@ -37,7 +37,7 @@ from app.core.config import Settings
 from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode
 from app.models import AiPromptVersion, DocumentRevision, Job, Project
-from app.services import ai_loop, cad, cad_ai_feedback, cad_remarks, jobs
+from app.services import ai_loop, cad, cad_ai_feedback, cad_ai_memory, cad_remarks, jobs
 from app.services.cad_walls import WALLS_JSON
 from app.storage.base import ObjectStorage
 
@@ -413,6 +413,28 @@ async def _prepare(
         (root / "prev_round_diff.json").write_text(
             json.dumps(prev_diff, ensure_ascii=False), encoding="utf-8"
         )
+    if (
+        payload.get("role") == "corrector"
+        and job.project_id is not None
+        and job.workspace_id is not None
+    ):
+        try:
+            async with session.begin_nested():
+                lessons = await cad_ai_memory.fetch_relevant_lessons(
+                    session,
+                    workspace_id=job.workspace_id,
+                    project_id=job.project_id,
+                )
+            if lessons:
+                (root / "review_memory.json").write_text(
+                    json.dumps(
+                        {"schema": "quantor.cad_ai_review_memory.v1", "lessons": lessons},
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+        except Exception:
+            log.warning("cad_ai_review_memory_skipped", job_id=str(job.id), exc_info=True)
     prompt = await session.scalar(
         select(AiPromptVersion).where(
             AiPromptVersion.role == payload["role"], AiPromptVersion.status == "active"

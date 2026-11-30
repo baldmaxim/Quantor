@@ -621,7 +621,7 @@ async def execute_cad_pdf_convert(
     # Зоны квартир: только для листов без разметки человека; сбой постановки конвертацию не рушит.
     await cad_zones_auto.enqueue_after_convert(session, done, settings)
     # Петля ИИ пилота: оформление первого прогона плана и перенос замечаний перестроения.
-    await ai_loop.after_convert(session, done, settings)
+    await ai_loop.after_convert(session, done, settings, storage)
     # Решения человека по видам, геометрия которых не изменилась, переносятся на этот прогон;
     # после петли ИИ: перенесённые ею замечания перестроения не дают перенести одобрение.
     await cad_decisions_carry.carry_after_convert(session, done, settings)
