@@ -793,7 +793,7 @@ async def after_walls(
     лёгкое задание координации осей (эталон «Здания» ищет его исполнитель; отдельный ход: сбой
     одного не мешает другому)."""
     try:
-        await _after_walls_impl(session, walls, settings)
+        await _after_walls_impl(session, walls, settings, storage)
     except _HOOK_ERRORS:
         log.warning("ai_loop_hook_failed", hook="after_walls", job_id=str(walls.id))
     if storage is None:
@@ -820,7 +820,64 @@ async def _coordinate_after_walls(
         await cad_axis_coordination_jobs.coordinate_for_walls(session, storage, walls, settings)
 
 
-async def _after_walls_impl(session: AsyncSession, walls: Job, settings: Settings) -> None:
+async def _rebuild_false_walls_after_reconvert(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    walls: Job,
+    convert: Job,
+    page_index: int,
+    view: int,
+    settings: Settings,
+) -> bool:
+    """Перестроение по открытым `false_wall` на конструкциях преобразования по замечаниям.
+
+    Такое преобразование строится с подсказками `missing_*`, а рамки `false_wall` (перенесённые
+    `carry_remarks`) в `--hints` первого `cad_walls` не попадают: без перестроения ложные стены
+    дошли бы до правщика нетронутыми. Ставится только по рамкам, которых нет среди уже
+    применённых к конструкциям ЭТОГО преобразования (`_is_new_false_wall`); сами конструкции
+    перестроения (маркер `rebuild_of`) повторно не перестраиваются. True - перестроение
+    поставлено, правщика ставит хук его результата; отказ - False и обычный путь (правщик).
+    """
+    if _loop_marker(walls).get("rebuild_of") is not None:
+        return False
+    attempt = cad_service.result_of(convert).get("attempt")
+    if type(attempt) is not int:
+        return False
+    remarks = await cad_remarks.list_remarks(
+        session, job=convert, attempt=attempt, page_index=page_index, view=view
+    )
+    false_wall_bboxes = [
+        (row.bbox_x0, row.bbox_y0, row.bbox_x1, row.bbox_y1)
+        for row in remarks
+        if row.status == _OPEN and row.type == "false_wall"
+    ]
+    if not false_wall_bboxes:
+        return False
+    applied = await _applied_false_wall_bboxes(session, convert, page_index, view)
+    if not any(_is_new_false_wall(bbox, applied) for bbox in false_wall_bboxes):
+        return False
+    try:
+        rebuilt = await cad_walls.schedule_rebuild_by_remarks(
+            session, storage, walls_job=walls, settings=settings
+        )
+    except (DomainError, HTTPException):
+        log.warning("ai_loop_rebuild_refused", job_id=str(walls.id))
+        return False
+    _with_marker(
+        rebuilt,
+        reason="false_wall",
+        rebuild_of=str(walls.id),
+        false_wall_bboxes=[list(bbox) for bbox in false_wall_bboxes],
+    )
+    return True
+
+
+async def _after_walls_impl(
+    session: AsyncSession,
+    walls: Job,
+    settings: Settings,
+    storage: ObjectStorage | None = None,
+) -> None:
     pilot = pilot_for_project(walls.project_id, settings)
     if pilot is None or walls.job_type is not JobType.CAD_WALLS:
         return
@@ -828,7 +885,7 @@ async def _after_walls_impl(session: AsyncSession, walls: Job, settings: Setting
         context = await _walls_context(session, walls)
         if context is None:
             return
-        convert, page_index, _ = context
+        convert, page_index, view = context
         if is_first_convert(convert):
             # Та же блокировка, что у `_after_style`: правщика ставит тот, кто закончил
             # позже, и без неё оба при одновременном завершении увидели бы друг друга идущими.
@@ -845,6 +902,14 @@ async def _after_walls_impl(session: AsyncSession, walls: Job, settings: Setting
             classes = merge_classes(results)
             if classes and await _classes_reconvert_exists(session, convert, page_index, classes):
                 return  # идёт или уже создано преобразование с классами
+        elif (
+            storage is not None
+            and _loop_marker(convert).get("reason") == "remarks"
+            and await _rebuild_false_walls_after_reconvert(
+                session, storage, walls, convert, page_index, view, settings
+            )
+        ):
+            return  # правщика поставит хук конструкций перестроения
         await _start_corrector(session, walls, convert, pilot, settings)
 
 
@@ -1061,10 +1126,10 @@ async def _after_corrector(
                         )
             except _HOOK_ERRORS:
                 log.warning("ai_loop_review_memory_record_failed", job_id=str(review.id))
-        v_walls, v_convert = (
-            await _resolve_best_for_verifier(session, walls, convert, best_walls_id)
-            if progress is not None and progress.status == "regressed"
-            else (walls, convert)
+        # Лучшие конструкции цепочки, а не последние: падение оценки меньше порога регресса
+        # ("improved") лучшим снимком всё равно остаётся прежний.
+        v_walls, v_convert = await _resolve_best_for_verifier(
+            session, walls, convert, best_walls_id
         )
         await _start_verifier(session, v_walls, v_convert, pilot, settings)
         return

@@ -83,6 +83,7 @@ async def _convert(
     hints: dict[str, Any] | None = None,
     signatures: bool = True,
     minutes: int = 0,
+    marker: dict[str, Any] | None = None,
 ) -> Job:
     params: dict[str, Any] = {
         "schema": "quantor.cad_engine.params.v2",
@@ -94,6 +95,7 @@ async def _convert(
     artifacts = [{"name": DXF_NAME, "sha256": DXF, "key": "k"}]
     if signatures:
         artifacts.append({"name": SIGNATURES_NAME, "sha256": SIGNATURES_SHA, "key": "k2"})
+    extra: dict[str, Any] = {} if marker is None else {"ai_loop": marker}
     job = add_job(
         session,
         workspace_id=ctx.workspace_id,
@@ -111,6 +113,7 @@ async def _convert(
                 "pages": [{"index": 0, "views": [{"view": 1}]}],
                 "artifacts": artifacts,
             },
+            **extra,
         },
     )
     await session.commit()
@@ -887,6 +890,159 @@ async def test_needs_correction_without_hintable_remarks_goes_to_verifier(
     assert review.payload["ai_loop"]["stop_reason"] == "no_executor"
     assert len(await _reviews(db_session, "verifier")) == 1
     assert len(await _jobs(db_session, JobType.CAD_PDF_CONVERT)) == 1
+
+
+# ------------------------------------------------------------------ false_wall после reconvert
+
+
+def _rebuilt_stub(ctx: _Ctx) -> Job:
+    return Job(
+        id=uuid.uuid4(),
+        project_id=ctx.project_id,
+        workspace_id=ctx.workspace_id,
+        job_type=JobType.CAD_WALLS,
+        payload={},
+    )
+
+
+async def _remarks_convert(db_session: AsyncSession, ctx: _Ctx) -> Job:
+    """Преобразование по замечаниям правщика (маркер `reason=remarks`) с перенесённым false_wall."""
+    convert = await _convert(
+        db_session, ctx, hints=CHAIN_HINTS, minutes=10, marker={"reason": "remarks"}
+    )
+    await _remark(db_session, convert, "carry-1", "false_wall")
+    return convert
+
+
+async def test_walls_of_remarks_reconvert_rebuild_by_new_false_wall_instead_of_corrector(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    convert = await _remarks_convert(db_session, ctx)
+    walls = await _walls(db_session, convert)
+    rebuilt = _rebuilt_stub(ctx)
+    rebuild = AsyncMock(return_value=rebuilt)
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    await ai_loop.after_walls(db_session, walls, _settings(ctx.project_id), fake_storage)
+    await db_session.commit()
+    rebuild.assert_awaited_once()
+    assert rebuild.await_args is not None
+    assert rebuild.await_args.kwargs["walls_job"] is walls
+    marker = rebuilt.payload["ai_loop"]
+    assert marker["reason"] == "false_wall"
+    assert marker["rebuild_of"] == str(walls.id)
+    assert marker["false_wall_bboxes"] == [[10.0, 20.0, 30.0, 40.0]]
+    assert await _reviews(db_session, "corrector") == []
+
+
+async def test_walls_of_false_wall_rebuild_start_corrector_without_second_rebuild(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    convert = await _remarks_convert(db_session, ctx)
+    first = await _walls(db_session, convert)
+    rebuilt = await _walls(
+        db_session,
+        convert,
+        reason="false_wall",
+        rebuild_of=str(first.id),
+        false_wall_bboxes=[[10.0, 20.0, 30.0, 40.0]],
+    )
+    rebuild = AsyncMock()
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    settings = _settings(ctx.project_id)
+    await ai_loop.after_walls(db_session, rebuilt, settings, fake_storage)
+    await ai_loop.after_walls(db_session, rebuilt, settings, fake_storage)
+    await db_session.commit()
+    rebuild.assert_not_awaited()
+    [corrector] = await _reviews(db_session, "corrector")
+    assert corrector.payload["walls_job_id"] == str(rebuilt.id)
+
+
+async def test_refused_false_wall_rebuild_after_reconvert_starts_corrector(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    convert = await _remarks_convert(db_session, ctx)
+    walls = await _walls(db_session, convert)
+    rebuild = AsyncMock(side_effect=DomainError(ErrorCode.CAD_WALLS_BUSY))
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    await ai_loop.after_walls(db_session, walls, _settings(ctx.project_id), fake_storage)
+    await db_session.commit()
+    rebuild.assert_awaited_once()
+    [corrector] = await _reviews(db_session, "corrector")
+    assert corrector.payload["walls_job_id"] == str(walls.id)
+
+
+async def test_first_convert_and_style_convert_walls_do_not_rebuild_by_false_wall(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    await _remark(db_session, ctx.convert, "ai-1", "false_wall")
+    styled = await _convert(
+        db_session, ctx, hints=CHAIN_HINTS, minutes=10, marker={"reason": "style"}
+    )
+    await _remark(db_session, styled, "carry-1", "false_wall")
+    rebuild = AsyncMock()
+    monkeypatch.setattr(cad_walls, "schedule_rebuild_by_remarks", rebuild)
+    settings = _settings(ctx.project_id)
+    for convert in (ctx.convert, styled):
+        await ai_loop.after_walls(
+            db_session, await _walls(db_session, convert), settings, fake_storage
+        )
+    await db_session.commit()
+    rebuild.assert_not_awaited()
+    assert len(await _reviews(db_session, "corrector")) == 2
+
+
+async def test_ready_corrector_verifier_gets_best_walls_without_regress(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Оценка просела меньше порога регресса (`improved`), но лучшим остаётся прежний снимок."""
+    ctx = await _context(db_session, fake_storage, build_api, workspace_id)
+    best = await _walls(db_session, ctx.convert)
+    prev = await _review(db_session, best, "needs_correction", minutes=4)
+    prev.payload = {
+        **prev.payload,
+        "ai_loop": {"best_walls_job_id": str(best.id), "best_quality_score": 0.9},
+    }
+    await db_session.commit()
+    current = await _walls(db_session, ctx.convert)
+    monkeypatch.setattr(ai_loop, "_read_walls_json", AsyncMock(return_value={}))
+    monkeypatch.setattr(ai_loop, "_read_convert_checks", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        cad_ai_feedback,
+        "check_round_progress",
+        lambda *args, **kwargs: cad_ai_feedback.RoundProgress(
+            status="improved", prev_score=0.9, curr_score=0.8, reasons=()
+        ),
+    )
+    review = await _review(db_session, current, "ready_for_human_review", minutes=8)
+    await ai_loop.after_review(db_session, fake_storage, review, _settings(ctx.project_id))
+    await db_session.commit()
+    [verifier] = await _reviews(db_session, "verifier")
+    assert verifier.payload["walls_job_id"] == str(best.id)
+    assert review.payload["ai_loop"]["best_walls_job_id"] == str(best.id)
 
 
 async def _chain(db_session: AsyncSession, ctx: _Ctx, rounds: int) -> tuple[Job, Job, Job]:
