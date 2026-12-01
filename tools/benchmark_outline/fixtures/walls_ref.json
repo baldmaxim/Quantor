@@ -1,0 +1,249 @@
+{
+  "schema": "quantor.cad_walls.v1",
+  "generator": "synthetic.v1",
+  "units": "mm",
+  "constructions": [
+    {
+      "id": "A",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [0, 0],
+          [4000, 0],
+          [4000, 100],
+          [0, 100]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 400000.0,
+      "thickness_nominal_mm": 100.0,
+      "length_axis_mm": 4000.0
+    },
+    {
+      "id": "B",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [0, 100],
+          [80, 100],
+          [80, 2100],
+          [0, 2100]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 160000.0,
+      "thickness_nominal_mm": 80.0,
+      "length_axis_mm": 2000.0
+    },
+    {
+      "id": "C",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [3000, 1000],
+          [3200, 1000],
+          [3200, 1200],
+          [3000, 1200]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 40000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 200.0
+    },
+    {
+      "id": "D",
+      "kind": "monolith_wall",
+      "polygon": {
+        "shell": [
+          [4000, 0],
+          [4200, 0],
+          [4200, 2000],
+          [4000, 2000]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 400000.0,
+      "thickness_nominal_mm": 200.0,
+      "length_axis_mm": 2000.0
+    },
+    {
+      "id": "E",
+      "kind": "monolith_column",
+      "polygon": {
+        "shell": [
+          [1000, 1000],
+          [1400, 1000],
+          [1400, 1400],
+          [1000, 1400]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 160000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 400.0
+    },
+    {
+      "id": "F",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [5000, 0],
+          [5400, 0],
+          [5400, 400],
+          [5000, 400]
+        ],
+        "holes": [
+          [
+            [5100, 100],
+            [5300, 100],
+            [5300, 300],
+            [5100, 300]
+          ]
+        ]
+      },
+      "area_plan_mm2": 120000.0,
+      "thickness_nominal_mm": 120.0,
+      "length_axis_mm": 400.0
+    }
+  ],
+  "frame_partitions": [
+    {
+      "id": "P1",
+      "kind": "frame_partition",
+      "polygon": {
+        "shell": [
+          [6000, 0],
+          [6040, 0],
+          [6040, 1000],
+          [6000, 1000]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 40000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 1000.0
+    }
+  ],
+  "glazing": [
+    {
+      "id": "G1",
+      "kind": "glazing",
+      "polygon": {
+        "shell": [
+          [7000, 0],
+          [7800, 0],
+          [7800, 100],
+          [7000, 100]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 80000.0,
+      "thickness_nominal_mm": null,
+      "length_mm": 800.0
+    }
+  ],
+  "insulation": [
+    {
+      "id": "I1",
+      "kind": "insulation",
+      "polygon": {
+        "shell": [
+          [0, 3000],
+          [2000, 3000],
+          [2000, 3040],
+          [0, 3040]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 80000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 2000.0
+    }
+  ],
+  "ai_rejected": [
+    {
+      "id": "R1",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [8000, 0],
+          [8060, 0],
+          [8060, 100],
+          [8000, 100]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 6000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 143.1,
+      "reason": "thin"
+    },
+    {
+      "id": "R2",
+      "kind": "masonry",
+      "polygon": {
+        "shell": [
+          [8100, 0],
+          [8300, 0],
+          [8300, 100],
+          [8100, 100]
+        ],
+        "holes": []
+      },
+      "area_plan_mm2": 20000.0,
+      "thickness_nominal_mm": null,
+      "length_axis_mm": 300.0,
+      "reason": "isolated"
+    }
+  ],
+  "openings": [
+    {
+      "id": "d1",
+      "kind": "door",
+      "status": "ok",
+      "center": [2000.0, 50.0]
+    },
+    {
+      "id": "d2",
+      "kind": "door",
+      "status": "no_data",
+      "center": [3500.0, 50.0]
+    },
+    {
+      "id": "w1",
+      "kind": "window",
+      "status": "ok",
+      "center": [4100.0, 50.0]
+    },
+    {
+      "id": "g1",
+      "kind": "gap",
+      "status": "no_data",
+      "center": [900.0, 50.0]
+    }
+  ],
+  "slab": {
+    "id": "slab",
+    "kind": "floor_slab",
+    "area_mm2": 10000000.0
+  },
+  "slab_holes": [
+    {
+      "id": "h1",
+      "area_mm2": 1000.0
+    }
+  ],
+  "checks": {
+    "warnings": [
+      {
+        "code": "door_without_gap",
+        "message": "дверь d2: разрыв стены не найден"
+      },
+      {
+        "code": "thickness_not_in_legend",
+        "message": "кладка 120 мм: нет в легенде"
+      }
+    ]
+  }
+}

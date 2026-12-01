@@ -1,0 +1,28 @@
+[project]
+name = "benchmark-outline"
+version = "0.1.0"
+description = "Офлайн-бенчмарк обводки CAD (Э0): метрики walls.json, сравнение с эталоном, цепочка заданий"
+requires-python = ">=3.12"
+# Только стандартная библиотека: ни numpy, ни Shapely, ни Pillow.
+dependencies = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "S"]
+# Документация и комментарии на русском: кириллица не «неоднозначный символ».
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Пакет импортируется как benchmark_outline (каталог tools/ в sys.path), как его видит mypy.
+pythonpath = [".."]

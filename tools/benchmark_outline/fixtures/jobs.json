@@ -1,0 +1,218 @@
+[
+  {
+    "id": "a-root",
+    "job_type": "cad_pdf_convert",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:00:00+00:00",
+    "updated_at": "2030-01-01T10:01:00+00:00",
+    "payload": {
+      "ai_model": "model-x",
+      "params": {
+        "pages": [0],
+        "scales": {
+          "0": {
+            "calibration_id": "cal-1",
+            "mm_per_pt": 35.0
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "a-walls0",
+    "job_type": "cad_walls",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:01:00+00:00",
+    "updated_at": "2030-01-01T10:01:10+00:00",
+    "payload": {
+      "page_index": 0,
+      "parent_job_id": "a-root",
+      "view_frame": [1.0, 2.0, 35.0]
+    }
+  },
+  {
+    "id": "a-style",
+    "job_type": "cad_ai_review",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:01:00+00:00",
+    "updated_at": "2030-01-01T10:03:00+00:00",
+    "payload": {
+      "role": "style",
+      "cad_job_id": "a-root",
+      "page_index": 0,
+      "ai_style": {
+        "cad_job_id": "a-root",
+        "page_index": 0,
+        "usage": {
+          "cost_usd": 0.5
+        }
+      }
+    }
+  },
+  {
+    "id": "a-conv2",
+    "job_type": "cad_pdf_convert",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:03:00+00:00",
+    "updated_at": "2030-01-01T10:04:00+00:00",
+    "payload": {
+      "ai_model": "model-x",
+      "params": {
+        "pages": [0]
+      },
+      "ai_loop": {
+        "reason": "style",
+        "style_job_id": "a-style"
+      }
+    }
+  },
+  {
+    "id": "a-walls1",
+    "job_type": "cad_walls",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:04:00+00:00",
+    "updated_at": "2030-01-01T10:04:20+00:00",
+    "payload": {
+      "page_index": 0,
+      "parent_job_id": "a-conv2",
+      "view_frame": [1.0, 2.0, 35.0]
+    }
+  },
+  {
+    "id": "a-corr",
+    "job_type": "cad_ai_review",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:04:20+00:00",
+    "updated_at": "2030-01-01T10:08:00+00:00",
+    "payload": {
+      "role": "corrector",
+      "cad_job_id": "a-conv2",
+      "walls_job_id": "a-walls1",
+      "page_index": 0,
+      "ai_review": {
+        "cad_job_id": "a-conv2",
+        "walls_job_id": "a-walls1",
+        "page_index": 0,
+        "usage": {
+          "cost_usd": 1.0
+        }
+      },
+      "ai_loop": {
+        "best_walls_job_id": "b-walls0",
+        "stop_reason": "repeated_findings",
+        "progress_status": "regressed"
+      }
+    }
+  },
+  {
+    "id": "a-corr-failed",
+    "job_type": "cad_ai_review",
+    "status": "failed",
+    "created_at": "2030-01-01T10:05:00+00:00",
+    "updated_at": "2030-01-01T10:05:30+00:00",
+    "payload": {
+      "role": "corrector",
+      "cad_job_id": "a-conv2",
+      "page_index": 0
+    }
+  },
+  {
+    "id": "a-ver",
+    "job_type": "cad_ai_review",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:08:00+00:00",
+    "updated_at": "2030-01-01T10:10:00+00:00",
+    "payload": {
+      "role": "verifier",
+      "cad_job_id": "a-conv2",
+      "walls_job_id": "a-walls1",
+      "page_index": 0,
+      "ai_review": {
+        "cad_job_id": "a-conv2",
+        "walls_job_id": "a-walls1",
+        "page_index": 0,
+        "usage": {
+          "cost_usd": 0.25
+        }
+      }
+    }
+  },
+  {
+    "id": "a-coord",
+    "job_type": "cad_ai_review",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:04:21+00:00",
+    "updated_at": "2030-01-01T10:20:00+00:00",
+    "payload": {
+      "role": "coordination",
+      "ai_coordination": {
+        "target": {
+          "cad_job_id": "a-conv2",
+          "walls_job_id": "a-walls1"
+        }
+      }
+    }
+  },
+  {
+    "id": "a-walls-noart",
+    "job_type": "cad_walls",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:08:30+00:00",
+    "updated_at": "2030-01-01T10:08:40+00:00",
+    "payload": {
+      "page_index": 0,
+      "parent_job_id": "a-conv2"
+    }
+  },
+  {
+    "id": "a-walls-failed",
+    "job_type": "cad_walls",
+    "status": "failed",
+    "created_at": "2030-01-01T10:09:00+00:00",
+    "updated_at": "2030-01-01T10:09:10+00:00",
+    "payload": {
+      "page_index": 0,
+      "parent_job_id": "a-conv2"
+    }
+  },
+  {
+    "id": "a-other-page",
+    "job_type": "cad_walls",
+    "status": "succeeded",
+    "created_at": "2030-01-01T10:09:30+00:00",
+    "updated_at": "2030-01-01T10:09:40+00:00",
+    "payload": {
+      "page_index": 5,
+      "parent_job_id": "a-root"
+    }
+  },
+  {
+    "id": "b-root",
+    "job_type": "cad_pdf_convert",
+    "status": "succeeded",
+    "created_at": "2030-01-01T11:00:00+00:00",
+    "updated_at": "2030-01-01T11:00:30+00:00",
+    "payload": {
+      "ai_model": "model-y",
+      "params": {
+        "pages": [0],
+        "scales": {
+          "0": {
+            "auto": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "b-walls0",
+    "job_type": "cad_walls",
+    "status": "succeeded",
+    "created_at": "2030-01-01T11:00:30+00:00",
+    "updated_at": "2030-01-01T11:00:40+00:00",
+    "payload": {
+      "page_index": 0,
+      "parent_job_id": "b-root"
+    }
+  }
+]
