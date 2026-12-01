@@ -81,6 +81,80 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class TypeCompare:
+    """Строка сравнения с растровым эталоном: тип легенды, группа, «не различён» или «вне легенды».
+
+    kind: type | group | undistinguished | outside. Площади — м²; «метры» — площадь,
+    делённая на номинальную толщину. У типа, который у pred не различён, IoU, точность и
+    полнота — None, а `coverage` (доля эталона типа, покрытая pred всей группы) считается.
+    """
+
+    key: str
+    label: str
+    kind: str
+    nominal_mm: float | None
+    distinguished: bool
+    pred_area_m2: float | None = None
+    ref_area_m2: float | None = None
+    inter_area_m2: float | None = None
+    union_area_m2: float | None = None
+    iou: float | None = None
+    precision: float | None = None
+    recall: float | None = None
+    coverage: float | None = None
+    pred_m: float | None = None
+    ref_m: float | None = None
+
+
+@dataclass(frozen=True)
+class UnmatchedDoor:
+    """Дверь без пары: id, центр в мм системы walls.json и в pt PDF, ширина."""
+
+    id: str
+    center_mm: list[float]
+    center_pt: list[float]
+    width_mm: float | None
+
+
+@dataclass(frozen=True)
+class DoorsCompare:
+    """Двери эталона и walls.json, сопоставленные «один к одному» по центру проёма.
+
+    Ошибка ширины — ширина движка минус ширина эталона по совпавшим (мм). `without_gap` —
+    совпавшие двери движка с предупреждением door_without_gap. `ambiguous_matched` —
+    совпавшие двери эталона с неопределённым по маске полотном (подошёл любой из двух центров).
+    """
+
+    tolerance_mm: float
+    ref_count: int
+    pred_count: int
+    matched: int
+    recall: float | None
+    precision: float | None
+    width_err_mean_mm: float | None
+    width_err_mean_abs_mm: float | None
+    width_err_max_abs_mm: float | None
+    without_gap: int
+    ambiguous_matched: int
+    excluded_ref: int
+    excluded_pred: int
+    unmatched_ref: list[UnmatchedDoor]
+    unmatched_pred: list[UnmatchedDoor]
+
+
+@dataclass(frozen=True)
+class RasterComparison:
+    grid_mm: float
+    ref_file: str
+    ref_sha256: str
+    ignore_regions_pt: list[list[float]]
+    ignored_area_m2: float
+    rows: list[TypeCompare]
+    notes: list[str]
+    doors: DoorsCompare | None = None
+
+
+@dataclass(frozen=True)
 class ScaleInfo:
     mm_per_pt: float | None
     source: str | None
@@ -112,3 +186,4 @@ class SheetResult:
     metrics: WallsMetrics | None
     comparison: Comparison | None
     notes: list[str] = field(default_factory=list)
+    raster_comparison: RasterComparison | None = None

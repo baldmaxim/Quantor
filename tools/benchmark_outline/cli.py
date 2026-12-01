@@ -2,7 +2,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from .compare import DEFAULT_DOOR_TOL_MM, DEFAULT_GRID_MM
+from .compare import DEFAULT_GRID_MM
+from .compare_doors import DEFAULT_DOOR_TOL_MM
 from .jsonx import dump_json
 from .report import render_report
 from .runner import load_set, run_set

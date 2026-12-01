@@ -91,3 +91,47 @@ def intersection_cells(a: Rows, b: Rows) -> int:
             else:
                 q += 1
     return total
+
+
+def union_rows(*parts: Rows) -> Rows:
+    """Объединение наборов строк: построчное слияние интервалов."""
+    rows: Rows = {}
+    for part in parts:
+        for j, intervals in part.items():
+            rows.setdefault(j, []).extend(intervals)
+    return {j: _merge(iv) for j, iv in sorted(rows.items())}
+
+
+def subtract_rows(a: Rows, b: Rows) -> Rows:
+    """Строки a без ячеек b (интервалы [a, b) обеих сторон слиты и отсортированы)."""
+    result: Rows = {}
+    for j, left in a.items():
+        cut = b.get(j)
+        if not cut:
+            result[j] = list(left)
+            continue
+        kept: list[tuple[int, int]] = []
+        for lo, hi in left:
+            for c_lo, c_hi in cut:
+                if c_hi <= lo:
+                    continue
+                if c_lo >= hi:
+                    break
+                if c_lo > lo:
+                    kept.append((lo, c_lo))
+                lo = max(lo, c_hi)
+                if lo >= hi:
+                    break
+            if lo < hi:
+                kept.append((lo, hi))
+        if kept:
+            result[j] = kept
+    return result
+
+
+def rect_rows(x0: float, y0: float, x1: float, y1: float, step_mm: float) -> Rows:
+    """Ячейки прямоугольника [x0, x1] x [y0, y1] (мм); границы в любом порядке."""
+    lo_x, hi_x = sorted((x0, x1))
+    lo_y, hi_y = sorted((y0, y1))
+    ring: Ring = [(lo_x, lo_y), (hi_x, lo_y), (hi_x, hi_y), (lo_x, hi_y)]
+    return rasterize([[ring]], step_mm)
