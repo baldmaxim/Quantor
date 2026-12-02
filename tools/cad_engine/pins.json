@@ -3,15 +3,15 @@
   "runner_version": "0.1.0",
   "engine": {
     "name": "quantor-cad-legacy-ar",
-    "version": "2026.11.30+a0b831a1bac1",
-    "archive_name": "Quantor_CAD_source_2026.11.30_a0b831a1bac1.zip",
+    "version": "2026.12.02+5012f26fcbf0",
+    "archive_name": "Quantor_CAD_source_2026.12.02_5012f26fcbf0.zip",
     "repo": "baldmaxim/CAD_engine",
-    "repo_ref": "d569a3cfa8d17f09432dd32f74ce41ed4bb40e7d",
-    "archive_path": "engine/dist/Quantor_CAD_source_2026.11.30_a0b831a1bac1.zip",
-    "archive_sha256": "32a41cf8d59b195221a7cdb8df4f201145334287e8a8776e63d47db782cacbdd",
-    "manifest_sha256": "928635d83973e9e65607269221e8b979277ad7422086f3c8685cea9f96c43ab3",
-    "source_snapshot_sha256": "a0b831a1bac1b9de0e802bae4c4ed223078b8857d1505c309008005285acd671",
-    "archive_entries": 263,
+    "repo_ref": "986eadcc962577eac19d59a89aa3a3d70ba00dd0",
+    "archive_path": "engine/dist/Quantor_CAD_source_2026.12.02_5012f26fcbf0.zip",
+    "archive_sha256": "9dc27ff1868caa7304ecb978c58702e2f97a5b4aa1c32f0360a2c6853654383a",
+    "manifest_sha256": "05201827aa2efdbe9635e4225b165c4ea6cf132a2d126d6eed892b30734ad2b6",
+    "source_snapshot_sha256": "5012f26fcbf005d31ca54d376b1abc30de01b00a0179571dc97443c0164f69b1",
+    "archive_entries": 261,
     "max_unpacked_bytes": 4194304,
     "worker": "АР_Обработка/90_Пайплайн/pdf_job_monitor/worker.py",
     "intake": "АР_Обработка/90_Пайплайн/pdf_job_monitor"
@@ -30,7 +30,7 @@
   "generators": {
     "path": "generators",
     "cad_mep": {
-      "generator_version": "cad_mep.v16.11",
+      "generator_version": "cad_mep.v16.12",
       "params_path": "generators/cad_mep/params/v1.json",
       "params_sha256": "cc2011027c9bac03e7bb4bee7bbe5418ffb52f69aa365ea633d27425be7d009a",
       "params_canonical_sha256": "d7706149e9b536f813280cec8919a7a20ae8ab4241f81a510262b24c167fc0fb"

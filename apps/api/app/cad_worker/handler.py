@@ -288,10 +288,11 @@ def _page_summary(
     return pages
 
 
-# Масштаб по размерным цепочкам, принятый без калибровки человека (ADR-0045). Надпись «М 1:NN»
-# основанием не служит никогда (ADR-0018): `printed_scale_only` и `needs_review` сюда не входят.
+# Масштаб по размерным цепочкам (ADR-0045) или сетке осей (ADR-0057), принятый без калибровки
+# человека. Надпись «М 1:NN» основанием не служит никогда (ADR-0018): `printed_scale_only` и
+# `needs_review` сюда не входят.
 _AUTO_SCALE_STATUS = "dimension_checks_passed"
-_AUTO_SCALE_SOURCE = "dimension_chains"
+_AUTO_SCALE_SOURCES = frozenset({"dimension_chains", "axis_grid"})
 
 
 def _auto_pages(params: dict[str, Any]) -> list[int]:
@@ -347,17 +348,18 @@ def _hatch_applied(out: Path) -> list[dict[str, Any]]:
 
 
 def _unconfirmed_auto_pages(params: dict[str, Any], report: dict[str, Any]) -> list[int]:
-    """Автостраницы, у которых ни один вид не получил масштаб по размерным цепочкам.
+    """Автостраницы, у которых ни один вид не получил масштаб по цепочкам или сетке осей.
 
     Страница подтверждена, если у вида статус `dimension_checks_passed` и источник
-    `dimension_chains`. Виды без подтверждения DXF не имеют (гейт runner), поэтому страница с
-    одним подтверждённым видом принимается; страница без видов или без подтверждённых — нет.
+    `dimension_chains` или `axis_grid`. Виды без подтверждения DXF не имеют (гейт runner),
+    поэтому страница с одним подтверждённым видом принимается; страница без видов или без
+    подтверждённых — нет.
     """
     confirmed: set[int] = set()
     for page in report.get("pages", []):
         if any(
             view.get("scale_status") == _AUTO_SCALE_STATUS
-            and view.get("scale_source") == _AUTO_SCALE_SOURCE
+            and view.get("scale_source") in _AUTO_SCALE_SOURCES
             for view in page.get("views", [])
         ):
             confirmed.add(int(page["index"]))

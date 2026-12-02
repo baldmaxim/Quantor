@@ -125,12 +125,19 @@ def _is_ar(passport: SheetPassport) -> bool:
     return mark is not None and normalize_mark(mark) == "АР"
 
 
+_SCALE_SOURCES: Final = {
+    cad_views.OPERATOR_SOURCE: AlignScaleSource.CALIBRATION,
+    "dimension_chains": AlignScaleSource.DIMENSION_CHAINS,
+    "axis_grid": AlignScaleSource.AXIS_GRID,
+}
+
+
 def _scale_source(scale: CadScaleRead | None) -> AlignScaleSource | None:
     if scale is None:
         return None
-    if scale.source == cad_views.OPERATOR_SOURCE:
-        return AlignScaleSource.CALIBRATION
-    return AlignScaleSource.DIMENSION_CHAINS
+    # Неизвестный или отсутствующий источник - None («источник масштаба не известен»), а не
+    # молчаливая подмена на dimension_chains.
+    return _SCALE_SOURCES.get(scale.source) if scale.source is not None else None
 
 
 async def _read_view(

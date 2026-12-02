@@ -2546,7 +2546,8 @@
       "AlignScaleSource": {
         "enum": [
           "calibration",
-          "dimension_chains"
+          "dimension_chains",
+          "axis_grid"
         ],
         "title": "AlignScaleSource",
         "type": "string"

@@ -57,12 +57,14 @@ PARAMS_SCHEMA = "quantor.cad_engine.params.v2"
 REPORT_SCHEMA = "quantor.cad_engine.report.v1"
 MANIFEST_SCHEMA = "quantor.cad_engine.manifest.v1"
 # scale.json вида (движок после ADR-0036): status — passed | needs_review | failed,
-# source — operator_calibration | dimension_chains.
+# source — operator_calibration | dimension_chains | axis_grid.
 SCALE_PASSED = "passed"
-# Масштаб по размерным цепочкам без калибровки человека (ADR-0045): scale.json хранит статус
-# `dimension_checks_passed` и источник `dimension_chains`.
+# Масштаб без калибровки человека: scale.json хранит статус `dimension_checks_passed` и источник
+# `dimension_chains` (размерные цепочки, ADR-0045) или `axis_grid` (сетка координационных осей,
+# ADR-0057; надпись «М 1:NN» - только проверка).
 SCALE_CHAINS_PASSED = "dimension_checks_passed"
 SCALE_SOURCE_CHAINS = "dimension_chains"
+SCALE_SOURCE_AXIS = "axis_grid"
 SCALE_NEEDS_REVIEW = "needs_review"
 SCALE_FAILED = "failed"
 SCALE_SOURCE_OPERATOR = "operator_calibration"
@@ -413,7 +415,8 @@ def operator_scales_for_job(params: dict[str, Any]) -> dict[str, dict[str, Any]]
     """Масштабы оператора для job.json: ключ — pdf_page с 1 строкой (как `legacy_page`).
 
     Страницы без калибровки (`auto`) в перечень не входят: у движка для них остаётся путь по
-    размерным цепочкам (`source=dimension_chains`, без сверки с оператором).
+    размерным цепочкам или сетке осей (`source=dimension_chains` | `axis_grid`), без сверки с
+    оператором.
     """
     return {str(legacy_page(int(index))): {"mm_per_pt": entry["mm_per_pt"],
                                            "calibration_id": entry["calibration_id"]}
@@ -863,13 +866,14 @@ def collect(attempt: Path, out: Path, inventory: dict[str, Any], exit_code: int,
                 if not dxf.is_file():
                     continue
                 # DXF разрешён при passed, а при needs_review — только по калибровке человека;
-                # needs_review по размерным цепочкам без калибровки оператора DXF не даёт.
-                # Лист без калибровки (ADR-0045): только `dimension_checks_passed` по цепочкам.
+                # needs_review по цепочкам или сетке осей без калибровки оператора DXF не даёт.
+                # Лист без калибровки (ADR-0045, ADR-0057): только `dimension_checks_passed`
+                # по цепочкам или сетке осей.
                 if not (view["scale_status"] == SCALE_PASSED
                         or (view["scale_status"] == SCALE_NEEDS_REVIEW
                             and view["scale_source"] == SCALE_SOURCE_OPERATOR)
                         or (view["scale_status"] == SCALE_CHAINS_PASSED
-                            and view["scale_source"] == SCALE_SOURCE_CHAINS)):
+                            and view["scale_source"] in (SCALE_SOURCE_CHAINS, SCALE_SOURCE_AXIS))):
                     raise RunnerError(EXIT_ENGINE, "gate_violation", "DXF без подтверждённого масштаба")
                 checks_src = legacy / CHECKS_FILE
                 if not checks_src.is_file():

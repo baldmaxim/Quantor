@@ -47,7 +47,7 @@ SCALE_CALIBRATION: Final = "calibration"
 SCALE_CAD_AUTO: Final = "cad_auto"
 SCALE_NONE: Final = "none"
 _AUTO_SCALE_STATUS: Final = "dimension_checks_passed"
-_AUTO_SCALE_SOURCE: Final = "dimension_chains"
+_AUTO_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
 # Виды одного листа, прошедшие проверку, должны давать один масштаб; расхождение свыше 0.1 % -
 # масштаб листа не определён, молча выбирать один из видов нельзя.
 _AUTO_SCALE_REL_TOLERANCE: Final = 1e-3
@@ -87,12 +87,12 @@ async def _auto_scale(
     revision: DocumentRevision,
     page_index: int,
 ) -> float | None:
-    """Масштаб листа по размерным цепочкам - как в гейте преобразования (ADR-0045).
+    """Масштаб листа по цепочкам или сетке осей - как в гейте преобразования (ADR-0057).
 
     Берётся только последнее успешное преобразование, в котором лист есть в `params.pages`, и
     только если этот лист шёл без калибровки человека (`params.scales[лист] = {"auto": true}`);
     масштаб подтверждает вид со статусом `dimension_checks_passed` и источником
-    `dimension_chains`. Иначе - нет масштаба: старые преобразования не перебираются.
+    `dimension_chains` или `axis_grid`. Иначе - нет масштаба: старые преобразования не перебираются.
     """
     job = (
         await session.execute(
@@ -124,7 +124,7 @@ async def _auto_scale(
                 not isinstance(view, dict)
                 or type(view.get("view")) is not int
                 or view.get("scale_status") != _AUTO_SCALE_STATUS
-                or view.get("scale_source") != _AUTO_SCALE_SOURCE
+                or view.get("scale_source") not in _AUTO_SCALE_SOURCES
             ):
                 continue
             try:

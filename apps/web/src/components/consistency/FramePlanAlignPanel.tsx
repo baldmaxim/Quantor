@@ -46,6 +46,7 @@ const STATUS_LABELS: Record<AlignmentStatus, string> = {
 const SCALE_LABELS: Record<AlignScaleSource, string> = {
   calibration: 'калибровка человеком',
   dimension_chains: 'размерные цепочки',
+  axis_grid: 'сетка осей',
 };
 
 // Подтвердить пачкой можно только совмещённое без замечаний; «проверить» - по одному.

@@ -69,8 +69,8 @@ class CadViewRead(CadViewMepRead):
     view: int
     status: str
     scale_status: str | None
-    # Откуда масштаб вида (`operator_calibration` | `dimension_chains`), отклонение и причина
-    # отказа — как записал движок; подробности — в диагностике вида.
+    # Откуда масштаб вида (`operator_calibration` | `dimension_chains` | `axis_grid`), отклонение и
+    # причина отказа — как записал движок; подробности — в диагностике вида.
     scale_source: str | None = None
     scale_deviation: float | None = None
     # `calibration_mismatch` — расхождение калибровки человека с размерными цепочками.

@@ -259,7 +259,9 @@ async def test_unconfirmed_auto_scale_fails_the_job(
         assert "Откалибруйте лист вручную" in shown["retry_blocked_reason"]
 
 
+@pytest.mark.parametrize("source", ["dimension_chains", "axis_grid"])
 async def test_confirmed_auto_scale_succeeds_and_keeps_the_source(
+    source: str,
     db_session: AsyncSession,
     build_api: Callable[..., AsyncClient],
     fake_storage: FakeObjectStorage,
@@ -275,13 +277,13 @@ async def test_confirmed_auto_scale_succeeds_and_keeps_the_source(
             fake_storage,
             settings,
             monkeypatch,
-            [_page(0, _view("dimension_checks_passed", "dimension_chains", dxf=True))],
+            [_page(0, _view("dimension_checks_passed", source, dxf=True))],
             with_dxf=True,
         )
         assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
         [view] = job.payload["cad_result"]["pages"][0]["views"]
         assert view["scale_status"] == "dimension_checks_passed"
-        assert view["scale_source"] == "dimension_chains"
+        assert view["scale_source"] == source
         assert await _calibration_count(db_session) == 0
 
 

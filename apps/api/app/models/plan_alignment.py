@@ -104,7 +104,8 @@ class PlanAlignment(Base):
             "rotation_deg is null or rotation_deg in (0, 90, 180, 270)", name="rotation_known"
         ),
         CheckConstraint(
-            "scale_source is null or scale_source in ('calibration', 'dimension_chains')",
+            "scale_source is null or scale_source in "
+            "('calibration', 'dimension_chains', 'axis_grid')",
             name="scale_source_known",
         ),
         CheckConstraint("status in ('candidate', 'confirmed', 'rejected')", name="status_known"),

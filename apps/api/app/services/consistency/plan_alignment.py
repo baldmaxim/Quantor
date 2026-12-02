@@ -43,6 +43,7 @@ class AlignResult(StrEnum):
 class AlignScaleSource(StrEnum):
     CALIBRATION = "calibration"  # калибровка листа человеком
     DIMENSION_CHAINS = "dimension_chains"  # подбор движка по размерным цепочкам (ADR-0045)
+    AXIS_GRID = "axis_grid"  # подбор движка по сетке координационных осей (ADR-0057)
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +189,8 @@ def _scale_reason(sheet: SheetAxes, whose: str) -> str | None:
         return None
     if sheet.scale_source is AlignScaleSource.DIMENSION_CHAINS:
         return f"масштаб {whose} подобран по размерным цепочкам, а не калибровкой человеком"
+    if sheet.scale_source is AlignScaleSource.AXIS_GRID:
+        return f"масштаб {whose} подобран по сетке осей, а не калибровкой человеком"
     return f"источник масштаба {whose} не известен"
 
 

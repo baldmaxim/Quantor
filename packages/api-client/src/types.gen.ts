@@ -1338,7 +1338,7 @@ export type AlignRunSummary = {
 /**
  * AlignScaleSource
  */
-export type AlignScaleSource = 'calibration' | 'dimension_chains';
+export type AlignScaleSource = 'calibration' | 'dimension_chains' | 'axis_grid';
 
 /**
  * AlignmentStatus

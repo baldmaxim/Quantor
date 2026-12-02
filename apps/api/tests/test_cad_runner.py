@@ -330,6 +330,25 @@ def test_gate_chains_passed_without_operator_releases_dxf(
     assert (out / "views/p001_v01/plan_candidates.dxf").is_file()
 
 
+def test_gate_axis_grid_passed_without_operator_releases_dxf(
+    stubbed: ModuleType, tmp_path: Path
+) -> None:
+    """Масштаб по сетке осей (ADR-0057) с `dimension_checks_passed` даёт DXF."""
+    scale = {"status": "dimension_checks_passed", "source": "axis_grid"}
+    status, error, pages, out = _collect(stubbed, tmp_path, scale)
+    assert (status, error) == ("completed_requires_review", None)
+    [view] = pages[0]["views"]
+    assert view["scale_status"] == "dimension_checks_passed"
+    assert view["scale_source"] == "axis_grid" and view["dxf"]["entities"] == 3
+    assert (out / "views/p001_v01/plan_candidates.dxf").is_file()
+
+
+def test_gate_needs_review_by_axis_grid_is_a_violation(stubbed: ModuleType, tmp_path: Path) -> None:
+    with pytest.raises(stubbed.RunnerError) as error:
+        _collect(stubbed, tmp_path, {"status": "needs_review", "source": "axis_grid"})
+    assert error.value.code == "gate_violation"
+
+
 def test_gate_needs_review_by_dimension_chains_is_a_violation(
     stubbed: ModuleType, tmp_path: Path
 ) -> None:

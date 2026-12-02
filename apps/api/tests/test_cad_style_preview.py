@@ -237,6 +237,7 @@ async def seed_convert(
     views: dict[int, tuple[str, float]],
     scales: dict[str, Any] | None = None,
     report_only_views: tuple[int, ...] = (),
+    source: str = "dimension_chains",
 ) -> None:
     """Успешное преобразование листа 0: виды со статусом масштаба и их `scale.json`."""
     project = uuid.UUID(project_id)
@@ -258,15 +259,13 @@ async def seed_convert(
         name = f"{cad_service.view_folder(0, view)}/scale.json"
         key = cad_service.artifact_storage_key(uuid.UUID(revision_id), job.id, 1, name)
         data = json.dumps(
-            {"status": status, "source": "dimension_chains", "mm_per_pdf_point_fitted": factor}
+            {"status": status, "source": source, "mm_per_pdf_point_fitted": factor}
         ).encode()
         await storage.put_bytes(key, data, content_type="application/json")
         artifacts.append({"name": name, "key": key, "sha256": "0" * 64, "size": len(data)})
-        pages_views.append(
-            {"view": view, "scale_status": status, "scale_source": "dimension_chains"}
-        )
+        pages_views.append({"view": view, "scale_status": status, "scale_source": source})
     pages_views += [
-        {"view": v, "scale_status": "dimension_checks_passed", "scale_source": "dimension_chains"}
+        {"view": v, "scale_status": "dimension_checks_passed", "scale_source": source}
         for v in report_only_views
     ]
     job.status = JobStatus.SUCCEEDED
@@ -313,6 +312,19 @@ async def test_schedule_takes_a_checked_auto_scale_and_refuses_unchecked_or_ambi
         )
         job = await make_job(db_session, await queue(api, project_id, document_id, revision_id))
         assert job.payload["scale_source"] == "cad_auto" and job.payload["mm_per_pt"] == 70.1
+
+        # Масштаб по сетке осей (ADR-0057) принимается наравне с размерными цепочками.
+        project_id, document_id, revision_id = await setup(api, db_session)
+        await seed_convert(
+            db_session,
+            fake_storage,
+            project_id=project_id,
+            revision_id=revision_id,
+            views={1: (passed, 70.2)},
+            source="axis_grid",
+        )
+        job = await make_job(db_session, await queue(api, project_id, document_id, revision_id))
+        assert job.payload["scale_source"] == "cad_auto" and job.payload["mm_per_pt"] == 70.2
 
         # Виды листа с разным масштабом: выбирать один из них молча нельзя.
         project_id, document_id, revision_id = await setup(api, db_session)

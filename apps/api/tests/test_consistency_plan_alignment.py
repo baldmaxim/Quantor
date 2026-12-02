@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.contracts.cad import CadScaleRead
+from app.services.cad_views import scale_from
 from app.services.consistency.align_checks import AlignmentView, run_align_checks
 from app.services.consistency.frame_checks import CheckCode, CheckStatus, RefKind
 from app.services.consistency.plan_alignment import (
@@ -18,6 +20,7 @@ from app.services.consistency.plan_alignment import (
     rotate_axes,
     rotate_point,
 )
+from app.services.plan_alignments import _scale_source
 
 CAL = AlignScaleSource.CALIBRATION
 V = {"1": 0.0, "2": 6000.0, "3": 12000.0, "4": 18000.0}
@@ -104,6 +107,29 @@ def test_single_common_axis_and_chain_scale_need_check() -> None:
     assert result.result is AlignResult.CHECK
     assert sum("совпала одна из" in reason for reason in result.reasons) == 2
     assert "масштаб листа подобран по размерным цепочкам" in result.reasons[-1]
+
+
+def test_single_common_axis_and_axis_grid_scale_need_check() -> None:
+    other = _sheet("ios", {"2": 6000.0}, {"Б": 6000.0}, scale=AlignScaleSource.AXIS_GRID)
+    result = match(REF, other)
+    assert result.result is AlignResult.CHECK
+    assert "масштаб листа подобран по сетке осей" in result.reasons[-1]
+
+
+def test_scale_source_maps_each_engine_source_explicitly() -> None:
+    def scale(source: str | None) -> CadScaleRead:
+        raw = {"status": "dimension_checks_passed"}
+        found = scale_from(raw if source is None else {**raw, "source": source})
+        assert found is not None
+        return found
+
+    assert _scale_source(None) is None
+    assert _scale_source(scale("operator_calibration")) is AlignScaleSource.CALIBRATION
+    assert _scale_source(scale("dimension_chains")) is AlignScaleSource.DIMENSION_CHAINS
+    assert _scale_source(scale("axis_grid")) is AlignScaleSource.AXIS_GRID
+    # Неизвестный или пустой источник не подменяется на dimension_chains.
+    assert _scale_source(scale("printed_scale")) is None
+    assert _scale_source(scale(None)) is None
 
 
 def test_no_common_axes_fails_with_reason() -> None:
