@@ -11,7 +11,7 @@ from benchmark_outline.chain import (
     select_root,
     summarize_chain,
 )
-from benchmark_outline.jsonx import load_json, obj
+from benchmark_outline.jsonx import Json, load_json, obj
 
 from .bench_support import FIXTURES, make_artifacts, put_artifact
 
@@ -92,3 +92,31 @@ def test_find_artifact_prefers_latest_attempt_and_page(tmp_path: Path) -> None:
     assert found is not None
     assert obj(load_json(found)) == {"v": 10}
     assert find_artifact(tmp_path, "missing", "walls.json") is None
+
+
+def test_root_fallback_when_all_converts_have_ai_loop() -> None:
+    """Исходный convert не попал в выгрузку листа: корень — первый convert петли."""
+    rows: Json = [
+        {
+            "id": "c1",
+            "job_type": "cad_pdf_convert",
+            "status": "succeeded",
+            "created_at": "2026-11-30T10:00:00+00:00",
+            "payload": {"page_index": 8, "ai_loop": {"reason": "style", "style_job_id": "s1"}},
+        },
+        {
+            "id": "c2",
+            "job_type": "cad_pdf_convert",
+            "status": "succeeded",
+            "created_at": "2026-11-30T10:30:00+00:00",
+            "payload": {
+                "page_index": 8,
+                "ai_loop": {"reason": "remarks", "carry_from": {"job_id": "c1", "attempt": 1}},
+            },
+        },
+    ]
+    jobs = parse_jobs(rows)
+    assert select_root(jobs).id == "c1"
+    assert select_root(jobs, "c1").id == "c1"
+    with pytest.raises(ValueError, match="ровно один"):
+        select_root(jobs, "c2")

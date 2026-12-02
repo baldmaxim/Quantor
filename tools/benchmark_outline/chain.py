@@ -1,6 +1,8 @@
 """Цепочка заданий одного листа: от корневого convert через ссылки между заданиями.
 
-Корень — cad_pdf_convert без payload.ai_loop. Цепочка — связная компонента по рёбрам
+Корень — cad_pdf_convert без payload.ai_loop; если таких в выгрузке нет (исходный convert — общий
+корень нескольких листов и в выгрузку листа не попал) — convert без ai_loop.carry_from, то есть
+первый convert петли. Цепочка — связная компонента по рёбрам
 metrics341: parent_job_id, cad_job_id, walls_job_id, review_job_id, ai_review.{cad_job_id,
 walls_job_id}, ai_style.cad_job_id, ai_loop.{style_job_id, review_job_id, rebuild_of,
 carry_from.job_id}, плюс ai_coordination.target.{cad_job_id, walls_job_id}. Ссылка
@@ -119,7 +121,14 @@ def links(job: Job) -> set[str]:
 
 
 def find_roots(jobs: list[Job]) -> list[Job]:
-    return [j for j in jobs if j.job_type == CONVERT and not obj(j.payload.get("ai_loop"))]
+    """Корни: convert без ai_loop. Если таких в выгрузке нет (исходный convert — общий корень
+    нескольких листов и в выгрузку листа не попал), корень — convert без ai_loop.carry_from, то
+    есть первый convert петли (он ссылается только на задание style)."""
+    converts = [j for j in jobs if j.job_type == CONVERT]
+    roots = [j for j in converts if not obj(j.payload.get("ai_loop"))]
+    if roots:
+        return roots
+    return [j for j in converts if not obj(obj(j.payload.get("ai_loop")).get("carry_from"))]
 
 
 def select_root(jobs: list[Job], root_job_id: str | None = None) -> Job:
