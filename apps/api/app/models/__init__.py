@@ -10,6 +10,7 @@ from app.models.cad_construction import CadConstructionProps, CadSheetLevels
 from app.models.cad_decision import CadDecision
 from app.models.cad_facade_view import CadFacadeView
 from app.models.cad_finish_template import CadFinishTemplate
+from app.models.cad_monolith import CadMonolithSheet
 from app.models.cad_project_levels import CadProjectLevels, CadSlabHoleDecision
 from app.models.cad_remark import CadRemark
 from app.models.cad_riser import CadSheetRisers
@@ -67,6 +68,7 @@ __all__ = [
     "CadDecision",
     "CadFacadeView",
     "CadFinishTemplate",
+    "CadMonolithSheet",
     "CadProjectLevels",
     "CadRemark",
     "CadReviewMemory",

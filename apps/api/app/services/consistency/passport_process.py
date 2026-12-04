@@ -12,7 +12,6 @@ import asyncio
 import contextlib
 import json
 import os
-import resource
 import signal
 import sys
 from collections.abc import Callable
@@ -52,12 +51,17 @@ class PassportParseError(Exception):
         self.reason = reason
 
 
-def _memory_limiter(limit_mb: int) -> Callable[[], None]:
-    def apply() -> None:
-        limit = limit_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+def _memory_limiter(limit_mb: int) -> Callable[[], None] | None:
+    if sys.platform == "win32":
+        return None
+    else:
+        import resource
 
-    return apply
+        def apply() -> None:
+            limit = limit_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+        return apply
 
 
 def _command(pdf_path: Path, file_name: str, out_path: Path, text_path: Path) -> list[str]:
@@ -73,8 +77,12 @@ def _command(pdf_path: Path, file_name: str, out_path: Path, text_path: Path) ->
 
 
 def _kill_group(pid: int) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(pid, signal.SIGKILL)
+    if sys.platform == "win32":
+        with contextlib.suppress(ProcessLookupError, OSError):
+            os.kill(pid, signal.SIGTERM)
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
 
 
 async def parse_pdf_in_subprocess(
@@ -112,7 +120,8 @@ async def parse_pdf_in_subprocess(
         if isinstance(error, asyncio.CancelledError):
             raise
         raise PassportParseError(REASON_TIMEOUT) from None
-    _kill_group(process.pid)
+    if sys.platform != "win32":
+        _kill_group(process.pid)
     if code < 0 or code == passport_cli.EXIT_MEMORY:
         # Убит сигналом (в том числе SIGKILL/SIGSEGV при исчерпании предела) или MemoryError.
         raise PassportParseError(REASON_MEMORY)

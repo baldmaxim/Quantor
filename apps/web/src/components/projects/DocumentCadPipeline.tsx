@@ -5,14 +5,18 @@ import { useCallback, useMemo, useState, type FC } from 'react';
 import { Button, Dialog, DialogActions, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ClearableInput } from '@/components/ui/ClearableInput';
 import { sheetRows } from '@/lib/cad/pipeline-actions';
-import { isSheetStale } from '@/lib/cad/pipeline';
+import { isSheetStale, sheetSummary } from '@/lib/cad/pipeline';
 import { isPipelineSelectable, isStaleRecomputable } from '@/lib/cad/pipeline-batch';
 import { useCadPipeline } from '@/lib/cad/pipeline-queries';
 import { matchesSheetQuery } from '@/lib/cad/pipeline-search';
 import { sheetPosition } from '@/lib/cad/workspace-url';
 import { useSheets } from '@/lib/queries';
 
-import { CadBulkLaunchBar, type IBulkLaunchFailureView } from './CadBulkLaunchBar';
+import {
+  CadBulkLaunchBar,
+  type CadSheetFilter,
+  type IBulkLaunchFailureView,
+} from './CadBulkLaunchBar';
 import { CadPipelineSheetRow } from './CadPipelineSheetRow';
 import { useBulkPipelineRun } from './useBulkPipelineRun';
 
@@ -30,6 +34,7 @@ export const DocumentCadPipeline: FC<{
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const [query, setQuery] = useState('');
   const [staleOnly, setStaleOnly] = useState(false);
+  const [filter, setFilter] = useState<CadSheetFilter>('all');
   const [confirmingStale, setConfirmingStale] = useState(false);
 
   const ordered = useMemo(
@@ -61,12 +66,33 @@ export const DocumentCadPipeline: FC<{
     [ordered, projectId, revisionId, positionOf],
   );
   const launchableSet = useMemo(() => new Set(launchable), [launchable]);
+  const summaryTones = useMemo(
+    () => new Map(ordered.map((sheet) => [sheet.page_index, sheetSummary(sheet).tone])),
+    [ordered],
+  );
+  const doneCount = useMemo(
+    () => ordered.filter((sheet) => summaryTones.get(sheet.page_index) === 'success').length,
+    [ordered, summaryTones],
+  );
+  const failedCount = useMemo(
+    () => ordered.filter((sheet) => summaryTones.get(sheet.page_index) === 'danger').length,
+    [ordered, summaryTones],
+  );
+  const runningCount = useMemo(
+    () => ordered.filter((sheet) => summaryTones.get(sheet.page_index) === 'accent').length,
+    [ordered, summaryTones],
+  );
   const visible = useMemo(
     () =>
-      ordered.filter(
-        (sheet) => matchesSheetQuery(sheet, query) && (!staleOnly || isSheetStale(sheet)),
-      ),
-    [ordered, query, staleOnly],
+      ordered.filter((sheet) => {
+        if (!matchesSheetQuery(sheet, query)) return false;
+        if (staleOnly && !isSheetStale(sheet)) return false;
+        if (filter === 'launchable') return launchableSet.has(sheet.page_index);
+        if (filter === 'done') return summaryTones.get(sheet.page_index) === 'success';
+        if (filter === 'failed') return summaryTones.get(sheet.page_index) === 'danger';
+        return true;
+      }),
+    [ordered, query, staleOnly, filter, launchableSet, summaryTones],
   );
   // Устаревшие по версии листы из показанных, которые можно пересчитать сейчас.
   const staleRecomputable = useMemo(
@@ -145,6 +171,15 @@ export const DocumentCadPipeline: FC<{
     setSelected(new Set());
   };
 
+  const emptyFilterText = (): string => {
+    if (query.trim() !== '') return `Листов по запросу «${query.trim()}» нет`;
+    if (staleOnly) return 'Устаревших листов нет';
+    if (filter === 'launchable') return 'Листов, требующих запуска, нет';
+    if (filter === 'done') return 'Готовых листов пока нет';
+    if (filter === 'failed') return 'Листов с ошибками нет';
+    return 'Листов нет';
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-[var(--s-3)]">
       <CadBulkLaunchBar
@@ -164,6 +199,12 @@ export const DocumentCadPipeline: FC<{
         onToggleAll={toggleAll}
         onLaunch={launch}
         onStop={bulk.stop}
+        totalSheetsCount={ordered.length}
+        doneCount={doneCount}
+        failedCount={failedCount}
+        runningCount={runningCount}
+        filter={filter}
+        onFilterChange={setFilter}
       />
       <ClearableInput
         type="search"
@@ -174,11 +215,7 @@ export const DocumentCadPipeline: FC<{
         onClear={() => setQuery('')}
         wrapperClassName="w-full"
       />
-      {visible.length === 0 && (
-        <p className="text-xs text-muted">
-          {query.trim() === '' ? 'Устаревших листов нет' : `Листов по запросу «${query.trim()}» нет`}
-        </p>
-      )}
+      {visible.length === 0 && <p className="text-xs text-muted">{emptyFilterText()}</p>}
       <ul className="m-0 list-none p-0" aria-label="Листы CAD">
         {visible.map((sheet) => (
           <CadPipelineSheetRow

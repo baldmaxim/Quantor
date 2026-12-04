@@ -77,29 +77,36 @@ export const CadPipelineSheetControls: FC<ICadPipelineSheetControlsProps> = ({
   const confirmText = confirming?.kind === 'zones-auto' ? CONFIRM_ZONES : CONFIRM_CONVERT;
 
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--s-3)]">
-      {next && next.action.kind === 'link' && next.action.href && (
-        <ButtonLink
-          href={next.action.href}
-          variant="primary"
-          compact
-          className="self-start max-md:h-[44px] max-md:w-full"
-        >
-          {next.action.intent === 'fix' ? next.action.label : `Перейти: ${next.row.step.label}`}
-        </ButtonLink>
-      )}
-      {next && isMachineAction(next.action) && (
-        <Button
-          variant="primary"
-          compact
-          loading={actions.pendingId === next.action.id}
-          loadingLabel="Запуск…"
-          disabled={actions.pendingId !== null}
-          onClick={() => request(next.action)}
-          className="self-start max-md:h-[44px] max-md:w-full"
-        >
-          {`Следующий шаг: ${next.row.step.label}`}
-        </Button>
+    <div className="flex min-w-0 flex-col gap-[var(--s-3)] rounded-[var(--radius-sm)] border border-border bg-surface/80 p-[var(--s-4)]">
+      {next && (next.action.kind === 'link' || isMachineAction(next.action)) && (
+        <div className="flex flex-wrap items-center justify-between gap-[var(--s-3)] border-b border-border pb-[var(--s-3)]">
+          <span className="text-micro font-semibold tracking-[0.05em] text-muted uppercase">
+            Рекомендуемое действие
+          </span>
+          {next.action.kind === 'link' && next.action.href && (
+            <ButtonLink
+              href={next.action.href}
+              variant="primary"
+              compact
+              className="max-md:h-[44px] max-md:w-full"
+            >
+              {next.action.intent === 'fix' ? next.action.label : `Перейти: ${next.row.step.label}`}
+            </ButtonLink>
+          )}
+          {isMachineAction(next.action) && (
+            <Button
+              variant="primary"
+              compact
+              loading={actions.pendingId === next.action.id}
+              loadingLabel="Запуск…"
+              disabled={actions.pendingId !== null}
+              onClick={() => request(next.action)}
+              className="max-md:h-[44px] max-md:w-full"
+            >
+              {`Следующий шаг: ${next.row.step.label}`}
+            </Button>
+          )}
+        </div>
       )}
       <ul className="m-0 list-none p-0" aria-label="Шаги листа">
         {rows.map((row) => (

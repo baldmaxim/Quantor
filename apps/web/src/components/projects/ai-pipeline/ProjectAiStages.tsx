@@ -3,18 +3,18 @@
 import type { AiRunResult, ProjectAiPipelineRead } from '@quantor/api-client';
 import { useState, type FC } from 'react';
 
-import { Button, ErrorState, Skeleton } from '@/components/ui';
+import { Button, ErrorState, Skeleton, StatusBadge } from '@/components/ui';
 import { cadErrorText } from '@/lib/cad/errors';
 
 import { AiStageCard } from './AiStageCard';
 import { AiStageSheetList } from './AiStageSheetList';
-import { codexTargets, stageRows } from './aiPipelineView';
+import { codexTargets, stageBadge, stageDisplay, stageRows } from './aiPipelineView';
 import { useProjectAiPipeline, useRunAiStage, useRunCodexReview } from './useProjectAiPipeline';
 
 /**
- * Этапы проекта: прогон чертежей, проверка Claude, верификация, приёмка. Этапы считаются по всем
- * листам проекта. Запускаются только проверки (этапы 2 и 3); прогон чертежей ведут автопайплайн и
- * кнопки CAD.
+ * Этапы проекта: координатная база и разбор, ИИ-контроль и доводка, сверка и верификация,
+ * приёмка и 3D-модель. Этапы считаются по всем листам проекта. Запускаются только проверки
+ * (этапы 2 и 3); разбор чертежей ведут автопайплайн и кнопки CAD.
  */
 
 export interface IProjectAiStagesProps {
@@ -90,58 +90,79 @@ export const ProjectAiStages: FC<IProjectAiStagesProps> = ({ projectId }) => {
     busy ||
     (engine === 'claude' ? !data.available || (stage3?.total ?? 0) === 0 : targets.length === 0);
   const expanded = data.stages.find((item) => item.stage === open) ?? null;
+  const doneStages = data.stages.filter((item) => stageBadge(item).tone === 'success').length;
+  const hasErrors = data.stages.some((item) => item.failed > 0);
 
   return (
     <section
       aria-label="Этапы проекта"
       className="mb-[var(--s-5)] min-w-0 shrink-0 overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface"
     >
-      <h2 className="m-0 border-b border-border px-[var(--s-6)] py-[var(--s-3)] text-sm font-medium">
-        Этапы проекта
-      </h2>
-      <ol className="m-0 flex list-none flex-col p-0 md:flex-row">
-        {data.stages.map((stage) => (
-          <AiStageCard
-            key={stage.stage}
-            stage={stage}
-            expanded={open === stage.stage}
-            panelId="ai-stage-sheets"
-            onToggle={() => setOpen(open === stage.stage ? null : stage.stage)}
-            actions={
-              stage.stage === 2 ? (
-                <Button compact disabled={reviewDisabled} onClick={startReview}>
-                  Запустить проверку Claude
-                </Button>
-              ) : stage.stage === 3 ? (
-                <div className="flex flex-wrap items-center gap-[var(--s-3)]">
-                  <select
-                    aria-label="Чем верифицировать"
-                    value={engine}
-                    onChange={(event) =>
-                      setChoice(event.target.value === 'codex' ? 'codex' : 'claude')
-                    }
-                    className={SELECT}
-                  >
-                    <option value="claude" disabled={!data.available}>
-                      Claude
-                    </option>
-                    <option value="codex" disabled={!data.codex_available}>
-                      {data.codex_available ? 'Codex' : 'Codex (недоступен)'}
-                    </option>
-                  </select>
-                  <Button compact disabled={verifyDisabled} onClick={startVerify}>
-                    Верифицировать
+      <header className="flex flex-wrap items-center justify-between gap-[var(--s-3)] border-b border-border bg-surface-muted/35 px-[var(--s-6)] py-[var(--s-3)]">
+        <div className="flex items-center gap-[var(--s-3)]">
+          <h2 className="m-0 text-sm font-semibold text-text">Этапы проекта</h2>
+          <span className="font-mono text-xs text-muted tabular">
+            {doneStages} / {data.stages.length}
+          </span>
+        </div>
+        <div className="flex items-center gap-[var(--s-2)]">
+          {data.active && <StatusBadge tone="accent">Идёт обработка</StatusBadge>}
+          {!data.active && hasErrors && <StatusBadge tone="danger">Есть ошибки</StatusBadge>}
+          {!data.active && !hasErrors && doneStages === data.stages.length && data.stages.length > 0 && (
+            <StatusBadge tone="success">Все этапы готовы</StatusBadge>
+          )}
+        </div>
+      </header>
+      <ol className="m-0 grid list-none grid-cols-1 divide-y divide-border p-0 md:grid-cols-4 md:divide-x md:divide-y-0">
+        {data.stages.map((stage, index) => {
+          const prevStage = index > 0 ? data.stages[index - 1] : undefined;
+          const prevDone = prevStage !== undefined && stageBadge(prevStage).tone === 'success';
+          return (
+            <AiStageCard
+              key={stage.stage}
+              stage={stage}
+              expanded={open === stage.stage}
+              panelId="ai-stage-sheets"
+              isFirst={index === 0}
+              isLast={index === data.stages.length - 1}
+              prevDone={prevDone}
+              onToggle={() => setOpen(open === stage.stage ? null : stage.stage)}
+              actions={
+                stage.stage === 2 ? (
+                  <Button compact disabled={reviewDisabled} onClick={startReview}>
+                    Запустить ИИ-контроль
                   </Button>
-                </div>
-              ) : null
-            }
-          />
-        ))}
+                ) : stage.stage === 3 ? (
+                  <div className="flex flex-wrap items-center gap-[var(--s-2)]">
+                    <select
+                      aria-label="Чем верифицировать"
+                      value={engine}
+                      onChange={(event) =>
+                        setChoice(event.target.value === 'codex' ? 'codex' : 'claude')
+                      }
+                      className={SELECT}
+                    >
+                      <option value="claude" disabled={!data.available}>
+                        Claude
+                      </option>
+                      <option value="codex" disabled={!data.codex_available}>
+                        {data.codex_available ? 'Codex' : 'Codex (недоступен)'}
+                      </option>
+                    </select>
+                    <Button compact disabled={verifyDisabled} onClick={startVerify}>
+                      Верифицировать
+                    </Button>
+                  </div>
+                ) : null
+              }
+            />
+          );
+        })}
       </ol>
       {message && (
         <p
           role="status"
-          className="m-0 border-t border-border px-[var(--s-6)] py-[var(--s-3)] text-xs text-muted"
+          className="m-0 border-t border-border bg-surface-muted/30 px-[var(--s-6)] py-[var(--s-3)] text-xs text-muted"
         >
           {message}
         </p>
@@ -150,7 +171,7 @@ export const ProjectAiStages: FC<IProjectAiStagesProps> = ({ projectId }) => {
         <div id="ai-stage-sheets" className="border-t border-border">
           <AiStageSheetList
             projectId={projectId}
-            stageTitle={expanded.title}
+            stageTitle={stageDisplay(expanded).title}
             rows={stageRows(data, expanded.stage)}
           />
         </div>

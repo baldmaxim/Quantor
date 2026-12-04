@@ -1,0 +1,112 @@
+"""Полистовой статус конструктива КР и маски монолита (ADR-0002, ADR-0036).
+
+Маршруты закрыты флагом пространства `cad.export` на сервере; доступ — по пространству,
+проекту и ревизии, чужое — 404. Подключается раньше `cad.qa_router`: путь `/monolith/...`
+не должен попадать под `/{job_id}`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path
+
+from app.api.v1.cad import _scope
+from app.api.v1.deps import AuthDep, SessionDep, StorageDep, require, require_feature
+from app.auth.permissions import Permission
+from app.auth.resolver import require_authenticated
+from app.contracts.cad_monolith import (
+    CadMonolithRevisionRead,
+    CadMonolithSheetMasksRead,
+    CadMonolithSheetRead,
+    CadMonolithSheetUpdate,
+)
+from app.services import cad_monolith as cad_monolith_service
+
+router = APIRouter(
+    prefix="/projects/{project_id}/revisions/{revision_id}/cad/monolith",
+    tags=["cad-monolith"],
+    dependencies=[require_feature("cad.export")],
+)
+
+
+@router.get(
+    "/sheets",
+    response_model=CadMonolithRevisionRead,
+    operation_id="read_cad_monolith_sheets",
+    summary="Полистовой статус конструктива КР и маскирования монолита по ревизии",
+    dependencies=[require(Permission.DOCUMENT_READ)],
+)
+async def read_cad_monolith_sheets(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    session: SessionDep,
+    context: AuthDep,
+) -> CadMonolithRevisionRead:
+    await _scope(session, context, project_id, revision_id)
+    return await cad_monolith_service.list_revision_sheets(
+        session,
+        workspace_id=context.tenant,
+        project_id=project_id,
+        revision_id=revision_id,
+    )
+
+
+@router.get(
+    "/sheets/{page_index}/masks",
+    response_model=CadMonolithSheetMasksRead,
+    operation_id="read_cad_monolith_sheet_masks",
+    summary="Полигоны масок монолита КР для одного листа ревизии",
+    dependencies=[require(Permission.DOCUMENT_READ)],
+)
+async def read_cad_monolith_sheet_masks(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    page_index: Annotated[int, Path(ge=1)],
+    session: SessionDep,
+    storage: StorageDep,
+    context: AuthDep,
+) -> CadMonolithSheetMasksRead:
+    await _scope(session, context, project_id, revision_id)
+    return await cad_monolith_service.read_sheet_masks(
+        session,
+        storage,
+        workspace_id=context.tenant,
+        project_id=project_id,
+        revision_id=revision_id,
+        page_index=page_index,
+    )
+
+
+@router.patch(
+    "/sheets/{page_index}",
+    response_model=CadMonolithSheetRead,
+    operation_id="update_cad_monolith_sheet",
+    summary="Обновить статус проверки и замечания по листу монолита КР",
+    dependencies=[require(Permission.DOCUMENT_UPLOAD)],
+)
+async def update_cad_monolith_sheet(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    page_index: Annotated[int, Path(ge=1)],
+    body: CadMonolithSheetUpdate,
+    session: SessionDep,
+    context: AuthDep,
+) -> CadMonolithSheetRead:
+    await _scope(session, context, project_id, revision_id)
+    result = await cad_monolith_service.update_sheet(
+        session,
+        workspace_id=context.tenant,
+        project_id=project_id,
+        revision_id=revision_id,
+        page_index=page_index,
+        body=body,
+    )
+    await session.commit()
+    return result
+
+
+# Отдельная группа под общим требованием опознания; флаг пространства — на самом `router`.
+qa_router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_authenticated)])
+qa_router.include_router(router)

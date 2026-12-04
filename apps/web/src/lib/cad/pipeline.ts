@@ -49,11 +49,11 @@ export interface IPipelineSummary {
 }
 
 export const PIPELINE_STEP_LABELS: Readonly<Record<PipelineStepKey, string>> = {
-  calibration: 'Калибровка',
-  convert: 'CAD',
+  calibration: 'Масштаб / Оси',
+  convert: 'Вектор CAD',
   walls: 'Конструкции',
   zones: 'Зоны',
-  approval: 'Одобрение',
+  approval: 'Приёмка',
   routes: 'Трассы',
   floor3d: '3D DXF',
 };

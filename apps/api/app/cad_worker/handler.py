@@ -14,9 +14,9 @@ import hashlib
 import json
 import os
 import re
-import resource
 import shutil
 import signal
+import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Callable
@@ -95,12 +95,17 @@ class EngineCommand:
         ]
 
 
-def _memory_limiter(limit_mb: int) -> Callable[[], None]:
-    def apply() -> None:
-        limit = limit_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+def _memory_limiter(limit_mb: int) -> Callable[[], None] | None:
+    if sys.platform == "win32":
+        return None
+    else:
+        import resource
 
-    return apply
+        def apply() -> None:
+            limit = limit_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+        return apply
 
 
 async def _run(
@@ -124,8 +129,12 @@ async def _run(
         async with asyncio.timeout(limit_seconds):
             output, _ = await process.communicate()
     except (TimeoutError, asyncio.CancelledError) as error:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        if sys.platform == "win32":
+            with contextlib.suppress(ProcessLookupError, OSError):
+                os.kill(process.pid, signal.SIGTERM)
+        else:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
         await process.wait()
         if isinstance(error, asyncio.CancelledError):
             raise
