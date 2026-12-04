@@ -23,7 +23,15 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   updateCadMonolithSheet: mocks.updateSheet,
 }));
 
-import { CadMonolithSection, rotateMaskPoint } from './CadMonolithSection';
+import {
+  CadMonolithMaskPreview,
+  CadMonolithSection,
+  monolithCompactSummary,
+  monolithKindLabel,
+  monolithModeLabel,
+  monolithStatusBadge,
+  rotateMaskPoint,
+} from './CadMonolithSection';
 
 const makeSheet = (overrides: Partial<CadMonolithSheetRead> = {}): CadMonolithSheetRead => ({
   id: 'sheet-1',
@@ -286,5 +294,34 @@ describe('секция конструктива КР (CadMonolithSection)', () =
     expect(rotateMaskPoint(100, 200, 842, 595, 90)).toEqual([395, 100]);
     expect(rotateMaskPoint(100, 200, 842, 595, 180)).toEqual([742, 395]);
     expect(rotateMaskPoint(100, 200, 842, 595, 270)).toEqual([200, 742]);
+  });
+
+  it('экспортируемые хелперы и CadMonolithMaskPreview работают самостоятельно', async () => {
+    expect(
+      monolithCompactSummary(
+        makeSheet({
+          counts: { slab: 1, column: 22, core: 2 },
+          areas_m2: { slab: 1862 },
+        }),
+      ),
+    ).toBe('плита 1862 м² · 22 кол · 2 ядра');
+    expect(monolithStatusBadge('ready')).toEqual({ label: 'Маска готова', tone: 'accent' });
+    expect(monolithStatusBadge('approved')).toEqual({ label: 'Принято', tone: 'success' });
+    expect(monolithModeLabel('revit_raster_tiles')).toBe('растр-тайлы');
+    expect(monolithModeLabel('vector_hatch')).toBe('вектор');
+    expect(monolithKindLabel('horizontal')).toBe('Перекрытия');
+
+    mocks.readMasks.mockResolvedValue({ data: makeMasks() });
+    const onClose = vi.fn();
+    renderWithQuery(
+      <CadMonolithMaskPreview
+        projectId="p-1"
+        revisionId="rev-1"
+        sheet={makeSheet({ qa_notes: ['Проверить отметку'] })}
+        onClose={onClose}
+      />,
+    );
+
+    expect(await screen.findByText(/Проверить отметку/)).toBeInTheDocument();
   });
 });

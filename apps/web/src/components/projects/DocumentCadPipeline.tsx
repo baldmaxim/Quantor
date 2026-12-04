@@ -1,11 +1,13 @@
 'use client';
 
+import type { CadMonolithSheetRead, CadPipelineSheetRead } from '@quantor/api-client';
 import { useCallback, useMemo, useState, type FC } from 'react';
 
 import { Button, Dialog, DialogActions, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ClearableInput } from '@/components/ui/ClearableInput';
+import { useCadMonolithSheets } from '@/lib/cad/monolith-queries';
 import { sheetRows } from '@/lib/cad/pipeline-actions';
-import { isSheetStale, sheetSummary } from '@/lib/cad/pipeline';
+import { isSheetStale, sheetSummary, type PipelineTone } from '@/lib/cad/pipeline';
 import { isPipelineSelectable, isStaleRecomputable } from '@/lib/cad/pipeline-batch';
 import { useCadPipeline } from '@/lib/cad/pipeline-queries';
 import { matchesSheetQuery } from '@/lib/cad/pipeline-search';
@@ -20,6 +22,36 @@ import {
 import { CadPipelineSheetRow } from './CadPipelineSheetRow';
 import { useBulkPipelineRun } from './useBulkPipelineRun';
 
+const monolithSummaryTone = (status: string): PipelineTone => {
+  switch (status) {
+    case 'approved':
+    case 'ready':
+      return 'success';
+    case 'needs_review':
+      return 'warning';
+    case 'failed':
+      return 'danger';
+    case 'pending':
+      return 'accent';
+    default:
+      return 'neutral';
+  }
+};
+
+const syntheticPipelineSheet = (monolith: CadMonolithSheetRead): CadPipelineSheetRead => ({
+  page_index: monolith.page_index - 1,
+  page_label: String(monolith.page_index),
+  title: monolith.title,
+  is_plan: true,
+  calibrated: true,
+  scale_source: 'auto',
+  views: [],
+  convert: null,
+  update: null,
+  stale: [],
+  floor_title: null,
+});
+
 /**
  * Конвейер CAD по листам одной ревизии (планы и листы с работой, по порядку страниц);
  * опрашивается, пока что-то идёт. Над списком - массовый запуск конвейера по шагам, которые не отработаны.
@@ -29,6 +61,7 @@ export const DocumentCadPipeline: FC<{
   readonly revisionId: string;
 }> = ({ projectId, revisionId }) => {
   const pipeline = useCadPipeline(projectId, revisionId, true);
+  const monolithQuery = useCadMonolithSheets(projectId, revisionId, true);
   const sheets = useSheets(revisionId);
   const known = useMemo(() => sheets.data?.items ?? [], [sheets.data]);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
@@ -37,10 +70,27 @@ export const DocumentCadPipeline: FC<{
   const [filter, setFilter] = useState<CadSheetFilter>('all');
   const [confirmingStale, setConfirmingStale] = useState(false);
 
-  const ordered = useMemo(
-    () => [...(pipeline.data?.sheets ?? [])].sort((a, b) => a.page_index - b.page_index),
-    [pipeline.data],
-  );
+  const monolithByPageIndex = useMemo(() => {
+    const map = new Map<number, CadMonolithSheetRead>();
+    for (const item of monolithQuery.data?.sheets ?? []) {
+      map.set(item.page_index - 1, item);
+    }
+    return map;
+  }, [monolithQuery.data]);
+
+  const ordered = useMemo(() => {
+    const base = pipeline.data?.sheets ?? [];
+    const existingPages = new Set(base.map((sheet) => sheet.page_index));
+    const extras: CadPipelineSheetRead[] = [];
+    for (const item of monolithQuery.data?.sheets ?? []) {
+      const pageIndex = item.page_index - 1;
+      if (!existingPages.has(pageIndex)) {
+        existingPages.add(pageIndex);
+        extras.push(syntheticPipelineSheet(item));
+      }
+    }
+    return [...base, ...extras].sort((a, b) => a.page_index - b.page_index);
+  }, [pipeline.data, monolithQuery.data]);
   const positionOf = useCallback(
     (pageIndex: number) => sheetPosition(known, pageIndex) ?? pageIndex + 1,
     [known],
@@ -67,8 +117,17 @@ export const DocumentCadPipeline: FC<{
   );
   const launchableSet = useMemo(() => new Set(launchable), [launchable]);
   const summaryTones = useMemo(
-    () => new Map(ordered.map((sheet) => [sheet.page_index, sheetSummary(sheet).tone])),
-    [ordered],
+    () =>
+      new Map(
+        ordered.map((sheet) => {
+          const monolith = monolithByPageIndex.get(sheet.page_index);
+          const tone = monolith
+            ? monolithSummaryTone(monolith.mask_status)
+            : sheetSummary(sheet).tone;
+          return [sheet.page_index, tone] as const;
+        }),
+      ),
+    [ordered, monolithByPageIndex],
   );
   const doneCount = useMemo(
     () => ordered.filter((sheet) => summaryTones.get(sheet.page_index) === 'success').length,
@@ -223,6 +282,7 @@ export const DocumentCadPipeline: FC<{
             projectId={projectId}
             revisionId={revisionId}
             sheet={sheet}
+            monolith={monolithByPageIndex.get(sheet.page_index) ?? null}
             position={positionOf(sheet.page_index)}
             selected={selected.has(sheet.page_index) && launchableSet.has(sheet.page_index)}
             selectable={launchableSet.has(sheet.page_index) && !bulk.running}

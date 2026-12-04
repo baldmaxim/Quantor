@@ -14,7 +14,6 @@ import {
   noTargetReason,
 } from '@/lib/openability';
 
-import { CadMonolithSection } from './CadMonolithSection';
 import { DocumentCadPipeline } from './DocumentCadPipeline';
 import { ImportJobCard } from './ImportJobCard';
 
@@ -147,11 +146,6 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
         {showCad && openable && (
           <Section title="CAD">
             <DocumentCadPipeline projectId={projectId} revisionId={openable.id} />
-            <CadMonolithSection
-              key={openable.id}
-              projectId={projectId}
-              revisionId={openable.id}
-            />
           </Section>
         )}
 

@@ -1,5 +1,8 @@
 import type * as ApiClient from '@quantor/api-client';
 import type {
+  CadMonolithRevisionRead,
+  CadMonolithSheetMasksRead,
+  CadMonolithSheetRead,
   CadPipelineSheetRead,
   CadPipelineStageRead,
   CadPipelineViewRead,
@@ -7,15 +10,25 @@ import type {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ pipeline: vi.fn(), sheets: vi.fn(), createJob: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  pipeline: vi.fn(),
+  sheets: vi.fn(),
+  createJob: vi.fn(),
+  monolithSheets: vi.fn(),
+  monolithMasks: vi.fn(),
+  updateMonolithSheet: vi.fn(),
+}));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
   readCadPipeline: mocks.pipeline,
   listRevisionSheets: mocks.sheets,
   createCadJob: mocks.createJob,
+  readCadMonolithSheets: mocks.monolithSheets,
+  readCadMonolithSheetMasks: mocks.monolithMasks,
+  updateCadMonolithSheet: mocks.updateMonolithSheet,
 }));
 
 import { DocumentCadPipeline } from './DocumentCadPipeline';
@@ -73,6 +86,70 @@ const respond = (sheets: CadPipelineSheetRead[]) =>
     data: { revision_id: 'rev-1', server_time: '2026-11-11T10:00:00Z', sheets },
   });
 
+const makeMonolithSheet = (
+  overrides: Partial<CadMonolithSheetRead> = {},
+): CadMonolithSheetRead => ({
+  id: 'm-1',
+  revision_id: 'rev-1',
+  page_index: 1,
+  sheet_kind: 'horizontal',
+  extraction_mode: 'vector_hatch',
+  mask_status: 'ready',
+  building_keys: ['К1'],
+  title: 'Плита перекрытия 2 этажа',
+  elevation_m: 3.6,
+  counts: { slab: 1, column: 22, core: 2 },
+  areas_m2: { slab: 1862 },
+  has_masks: true,
+  qa_notes: [],
+  updated_at: '2026-12-01T10:00:00Z',
+  ...overrides,
+});
+
+const respondMonolith = (sheets: CadMonolithSheetRead[]) => {
+  const data: CadMonolithRevisionRead = {
+    revision_id: 'rev-1',
+    total_sheets: sheets.length,
+    ready_count: sheets.filter((s) => s.mask_status === 'ready').length,
+    review_count: sheets.filter((s) => s.mask_status === 'needs_review').length,
+    approved_count: sheets.filter((s) => s.mask_status === 'approved').length,
+    failed_count: sheets.filter((s) => s.mask_status === 'failed').length,
+    sheets,
+  };
+  mocks.monolithSheets.mockResolvedValue({ data });
+};
+
+const makeMonolithMasks = (
+  overrides: Partial<CadMonolithSheetMasksRead> = {},
+): CadMonolithSheetMasksRead => ({
+  revision_id: 'rev-1',
+  page_index: 1,
+  sheet_kind: 'horizontal',
+  mask_status: 'ready',
+  page_size_pt: [842, 595],
+  rotation: 0,
+  window_pt: [50, 50, 750, 540],
+  elements: [
+    {
+      id: 'el-slab-1',
+      element_class: 'slab',
+      area_m2: 1862,
+      polygons_pt: [
+        [
+          [
+            [100, 100],
+            [400, 100],
+            [400, 300],
+            [100, 300],
+          ],
+        ],
+      ],
+      details: {},
+    },
+  ],
+  ...overrides,
+});
+
 const renderList = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -90,7 +167,15 @@ describe('конвейер CAD документа: массовый запуск
     mocks.pipeline.mockReset();
     mocks.sheets.mockReset();
     mocks.createJob.mockReset();
+    mocks.monolithSheets.mockReset();
+    mocks.monolithMasks.mockReset();
+    mocks.updateMonolithSheet.mockReset();
     mocks.sheets.mockResolvedValue({ data: { items: [], total: 0 } });
+    respondMonolith([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('листы по порядку страниц, название и сводка; «Масштаб: авто» в строке не повторяется', async () => {
@@ -254,5 +339,93 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.getByText('Лист 1')).toBeInTheDocument();
     expect(screen.getByText('Лист 2')).toBeInTheDocument();
     expect(screen.getByText('Лист 3')).toBeInTheDocument();
+  });
+
+  it('объединяет листы конструктива КР в общий список: дорожка шагов, бейдж маски, сводка и встроенный Canvas2D-предпросмотр', async () => {
+    const user = userEvent.setup();
+    respond([]);
+    respondMonolith([
+      makeMonolithSheet({
+        id: 'm-1',
+        page_index: 1,
+        mask_status: 'ready',
+        extraction_mode: 'vector_hatch',
+        title: 'Плита перекрытия 2 этажа',
+        counts: { slab: 1, column: 22, core: 2 },
+        areas_m2: { slab: 1862 },
+        has_masks: true,
+        qa_notes: ['Проверить проём у оси Б'],
+      }),
+      makeMonolithSheet({
+        id: 'm-2',
+        page_index: 2,
+        mask_status: 'failed',
+        extraction_mode: 'revit_raster_tiles',
+        title: 'Стены подвала',
+        counts: {},
+        areas_m2: {},
+        has_masks: false,
+        qa_notes: [],
+      }),
+    ]);
+    mocks.monolithMasks.mockResolvedValue({ data: makeMonolithMasks({ page_index: 1 }) });
+    mocks.updateMonolithSheet.mockResolvedValue({
+      data: makeMonolithSheet({ page_index: 1, mask_status: 'approved' }),
+    });
+
+    const fillSpy = vi.fn();
+    const fakeContext = {
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: fillSpy,
+      stroke: vi.fn(),
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      ((contextId: string) =>
+        contextId === '2d' ? fakeContext : null) as HTMLCanvasElement['getContext'],
+    );
+
+    renderList();
+
+    const firstTitle = await screen.findByText('Плита перекрытия 2 этажа');
+    const firstRow = firstTitle.closest('li') as HTMLElement;
+    expect(within(firstRow).getByText('Маска готова')).toBeInTheDocument();
+    expect(within(firstRow).getByText('плита 1862 м² · 22 кол · 2 ядра')).toBeInTheDocument();
+
+    const steps = within(firstRow).getByRole('list', { name: 'Шаги конвейера' });
+    expect(within(steps).getByText('оси')).toBeInTheDocument();
+    expect(within(steps).getByText('вектор')).toBeInTheDocument();
+    expect(within(steps).getByText('маска')).toBeInTheDocument();
+
+    const secondRow = screen.getByText('Стены подвала').closest('li') as HTMLElement;
+    expect(within(secondRow).getByText('Ошибка')).toBeInTheDocument();
+    expect(within(secondRow).getByText('растр')).toBeInTheDocument();
+    expect(within(secondRow).getByRole('button', { name: 'Маска' })).toBeDisabled();
+
+    // Фильтры «Готовые» и «Ошибки» учитывают статусы монолита.
+    const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
+    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('1');
+    expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('1');
+
+    // Открытие встроенного предпросмотра Canvas2D по кнопке «Маска».
+    const maskBtn = within(firstRow).getByRole('button', { name: 'Маска' });
+    expect(maskBtn).toBeEnabled();
+    await user.click(maskBtn);
+
+    expect(await within(firstRow).findByLabelText('Холст масок листа 1')).toBeInTheDocument();
+    expect(within(firstRow).getByText(/Проверить проём у оси Б/)).toBeInTheDocument();
+    await waitFor(() => expect(fillSpy).toHaveBeenCalledTimes(1));
+
+    await user.click(within(firstRow).getByRole('button', { name: 'Принять маску' }));
+    await waitFor(() => expect(mocks.updateMonolithSheet).toHaveBeenCalledTimes(1));
   });
 });

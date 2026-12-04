@@ -110,7 +110,7 @@ export const rotateMaskPoint = (
   return [x, y];
 };
 
-const sheetKindLabel = (kind: string): string => {
+export const monolithKindLabel = (kind: string): string => {
   switch (kind) {
     case 'vertical':
       return 'Вертикал';
@@ -127,10 +127,12 @@ const sheetKindLabel = (kind: string): string => {
   }
 };
 
-const extractionModeLabel = (mode: string): string =>
+export const monolithModeLabel = (mode: string): string =>
   mode === 'revit_raster_tiles' ? 'растр-тайлы' : 'вектор';
 
-const maskStatusBadge = (status: string): { readonly label: string; readonly tone: BadgeTone } => {
+export const monolithStatusBadge = (
+  status: string,
+): { readonly label: string; readonly tone: BadgeTone } => {
   switch (status) {
     case 'ready':
       return { label: 'Маска готова', tone: 'accent' };
@@ -145,6 +147,84 @@ const maskStatusBadge = (status: string): { readonly label: string; readonly ton
     default:
       return { label: status, tone: 'neutral' };
   }
+};
+
+const coreWord = (count: number): string => {
+  const tail = count % 100;
+  const last = count % 10;
+  if (tail >= 11 && tail <= 14) return 'ядер';
+  if (last === 1) return 'ядро';
+  if (last >= 2 && last <= 4) return 'ядра';
+  return 'ядер';
+};
+
+const formatCompactArea = (area: number): string => {
+  if (area >= 100) return Math.round(area).toString();
+  if (area >= 10) return area.toFixed(1);
+  return area.toFixed(2);
+};
+
+/**
+ * Компактная сводка элементов монолита для одной строки листа:
+ * например, `плита 1862 м² · 22 кол · 2 ядра`.
+ */
+export const monolithCompactSummary = (sheet: CadMonolithSheetRead): string => {
+  const keys = Array.from(
+    new Set([...Object.keys(sheet.areas_m2), ...Object.keys(sheet.counts)]),
+  );
+  const parts: string[] = [];
+
+  for (const key of keys) {
+    const count = sheet.counts[key];
+    const area = sheet.areas_m2[key];
+    const hasCount = count !== undefined && count > 0;
+    const hasArea = area !== undefined && area > 0;
+    if (!hasCount && !hasArea) continue;
+
+    switch (key) {
+      case 'slab':
+        if (hasArea) parts.push(`плита ${formatCompactArea(area)} м²`);
+        else if (hasCount) parts.push(`${count} плит`);
+        break;
+      case 'foundation':
+        if (hasArea) parts.push(`фундамент ${formatCompactArea(area)} м²`);
+        else if (hasCount) parts.push(`${count} фунд.`);
+        break;
+      case 'slab_hole':
+        if (hasCount) parts.push(`${count} проём.`);
+        else if (hasArea) parts.push(`проёмы ${formatCompactArea(area)} м²`);
+        break;
+      case 'column':
+        if (hasCount) parts.push(`${count} кол`);
+        else if (hasArea) parts.push(`колонны ${formatCompactArea(area)} м²`);
+        break;
+      case 'pillar':
+        if (hasCount) parts.push(`${count} пил`);
+        else if (hasArea) parts.push(`пилоны ${formatCompactArea(area)} м²`);
+        break;
+      case 'wall':
+        if (hasCount) parts.push(`${count} стен`);
+        else if (hasArea) parts.push(`стены ${formatCompactArea(area)} м²`);
+        break;
+      case 'core':
+        if (hasCount) parts.push(`${count} ${coreWord(count)}`);
+        else if (hasArea) parts.push(`ядра ${formatCompactArea(area)} м²`);
+        break;
+      default: {
+        const label = ELEMENT_CLASS_LABELS[key] ?? key;
+        if (hasCount && hasArea) {
+          parts.push(`${label}: ${count} (${formatCompactArea(area)} м²)`);
+        } else if (hasCount) {
+          parts.push(`${label}: ${count}`);
+        } else if (hasArea) {
+          parts.push(`${label} ${formatCompactArea(area)} м²`);
+        }
+        break;
+      }
+    }
+  }
+
+  return parts.join(' · ');
 };
 
 const ELEMENT_CLASS_LABELS: Readonly<Record<string, string>> = {
@@ -303,14 +383,14 @@ const drawMasksToCanvas = (
   }
 };
 
-interface IMaskPreviewProps {
+export interface ICadMonolithMaskPreviewProps {
   readonly projectId: string;
   readonly revisionId: string;
   readonly sheet: CadMonolithSheetRead;
   readonly onClose: () => void;
 }
 
-const CadMonolithMaskPreview: FC<IMaskPreviewProps> = ({
+export const CadMonolithMaskPreview: FC<ICadMonolithMaskPreviewProps> = ({
   projectId,
   revisionId,
   sheet,
@@ -351,7 +431,7 @@ const CadMonolithMaskPreview: FC<IMaskPreviewProps> = ({
     setVisibleLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const status = maskStatusBadge(sheet.mask_status);
+  const status = monolithStatusBadge(sheet.mask_status);
 
   return (
     <div
@@ -404,6 +484,12 @@ const CadMonolithMaskPreview: FC<IMaskPreviewProps> = ({
           </Button>
         </div>
       </div>
+
+      {sheet.qa_notes.length > 0 && (
+        <p className="mb-[var(--s-3)] text-xs text-warning">
+          Замечания QA: {sheet.qa_notes.join('; ')}
+        </p>
+      )}
 
       {updateMutation.isError && (
         <p role="alert" className="mb-[var(--s-3)] text-xs text-danger">
@@ -544,7 +630,7 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
           </thead>
           <tbody>
             {sheets.map((sheet) => {
-              const badge = maskStatusBadge(sheet.mask_status);
+              const badge = monolithStatusBadge(sheet.mask_status);
               const isSelected = selectedPageIndex === sheet.page_index;
               return (
                 <tr
@@ -573,10 +659,10 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
                     )}
                   </td>
                   <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-text">
-                    {sheetKindLabel(sheet.sheet_kind)}
+                    {monolithKindLabel(sheet.sheet_kind)}
                   </td>
                   <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-muted">
-                    {extractionModeLabel(sheet.extraction_mode)}
+                    {monolithModeLabel(sheet.extraction_mode)}
                   </td>
                   <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
                     <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>

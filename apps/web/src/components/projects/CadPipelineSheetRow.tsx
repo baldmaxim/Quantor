@@ -1,11 +1,13 @@
-import type { CadPipelineSheetRead } from '@quantor/api-client';
+import type { CadMonolithSheetRead, CadPipelineSheetRead } from '@quantor/api-client';
 import { useId, useState, type FC } from 'react';
 
-import { type BadgeTone, ButtonLink, cx, StatusBadge } from '@/components/ui';
+import { type BadgeTone, Button, ButtonLink, cx, StatusBadge } from '@/components/ui';
 import { IconChevronRight } from '@/components/ui/icons';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import {
   MAIN_STEP_KEYS,
+  MAIN_STEP_TOTAL,
+  PIPELINE_STEP_LABELS,
   sheetProgress,
   sheetQualityBadge,
   sheetStaleHint,
@@ -20,6 +22,11 @@ import {
 import { PIPELINE_STATE_WORDS } from '@/lib/cad/pipeline-view';
 import { workspaceCadHref } from '@/lib/cad/workspace-url';
 
+import {
+  CadMonolithMaskPreview,
+  monolithCompactSummary,
+  monolithStatusBadge,
+} from './CadMonolithSection';
 import { CadPipelineSheetControls } from './CadPipelineSheetControls';
 
 /**
@@ -33,6 +40,8 @@ export interface ICadPipelineSheetRowProps {
   readonly projectId: string;
   readonly revisionId: string;
   readonly sheet: CadPipelineSheetRead;
+  /** Данные маскирования конструктива КР (монолит) по листу, если есть. */
+  readonly monolith?: CadMonolithSheetRead | null;
   /** Позиция листа в рабочей области (с 1). */
   readonly position: number;
   /** Лист выбран для массового запуска. */
@@ -147,14 +156,71 @@ const stepNeedsHumanIcon = (step: IPipelineStep): boolean => {
   return step.key === 'calibration' && step.detail === 'нужна ручная калибровка';
 };
 
+const monolithWallsState = (status: string): PipelineStepState => {
+  switch (status) {
+    case 'ready':
+    case 'approved':
+      return 'done';
+    case 'needs_review':
+      return 'review';
+    case 'failed':
+      return 'failed';
+    case 'pending':
+      return 'queued';
+    default:
+      return 'todo';
+  }
+};
+
+const monolithApprovalState = (status: string): PipelineStepState => {
+  if (status === 'approved') return 'done';
+  if (status === 'ready' || status === 'needs_review') return 'review';
+  return 'todo';
+};
+
+const monolithSteps = (monolith: CadMonolithSheetRead): IPipelineStep[] => {
+  const step = (
+    key: PipelineStepKey,
+    state: PipelineStepState,
+    detail: string | null = null,
+  ): IPipelineStep => ({
+    key,
+    label: PIPELINE_STEP_LABELS[key],
+    state,
+    detail,
+    jobId: null,
+  });
+
+  const convertDetail = monolith.extraction_mode === 'revit_raster_tiles' ? 'растр' : 'вектор';
+
+  return [
+    step('calibration', 'done', 'оси'),
+    step('convert', 'done', convertDetail),
+    step('walls', monolithWallsState(monolith.mask_status), 'маска'),
+    step('zones', 'skipped'),
+    step('approval', monolithApprovalState(monolith.mask_status)),
+    step('routes', 'skipped'),
+  ];
+};
+
 const stepSublabel = (step: IPipelineStep): { text: string; tone: 'success' | 'warning' | 'muted' } | null => {
   if (step.state === 'running' && step.detail !== null && step.detail.endsWith('%')) {
     return { text: step.detail, tone: 'muted' };
   }
   if (step.key === 'calibration') {
+    if (step.detail === 'оси') return { text: 'оси', tone: 'success' };
     if (step.detail === 'Масштаб: авто') return { text: 'авто', tone: 'success' };
     if (step.detail === 'нужна ручная калибровка') return { text: 'вручную', tone: 'warning' };
     if (step.state === 'todo') return { text: 'авто / ручн.', tone: 'muted' };
+  }
+  if (step.key === 'convert' && (step.detail === 'вектор' || step.detail === 'растр')) {
+    return { text: step.detail, tone: 'success' };
+  }
+  if (step.key === 'walls' && step.detail === 'маска') {
+    return {
+      text: 'маска',
+      tone: step.state === 'done' ? 'success' : step.state === 'review' ? 'warning' : 'muted',
+    };
   }
   return null;
 };
@@ -258,21 +324,34 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
   projectId,
   revisionId,
   sheet,
+  monolith = null,
   position,
   selected,
   selectable,
   onSelectedChange,
 }) => {
   const [open, setOpen] = useState(false);
+  const [maskOpen, setMaskOpen] = useState(false);
   const panelId = useId();
-  const steps = sheetSteps(sheet);
-  const summary = sheetSummary(sheet);
-  const progress = sheetProgress(sheet);
+  const steps = monolith ? monolithSteps(monolith) : sheetSteps(sheet);
+  const summary = monolith ? monolithStatusBadge(monolith.mask_status) : sheetSummary(sheet);
+  const progress = monolith
+    ? {
+        done: steps.filter(
+          (step) =>
+            (MAIN_STEP_KEYS as readonly PipelineStepKey[]).includes(step.key) &&
+            isFinished(step.state),
+        ).length,
+        total: MAIN_STEP_TOTAL,
+      }
+    : sheetProgress(sheet);
+  const monolithSummaryText = monolith ? monolithCompactSummary(monolith) : '';
   const updateBadge = sheetUpdateBadge(sheet);
   const qualityBadge = sheetQualityBadge(sheet);
   const stale = sheetStaleTexts(sheet);
   const staleHint = sheetStaleHint(sheet);
   const failed = steps.find((step) => step.state === 'failed' && step.key !== 'floor3d');
+  const failedDetail = monolith ? null : (failed?.detail ?? null);
   const floor3d = steps.find((step) => step.key === 'floor3d');
   const floor3dBadge = floor3d ? FLOOR3D_BADGES[floor3d.state] : undefined;
   const sheetName = `Лист ${sheet.page_label ?? sheet.page_index + 1}`;
@@ -335,6 +414,11 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
               {subtitle && (
                 <span className="text-xs text-muted [overflow-wrap:anywhere]">{subtitle}</span>
               )}
+              {monolithSummaryText && (
+                <span className="text-xs text-muted [overflow-wrap:anywhere]">
+                  {monolithSummaryText}
+                </span>
+              )}
             </span>
             <span className="flex max-w-[55%] flex-none flex-wrap items-center justify-end gap-[var(--s-2)]">
               <StatusBadge tone={summary.tone} wrap>
@@ -370,6 +454,19 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
             </span>
           </span>
         </button>
+        {monolith && (
+          <Button
+            type="button"
+            compact
+            variant={maskOpen ? 'default' : 'ghost'}
+            disabled={!monolith.has_masks}
+            aria-expanded={maskOpen}
+            onClick={() => setMaskOpen((value) => !value)}
+            className="flex-none"
+          >
+            Маска
+          </Button>
+        )}
         <ButtonLink
           href={href}
           compact
@@ -387,15 +484,25 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
         <SheetPipelineStepper steps={steps} />
       </div>
 
-      {(failed?.detail || floor3dBadge) && (
+      {(failedDetail || floor3dBadge) && (
         <div className="flex flex-wrap items-center gap-x-[var(--s-4)] gap-y-[var(--s-2)] px-[var(--s-2)]">
-          {failed?.detail && <p className="m-0 text-xs text-danger">{failed.detail}</p>}
+          {failedDetail && <p className="m-0 text-xs text-danger">{failedDetail}</p>}
           {floor3dBadge && (
             <StatusBadge tone={floor3dBadge.tone} dot={false}>
               {floor3dBadge.label}
             </StatusBadge>
           )}
         </div>
+      )}
+
+      {monolith && monolith.has_masks && maskOpen && (
+        <CadMonolithMaskPreview
+          key={`${revisionId}-${monolith.page_index}`}
+          projectId={projectId}
+          revisionId={revisionId}
+          sheet={monolith}
+          onClose={() => setMaskOpen(false)}
+        />
       )}
 
       <div id={panelId}>
