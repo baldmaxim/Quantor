@@ -6,15 +6,10 @@ import { TENDER_VERSIONS_FEATURE } from '@/lib/tender-versions';
 
 /**
  * Путь инженера по проекту: шаги по порядку, куда идти и одна строка «что сделать».
- *
- * Раньше разделы проекта стояли рядом кнопками без порядка (восемь в ряд, на 1280 px не
- * влезали), а «3D-модель объекта» и «Модель здания» не различались. Здесь и только здесь
- * решается, какие шаги есть, как они называются и что из чего следует. Шаг закрытого флагом
- * раздела не показывается; номера считаются по видимым шагам.
+ * Шаг закрытого флагом раздела не показывается; номера считаются по видимым шагам.
  */
 
-export type ProjectStepKey =
-  'documents' | 'sheets' | 'cad' | 'building' | 'model' | 'base' | 'access';
+export type ProjectStepKey = 'documents' | 'cad' | 'building' | 'model' | 'base';
 
 export interface IProjectStep {
   readonly key: ProjectStepKey;
@@ -42,14 +37,6 @@ export const projectSteps = (projectId: string, features: Features): IProjectSte
       hint: 'загрузите PDF и IFC',
       href: base,
     },
-    on(features, CONSISTENCY_FEATURE)
-      ? {
-          key: 'sheets',
-          title: 'Листы комплекта',
-          hint: 'разберите и подтвердите паспорта',
-          href: `${base}/sheets`,
-        }
-      : null,
     on(features, CAD_FEATURE)
       ? {
           key: 'cad',
@@ -77,17 +64,9 @@ export const projectSteps = (projectId: string, features: Features): IProjectSte
     on(features, TENDER_EXCHANGE_FEATURE)
       ? {
           key: 'base',
-          title: 'База объекта',
-          hint: 'выпуск для TENDER',
+          title: 'Обмен с TENDER',
+          hint: 'база объекта, расчёты и токены',
           href: `${base}/calcs?tab=base`,
-        }
-      : null,
-    on(features, TENDER_EXCHANGE_FEATURE)
-      ? {
-          key: 'access',
-          title: 'Доступ',
-          hint: 'токены для TENDER и агентов',
-          href: `${base}/calcs?tab=tokens`,
         }
       : null,
   ];
@@ -112,14 +91,10 @@ export const nextProjectStep = (
 export const projectExtraLinks = (projectId: string, features: Features): IProjectLink[] => {
   const base = `/projects/${projectId}`;
   return [
-    on(features, CONSISTENCY_FEATURE)
-      ? { label: 'Вопросы к документации', href: `${base}/doc-questions` }
-      : null,
     on(features, CONSISTENCY_FEATURE) ? { label: 'Каркас здания', href: `${base}/frame` } : null,
     on(features, TENDER_VERSIONS_FEATURE)
       ? { label: 'Версии тендера', href: `${base}/versions` }
       : null,
-    on(features, TENDER_EXCHANGE_FEATURE) ? { label: 'Расчёты', href: `${base}/calcs` } : null,
     on(features, CAD_FEATURE) ? { label: 'ВОР', href: `${base}/vor` } : null,
   ].filter((link): link is IProjectLink => link !== null);
 };
