@@ -212,4 +212,47 @@ describe('конвейер CAD документа: массовый запуск
     expect(alert).toHaveTextContent('Листов с ошибкой: 1');
     expect(alert).toHaveTextContent('Лист 2:');
   });
+
+  it('быстрые фильтры-чипы фильтруют листы по состоянию (Все / Требуют запуска / Готовые / Ошибки)', async () => {
+    const user = userEvent.setup();
+    const readyView: CadPipelineViewRead = {
+      ...doneView,
+      walls: stage({ job_type: 'cad_walls', result_status: 'walls_ready' }),
+      zones: stage({ job_type: 'cad_zones', result_status: 'zones_ready' }),
+      zones_count: 2,
+      approved: true,
+      routes: stage({ job_type: 'cad_mep_route' }),
+      routes_accepted: true,
+    };
+    respond([
+      sheet(0),
+      sheet(1, { calibrated: true, convert: stage(), views: [readyView] }),
+      sheet(2, {
+        calibrated: true,
+        convert: stage({ status: 'failed', error_code: 'CAD_ENGINE_FAILED', result_status: null }),
+      }),
+    ]);
+    renderList();
+
+    await screen.findByText('Планов: 3 · без CAD: 1');
+    const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
+
+    await user.click(within(filters).getByRole('button', { name: /Ошибки/ }));
+    expect(screen.getByText('Лист 3')).toBeInTheDocument();
+    expect(screen.queryByText('Лист 1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Лист 2')).not.toBeInTheDocument();
+
+    await user.click(within(filters).getByRole('button', { name: /Готовые/ }));
+    expect(screen.getByText('Лист 2')).toBeInTheDocument();
+    expect(screen.queryByText('Лист 3')).not.toBeInTheDocument();
+
+    await user.click(within(filters).getByRole('button', { name: /Требуют запуска/ }));
+    expect(screen.getByText('Лист 1')).toBeInTheDocument();
+    expect(screen.queryByText('Лист 2')).not.toBeInTheDocument();
+
+    await user.click(within(filters).getByRole('button', { name: /Все/ }));
+    expect(screen.getByText('Лист 1')).toBeInTheDocument();
+    expect(screen.getByText('Лист 2')).toBeInTheDocument();
+    expect(screen.getByText('Лист 3')).toBeInTheDocument();
+  });
 });

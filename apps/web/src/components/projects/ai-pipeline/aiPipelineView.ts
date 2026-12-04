@@ -16,6 +16,40 @@ export interface IBadge {
   readonly label: string;
 }
 
+export interface IStageDisplay {
+  readonly title: string;
+  readonly subtitle: string | null;
+}
+
+const STAGE_META: Readonly<Record<number, IStageDisplay>> = {
+  1: {
+    title: 'Координатная база и разбор',
+    subtitle: 'Оси, масштаб, векторный CAD',
+  },
+  2: {
+    title: 'ИИ-контроль и доводка',
+    subtitle: 'Точечная проверка и перестроение',
+  },
+  3: {
+    title: 'Сверка и верификация',
+    subtitle: 'Независимая проверка геометрии',
+  },
+  4: {
+    title: 'Приёмка и 3D-модель',
+    subtitle: 'Одобрение видов и сборка модели',
+  },
+};
+
+/** Заголовок и пояснение этапа под обновлённый конвейер (без привязки к имени модели, ADR-0006). */
+export const stageDisplay = (stage: AiStageSummary): IStageDisplay =>
+  STAGE_META[stage.stage] ?? { title: stage.title, subtitle: null };
+
+/** Процент завершённых листов этапа (0..100). */
+export const stagePercent = (stage: AiStageSummary): number => {
+  if (stage.total <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((stage.done / stage.total) * 100)));
+};
+
 /** Бейдж этапа по сводке: идёт / готово / нужен человек / ошибки K. */
 export const stageBadge = (stage: AiStageSummary): IBadge => {
   if (stage.status === 'running') return { tone: 'accent', label: 'Идёт' };
@@ -32,7 +66,7 @@ export const stageProgressText = (stage: AiStageSummary): string => {
   return `${stage.done} из ${stage.total} ${noun}`;
 };
 
-/** Расход Claude этапа; расход нигде не записан - `null`. */
+/** Расход ИИ на этапе; если расход не записан - `null`. */
 export const costText = (stage: AiStageSummary): string | null => {
   if (stage.cost_usd === null || stage.cost_usd === undefined) return null;
   const money = `$${stage.cost_usd.toFixed(2)}`;

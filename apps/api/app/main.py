@@ -27,6 +27,7 @@ from app.api.v1.cad_facades import qa_router as cad_facades_qa_router
 from app.api.v1.cad_finishes import qa_router as cad_finishes_qa_router
 from app.api.v1.cad_floor3d import qa_router as cad_floor3d_qa_router
 from app.api.v1.cad_mep import qa_router as cad_mep_qa_router
+from app.api.v1.cad_monolith import qa_router as cad_monolith_qa_router
 from app.api.v1.cad_pipeline import qa_router as cad_pipeline_qa_router
 from app.api.v1.cad_queue import qa_router as cad_queue_qa_router
 from app.api.v1.cad_risers import qa_router as cad_risers_qa_router
@@ -118,6 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cad_queue_qa_router)
     # Отделка помещений (ADR-0042): `/cad/finishes` раньше `/{job_id}` из cad_qa_router.
     app.include_router(cad_finishes_qa_router)
+    # Полистовой статус монолита КР: `/cad/monolith/...` раньше `/{job_id}` из cad_qa_router.
+    app.include_router(cad_monolith_qa_router)
     app.include_router(cad_qa_router)
     app.include_router(cad_mep_qa_router)
     # ЭОМ и СС этажа (генератор cad_eom) по тому же одобренному виду, что трассы механики.

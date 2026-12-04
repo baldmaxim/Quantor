@@ -9917,6 +9917,313 @@
         "title": "CadMepRoutesCreate",
         "type": "object"
       },
+      "CadMonolithMaskElementRead": {
+        "description": "Один распознанный элемент конструктива с полигонами в координатах страницы (pt).",
+        "properties": {
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "element_class": {
+            "title": "Element Class",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "polygons_pt": {
+            "items": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Polygons Pt",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "element_class",
+          "polygons_pt"
+        ],
+        "title": "CadMonolithMaskElementRead",
+        "type": "object"
+      },
+      "CadMonolithRevisionRead": {
+        "description": "Сводка и список листов монолита КР по ревизии.",
+        "properties": {
+          "approved_count": {
+            "title": "Approved Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "ready_count": {
+            "title": "Ready Count",
+            "type": "integer"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/CadMonolithSheetRead"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "total_sheets": {
+            "title": "Total Sheets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision_id",
+          "total_sheets",
+          "ready_count",
+          "review_count",
+          "approved_count",
+          "failed_count",
+          "sheets"
+        ],
+        "title": "CadMonolithRevisionRead",
+        "type": "object"
+      },
+      "CadMonolithSheetMasksRead": {
+        "description": "Полигоны масок монолита КР для одного листа ревизии.",
+        "properties": {
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/CadMonolithMaskElementRead"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
+          "mask_status": {
+            "title": "Mask Status",
+            "type": "string"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "page_size_pt": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Page Size Pt",
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "rotation": {
+            "title": "Rotation",
+            "type": "integer"
+          },
+          "sheet_kind": {
+            "title": "Sheet Kind",
+            "type": "string"
+          },
+          "window_pt": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Pt"
+          }
+        },
+        "required": [
+          "revision_id",
+          "page_index",
+          "sheet_kind",
+          "mask_status",
+          "page_size_pt",
+          "rotation",
+          "window_pt",
+          "elements"
+        ],
+        "title": "CadMonolithSheetMasksRead",
+        "type": "object"
+      },
+      "CadMonolithSheetRead": {
+        "description": "Статус конструктива и маскирования монолита по одному листу ревизии.",
+        "properties": {
+          "areas_m2": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Areas M2",
+            "type": "object"
+          },
+          "building_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Building Keys",
+            "type": "array"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "elevation_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation M"
+          },
+          "extraction_mode": {
+            "title": "Extraction Mode",
+            "type": "string"
+          },
+          "has_masks": {
+            "title": "Has Masks",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mask_status": {
+            "title": "Mask Status",
+            "type": "string"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "qa_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Qa Notes",
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "sheet_kind": {
+            "title": "Sheet Kind",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision_id",
+          "page_index",
+          "sheet_kind",
+          "extraction_mode",
+          "mask_status",
+          "building_keys",
+          "title",
+          "elevation_m",
+          "counts",
+          "areas_m2",
+          "has_masks",
+          "qa_notes",
+          "updated_at"
+        ],
+        "title": "CadMonolithSheetRead",
+        "type": "object"
+      },
+      "CadMonolithSheetUpdate": {
+        "description": "Обновление статуса проверки и замечаний по листу монолита.",
+        "properties": {
+          "mask_status": {
+            "enum": [
+              "ready",
+              "needs_review",
+              "approved"
+            ],
+            "title": "Mask Status",
+            "type": "string"
+          },
+          "qa_notes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Notes"
+          }
+        },
+        "required": [
+          "mask_status"
+        ],
+        "title": "CadMonolithSheetUpdate",
+        "type": "object"
+      },
       "CadOpeningRead": {
         "properties": {
           "adjacent_ids": {
@@ -56593,6 +56900,195 @@
         "summary": "Ведомость отделки листа: зоны, слои, итоги, предупреждения (рабочая таблица, не ВОР)",
         "tags": [
           "cad-finishes"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets": {
+      "get": {
+        "operationId": "read_cad_monolith_sheets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithRevisionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Полистовой статус конструктива КР и маскирования монолита по ревизии",
+        "tags": [
+          "cad-monolith"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets/{page_index}": {
+      "patch": {
+        "operationId": "update_cad_monolith_sheet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Page Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadMonolithSheetUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Обновить статус проверки и замечания по листу монолита КР",
+        "tags": [
+          "cad-monolith"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets/{page_index}/masks": {
+      "get": {
+        "operationId": "read_cad_monolith_sheet_masks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Page Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithSheetMasksRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Полигоны масок монолита КР для одного листа ревизии",
+        "tags": [
+          "cad-monolith"
         ]
       }
     },

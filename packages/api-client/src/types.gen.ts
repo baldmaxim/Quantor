@@ -4761,6 +4761,196 @@ export type CadMepRoutesCreate = {
 };
 
 /**
+ * CadMonolithMaskElementRead
+ *
+ * Один распознанный элемент конструктива с полигонами в координатах страницы (pt).
+ */
+export type CadMonolithMaskElementRead = {
+    /**
+     * Area M2
+     */
+    area_m2?: number | null;
+    /**
+     * Details
+     */
+    details?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Element Class
+     */
+    element_class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Polygons Pt
+     */
+    polygons_pt: Array<Array<Array<Array<number>>>>;
+};
+
+/**
+ * CadMonolithRevisionRead
+ *
+ * Сводка и список листов монолита КР по ревизии.
+ */
+export type CadMonolithRevisionRead = {
+    /**
+     * Approved Count
+     */
+    approved_count: number;
+    /**
+     * Failed Count
+     */
+    failed_count: number;
+    /**
+     * Ready Count
+     */
+    ready_count: number;
+    /**
+     * Review Count
+     */
+    review_count: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Sheets
+     */
+    sheets: Array<CadMonolithSheetRead>;
+    /**
+     * Total Sheets
+     */
+    total_sheets: number;
+};
+
+/**
+ * CadMonolithSheetMasksRead
+ *
+ * Полигоны масок монолита КР для одного листа ревизии.
+ */
+export type CadMonolithSheetMasksRead = {
+    /**
+     * Elements
+     */
+    elements: Array<CadMonolithMaskElementRead>;
+    /**
+     * Mask Status
+     */
+    mask_status: string;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Page Size Pt
+     */
+    page_size_pt: Array<number>;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Rotation
+     */
+    rotation: number;
+    /**
+     * Sheet Kind
+     */
+    sheet_kind: string;
+    /**
+     * Window Pt
+     */
+    window_pt: Array<number> | null;
+};
+
+/**
+ * CadMonolithSheetRead
+ *
+ * Статус конструктива и маскирования монолита по одному листу ревизии.
+ */
+export type CadMonolithSheetRead = {
+    /**
+     * Areas M2
+     */
+    areas_m2: {
+        [key: string]: number;
+    };
+    /**
+     * Building Keys
+     */
+    building_keys: Array<string>;
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Elevation M
+     */
+    elevation_m: number | null;
+    /**
+     * Extraction Mode
+     */
+    extraction_mode: string;
+    /**
+     * Has Masks
+     */
+    has_masks: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Mask Status
+     */
+    mask_status: string;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Qa Notes
+     */
+    qa_notes: Array<string>;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Sheet Kind
+     */
+    sheet_kind: string;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CadMonolithSheetUpdate
+ *
+ * Обновление статуса проверки и замечаний по листу монолита.
+ */
+export type CadMonolithSheetUpdate = {
+    /**
+     * Mask Status
+     */
+    mask_status: 'ready' | 'needs_review' | 'approved';
+    /**
+     * Qa Notes
+     */
+    qa_notes?: Array<string> | null;
+};
+
+/**
  * CadOpeningRead
  */
 export type CadOpeningRead = {
@@ -30163,6 +30353,116 @@ export type ReadCadFinishesResponses = {
 };
 
 export type ReadCadFinishesResponse = ReadCadFinishesResponses[keyof ReadCadFinishesResponses];
+
+export type ReadCadMonolithSheetsData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets';
+};
+
+export type ReadCadMonolithSheetsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMonolithSheetsError = ReadCadMonolithSheetsErrors[keyof ReadCadMonolithSheetsErrors];
+
+export type ReadCadMonolithSheetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadMonolithRevisionRead;
+};
+
+export type ReadCadMonolithSheetsResponse = ReadCadMonolithSheetsResponses[keyof ReadCadMonolithSheetsResponses];
+
+export type UpdateCadMonolithSheetData = {
+    body: CadMonolithSheetUpdate;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets/{page_index}';
+};
+
+export type UpdateCadMonolithSheetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateCadMonolithSheetError = UpdateCadMonolithSheetErrors[keyof UpdateCadMonolithSheetErrors];
+
+export type UpdateCadMonolithSheetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadMonolithSheetRead;
+};
+
+export type UpdateCadMonolithSheetResponse = UpdateCadMonolithSheetResponses[keyof UpdateCadMonolithSheetResponses];
+
+export type ReadCadMonolithSheetMasksData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/sheets/{page_index}/masks';
+};
+
+export type ReadCadMonolithSheetMasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMonolithSheetMasksError = ReadCadMonolithSheetMasksErrors[keyof ReadCadMonolithSheetMasksErrors];
+
+export type ReadCadMonolithSheetMasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadMonolithSheetMasksRead;
+};
+
+export type ReadCadMonolithSheetMasksResponse = ReadCadMonolithSheetMasksResponses[keyof ReadCadMonolithSheetMasksResponses];
 
 export type ReadCadPipelineData = {
     body?: never;

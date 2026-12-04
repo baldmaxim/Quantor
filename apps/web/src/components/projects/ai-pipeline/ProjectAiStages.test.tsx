@@ -93,20 +93,22 @@ describe('ProjectAiStages', () => {
     mocks.read.mockResolvedValue({ data: data() });
     renderStages();
     const first = await screen.findByTestId('ai-stage-1');
+    expect(within(first).getByText('Координатная база и разбор')).toBeInTheDocument();
     expect(within(first).getByText('4 из 4 листов')).toBeInTheDocument();
     expect(within(first).getByText('Готово')).toBeInTheDocument();
     const second = screen.getByTestId('ai-stage-2');
+    expect(within(second).getByText('ИИ-контроль и доводка')).toBeInTheDocument();
     expect(within(second).getByText('Идёт')).toBeInTheDocument();
-    expect(within(second).getByText('Расход Claude: $0.75 · 2 с')).toBeInTheDocument();
+    expect(within(second).getByText('Расход ИИ: $0.75 · 2 с')).toBeInTheDocument();
     expect(within(screen.getByTestId('ai-stage-3')).getByText('Ошибки 2')).toBeInTheDocument();
     expect(within(screen.getByTestId('ai-stage-4')).getByText('Нужен человек')).toBeInTheDocument();
   });
 
-  it('запуск проверки Claude вызывает этап review', async () => {
+  it('запуск ИИ-контроля вызывает этап review', async () => {
     mocks.read.mockResolvedValue({ data: data() });
     mocks.run.mockResolvedValue({ data: { queued: 2, skipped: [] } });
     renderStages();
-    fireEvent.click(await screen.findByRole('button', { name: 'Запустить проверку Claude' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Запустить ИИ-контроль' }));
     expect(await screen.findByText('Поставлено: 2, пропущено: 0.')).toBeInTheDocument();
     expect(mocks.run).toHaveBeenCalledWith(
       expect.objectContaining({ path: { project_id: 'p-1', stage: 'review' } }),
@@ -148,7 +150,7 @@ describe('ProjectAiStages', () => {
     mocks.read.mockResolvedValue({ data: data() });
     renderStages();
     const second = await screen.findByTestId('ai-stage-2');
-    fireEvent.click(within(second).getByRole('button', { name: /Проверка Claude/ }));
+    fireEvent.click(within(second).getByRole('button', { name: /ИИ-контроль и доводка/ }));
     const link = await screen.findByRole('link', { name: 'Открыть' });
     const href = link.getAttribute('href') ?? '';
     expect(href).toContain('/projects/p-1/workspace?');
@@ -158,9 +160,9 @@ describe('ProjectAiStages', () => {
     expect(screen.getByText(/круг 1 из 3/)).toBeInTheDocument();
   });
 
-  it('без пилота кнопки Claude неактивны', async () => {
+  it('без пилота кнопка ИИ-контроля неактивна', async () => {
     mocks.read.mockResolvedValue({ data: data({ available: false }) });
     renderStages();
-    expect(await screen.findByRole('button', { name: 'Запустить проверку Claude' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Запустить ИИ-контроль' })).toBeDisabled();
   });
 });

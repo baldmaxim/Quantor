@@ -159,11 +159,11 @@ describe('панель обработки документа', () => {
     renderPanel(panel());
 
     const sheet = (await screen.findByText('Лист 3')).closest('li') as HTMLElement;
-    expect(within(sheet).getByText('Идёт: CAD · 40 %')).toBeInTheDocument();
+    expect(within(sheet).getByText('Идёт: Вектор CAD · 40 %')).toBeInTheDocument();
     expect(within(sheet).getByText('1 из 6')).toBeInTheDocument();
     const steps = within(sheet).getByRole('list', { name: 'Шаги конвейера' });
     expect(within(steps).getAllByRole('listitem')).toHaveLength(6);
-    expect(within(steps).getByText('Калибровка')).toBeInTheDocument();
+    expect(within(steps).getByText('Масштаб / Оси')).toBeInTheDocument();
     // Не только цветом: слово состояния для чтения с экрана.
     expect(within(steps).getByText(': идёт')).toBeInTheDocument();
 
@@ -303,7 +303,7 @@ describe('панель обработки документа', () => {
     expect(within(ready).getByText('3D DXF готов')).toBeInTheDocument();
 
     const failed = (await screen.findByText('Лист 2')).closest('li') as HTMLElement;
-    expect(within(failed).getByText('Ошибка: CAD')).toBeInTheDocument();
+    expect(within(failed).getByText('Ошибка: Вектор CAD')).toBeInTheDocument();
     expect(
       within(failed).getByText('Движок CAD не выдал проверенный результат.'),
     ).toBeInTheDocument();
@@ -341,7 +341,9 @@ describe('панель обработки документа', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
       expect(within(sheet).getByRole('list', { name: 'Шаги листа' })).toBeInTheDocument();
       // Не начатое преобразование: главная кнопка следующего шага и «Преобразовать в CAD» у шага.
-      expect(within(sheet).getByRole('button', { name: 'Следующий шаг: CAD' })).toBeInTheDocument();
+      expect(
+        within(sheet).getByRole('button', { name: 'Следующий шаг: Вектор CAD' }),
+      ).toBeInTheDocument();
       expect(
         within(sheet).getByRole('button', { name: 'Преобразовать в CAD' }),
       ).toBeInTheDocument();
@@ -364,8 +366,10 @@ describe('панель обработки документа', () => {
 
       const sheet = (await screen.findByText('Лист 1')).closest('li') as HTMLElement;
       await user.click(within(sheet).getByRole('button', { expanded: false }));
-      expect(within(sheet).getByRole('button', { name: 'Следующий шаг: CAD' })).toBeInTheDocument();
-      expect(within(sheet).queryByRole('link', { name: 'Перейти: Калибровка' })).toBeNull();
+      expect(
+        within(sheet).getByRole('button', { name: 'Следующий шаг: Вектор CAD' }),
+      ).toBeInTheDocument();
+      expect(within(sheet).queryByRole('link', { name: 'Перейти: Масштаб / Оси' })).toBeNull();
       expect(within(sheet).getByRole('link', { name: 'Откалибровать вручную' })).toHaveAttribute(
         'href',
         '/projects/p-1/workspace?revision=rev-1&page=1&tab=cad',

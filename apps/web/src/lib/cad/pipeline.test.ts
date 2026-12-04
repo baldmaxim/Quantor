@@ -65,11 +65,11 @@ const zonesReady = stage({ job_type: 'cad_zones', result_status: 'zones_ready' }
 describe('шаги листа', () => {
   it('порядок и подписи', () => {
     expect(sheetSteps(sheet()).map((step) => step.label)).toEqual([
-      'Калибровка',
-      'CAD',
+      'Масштаб / Оси',
+      'Вектор CAD',
       'Конструкции',
       'Зоны',
-      'Одобрение',
+      'Приёмка',
       'Трассы',
       '3D DXF',
     ]);
@@ -116,7 +116,7 @@ describe('шаги листа', () => {
       state: 'failed',
       detail: expect.stringContaining('Масштаб листа не подтверждён') as string,
     });
-    expect(sheetSummary(s)).toEqual({ tone: 'danger', label: 'Ошибка: CAD' });
+    expect(sheetSummary(s)).toEqual({ tone: 'danger', label: 'Ошибка: Вектор CAD' });
   });
 
   it('калиброван, задания нет: CAD ждёт запуска', () => {
@@ -124,19 +124,19 @@ describe('шаги листа', () => {
     expect(state(s, 'calibration')?.state).toBe('done');
     expect(state(s, 'convert')?.state).toBe('todo');
     expect(state(s, 'walls')?.state).toBe('blocked');
-    expect(sheetSummary(s)).toEqual({ tone: 'warning', label: 'Не запущено: CAD' });
+    expect(sheetSummary(s)).toEqual({ tone: 'warning', label: 'Не запущено: Вектор CAD' });
   });
 
   it('преобразование идёт: процент в подписи, дальше заблокировано', () => {
     const s = sheet({ convert: stage({ status: 'running', progress: 0.4 }), views: [] });
     expect(state(s, 'convert')).toMatchObject({ state: 'running', detail: '40 %' });
     expect(state(s, 'walls')?.state).toBe('blocked');
-    expect(sheetSummary(s)).toEqual({ tone: 'accent', label: 'Идёт: CAD · 40 %' });
+    expect(sheetSummary(s)).toEqual({ tone: 'accent', label: 'Идёт: Вектор CAD · 40 %' });
   });
 
   it('преобразование без хода: идёт, но без процента', () => {
     const s = sheet({ convert: stage({ status: 'running', progress: null }), views: [] });
-    expect(sheetSummary(s)).toEqual({ tone: 'accent', label: 'Идёт: CAD' });
+    expect(sheetSummary(s)).toEqual({ tone: 'accent', label: 'Идёт: Вектор CAD' });
   });
 
   it('задание в очереди: состояние «в очереди» с номером задания, итог «В очереди»', () => {
@@ -176,7 +176,7 @@ describe('шаги листа', () => {
       detail: 'Движок CAD не выдал проверенный результат.',
     });
     expect(state(s, 'walls')?.state).toBe('blocked');
-    expect(sheetSummary(s)).toEqual({ tone: 'danger', label: 'Ошибка: CAD' });
+    expect(sheetSummary(s)).toEqual({ tone: 'danger', label: 'Ошибка: Вектор CAD' });
   });
 
   it('итог failed у успешного задания - тоже отказ', () => {
@@ -579,7 +579,7 @@ describe('устаревший лист словами', () => {
     });
     const hint = sheetStaleHint(s);
     expect(hint).toBe(
-      'Посчитан старой версией движка (CAD, Конструкции) — «Пересчитать устаревшие»',
+      'Посчитан старой версией движка (Вектор CAD, Конструкции) — «Пересчитать устаревшие»',
     );
     expect(hint).not.toMatch(/f80883e8ef80/);
     expect(sheetStaleHint(sheet())).toBeNull();
