@@ -25,13 +25,16 @@ export const CadQueueCard: FC<ICadQueueCardProps> = ({ projectId }) => {
   return (
     <section
       aria-label="Очередь CAD"
-      className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:flex lg:max-h-full lg:flex-col"
+      className="min-w-0 overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:flex lg:max-h-full lg:min-h-0 lg:flex-col xl:flex-1"
     >
-      <div className="flex shrink-0 items-center justify-between gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-2)]">
-        <h2 className="m-0 text-sm font-medium">Очередь CAD</h2>
+      <div className="flex shrink-0 items-center justify-between gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
+        <h2 className="m-0 flex min-h-[var(--h-ctl)] items-center text-sm font-medium max-md:min-h-[44px]">
+          Очередь CAD
+        </h2>
+        {/* Тап-цель 44px при высоте шапки, как у «Документы»: лишнее съедают отрицательные поля. */}
         <Link
           href={`/queue?project=${projectId}`}
-          className="flex min-h-[44px] items-center text-xs text-accent hover:underline focus-visible:underline"
+          className="-my-[var(--s-3)] flex min-h-[44px] items-center text-xs text-accent hover:underline focus-visible:underline"
         >
           Вся очередь
         </Link>

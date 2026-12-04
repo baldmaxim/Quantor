@@ -9,7 +9,7 @@ import { TENDER_VERSIONS_FEATURE } from '@/lib/tender-versions';
  * Шаг закрытого флагом раздела не показывается; номера считаются по видимым шагам.
  */
 
-export type ProjectStepKey = 'documents' | 'cad' | 'building' | 'model' | 'base';
+export type ProjectStepKey = 'documents' | 'building' | 'model' | 'base';
 
 export interface IProjectStep {
   readonly key: ProjectStepKey;
@@ -39,14 +39,6 @@ export const projectSteps = (projectId: string, features: Features): IProjectSte
     },
     on(features, CAD_FEATURE)
       ? {
-          key: 'cad',
-          title: 'CAD по листам',
-          hint: 'документ → «Запустить конвейер»',
-          href: base,
-        }
-      : null,
-    on(features, CAD_FEATURE)
-      ? {
           key: 'building',
           title: 'Здание',
           hint: 'этажи из листов в 3D',
@@ -74,8 +66,8 @@ export const projectSteps = (projectId: string, features: Features): IProjectSte
 };
 
 /**
- * Следующий шаг после `current` с другим адресом: «CAD по листам» живёт на той же странице, что
- * «Документы», и следующим для документов не считается. Шага нет или он последний - `null`.
+ * Следующий шаг после `current` с другим адресом: шаг с тем же адресом следующим не считается.
+ * Шага нет или он последний - `null`.
  */
 export const nextProjectStep = (
   steps: readonly IProjectStep[],
