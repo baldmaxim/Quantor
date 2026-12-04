@@ -5,9 +5,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useRef, useState, ViewTransition } from 'react';
 
 import { ProjectAiStages } from '@/components/projects/ai-pipeline/ProjectAiStages';
-import { AttentionButton } from '@/components/projects/attention/AttentionButton';
-import { AttentionDialog } from '@/components/projects/attention/AttentionDialog';
-import { useAttentionQueue } from '@/components/projects/attention/useAttentionQueue';
 import { CadQueueCard } from '@/components/projects/CadQueueCard';
 import { CadScaleNeededCard } from '@/components/projects/CadScaleNeededCard';
 import { DocumentPipelinePanel } from '@/components/projects/DocumentPipelinePanel';
@@ -54,7 +51,6 @@ const ProjectPage = ({ params }: IPageProps) => {
   const project = useProject(projectId);
   const documents = useProjectDocuments(projectId);
   const features = useFeatures();
-  const attention = useAttentionQueue(projectId);
 
   const items = documents.data?.items ?? [];
   const revisions = useProjectRevisions(
@@ -103,10 +99,6 @@ const ProjectPage = ({ params }: IPageProps) => {
         status={status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : null}
         actions={
           <>
-            <AttentionButton
-              count={attention.items.length}
-              onClick={() => attention.setOpen(true)}
-            />
             <Button onClick={() => setUploading(true)}>Загрузить файл</Button>
             {target ? (
               <ButtonLink href={workspaceHref(projectId, target.revision.id)} variant="primary">
@@ -218,14 +210,6 @@ const ProjectPage = ({ params }: IPageProps) => {
           )}
         </div>
       </main>
-
-      <AttentionDialog
-        projectId={projectId}
-        open={attention.open}
-        items={attention.items}
-        onClose={() => attention.setOpen(false)}
-        onSnooze={attention.snooze}
-      />
 
       <UploadFilesDialog
         projectId={projectId}

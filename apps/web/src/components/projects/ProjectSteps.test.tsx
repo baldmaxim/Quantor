@@ -55,7 +55,7 @@ describe('путь проекта', () => {
   });
 
   it('последний шаг - кнопки «Дальше» нет', () => {
-    const { container } = render(<ProjectNextStep projectId="p1" current="access" />);
+    const { container } = render(<ProjectNextStep projectId="p1" current="base" />);
     expect(container).toBeEmptyDOMElement();
   });
 });
