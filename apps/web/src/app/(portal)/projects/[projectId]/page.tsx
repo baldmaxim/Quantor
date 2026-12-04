@@ -4,7 +4,6 @@ import type { DocumentRevisionRead } from '@quantor/api-client';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useRef, useState, ViewTransition } from 'react';
 
-import { ProjectAiStages } from '@/components/projects/ai-pipeline/ProjectAiStages';
 import { CadQueueCard } from '@/components/projects/CadQueueCard';
 import { CadScaleNeededCard } from '@/components/projects/CadScaleNeededCard';
 import { DocumentPipelinePanel } from '@/components/projects/DocumentPipelinePanel';
@@ -68,6 +67,7 @@ const ProjectPage = ({ params }: IPageProps) => {
     .filter((state): state is OpenState => state !== null);
 
   const status = projectStatus(project.data?.last_job);
+  const cadOn = features[CAD_FEATURE] === true;
 
   // Выбранный документ живёт в адресе (`?doc=`); без него или с чужим id - документ верхней
   // кнопки, а за неимением - первый.
@@ -114,14 +114,27 @@ const ProjectPage = ({ params }: IPageProps) => {
       />
 
       {/* Разделы проекта - шагами по порядку, а не рядом кнопок в шапке. */}
-      <ProjectSteps projectId={projectId} current={['documents', 'cad']} />
+      <ProjectSteps projectId={projectId} current={['documents']} />
 
       <main className="min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] md:py-[var(--s-7)] lg:min-h-0 lg:overflow-hidden">
-        {/* lg+: страница в высоту экрана, две колонки: слева документы и под ними очередь CAD,
-            справа - обработка выбранного документа, главное рабочее место. Каждая листается сама.
-            Узкий экран: документы, обработка, очередь - одна под другой. */}
-        <div className="mx-auto grid w-full max-w-[1760px] items-start gap-[var(--s-6)] lg:h-full lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)_auto]">
-          <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:col-start-1 lg:row-start-1 lg:flex lg:max-h-full lg:flex-col">
+        {/* Страница в высоту экрана от lg, каждая колонка листается сама.
+            xl, CAD включён: три колонки в одну строку - документы | очередь CAD | обработка
+            (самая правая, главное рабочее место).
+            lg (и xl без CAD): две колонки - слева документы (с очередью CAD под ними), справа обработка.
+            Узкий экран: одна колонка в порядке DOM - документы, обработка, очередь. Колонки на
+            lg/xl ставятся явными col-start/row-start, поэтому порядок DOM от них не зависит. */}
+        <div
+          className={`mx-auto grid w-full max-w-[1760px] items-start gap-[var(--s-6)] lg:h-full lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)_auto]${
+            cadOn
+              ? ' xl:grid-cols-[minmax(300px,1fr)_minmax(300px,1fr)_minmax(0,1.6fr)] xl:grid-rows-[minmax(0,1fr)]'
+              : ''
+          }`}
+        >
+          <section
+            className={`overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:col-start-1 lg:row-start-1 lg:flex lg:max-h-full lg:flex-col${
+              cadOn ? ' xl:h-full' : ''
+            }`}
+          >
             <header className="flex shrink-0 flex-wrap items-center gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
               <h2 className="flex min-h-[var(--h-ctl)] items-center gap-[var(--s-5)] text-sm font-medium max-md:min-h-[44px]">
                 Документы
@@ -171,23 +184,26 @@ const ProjectPage = ({ params }: IPageProps) => {
 
           <div
             ref={panelRef}
-            className="min-w-0 scroll-mt-[var(--s-6)] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:h-full lg:min-h-0 lg:flex-col"
+            className={`min-w-0 scroll-mt-[var(--s-6)] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:h-full lg:min-h-0 lg:flex-col${
+              cadOn ? ' xl:col-start-3 xl:row-span-1 xl:[&>section]:flex-1' : ''
+            }`}
           >
-            {features[CAD_FEATURE] === true && <ProjectAiStages projectId={projectId} />}
             {selected ? (
               <DocumentPipelinePanel
                 key={selected.id}
                 projectId={projectId}
                 document={selected}
                 revisions={revisions.byDocument.get(selected.id)?.items ?? null}
-                cadEnabled={features[CAD_FEATURE] === true}
+                cadEnabled={cadOn}
                 importJob={project.data?.last_job ?? null}
               />
             ) : (
               <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface">
-                <h2 className="border-b border-border px-[var(--s-6)] py-[var(--s-5)] text-sm font-medium">
-                  Обработка
-                </h2>
+                <header className="flex shrink-0 flex-wrap items-center gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
+                  <h2 className="flex min-h-[var(--h-ctl)] items-center text-sm font-medium max-md:min-h-[44px]">
+                    Обработка
+                  </h2>
+                </header>
                 <div className="px-[var(--s-6)] py-[var(--s-5)]">
                   {documents.isPending ? (
                     <Skeleton className="h-[96px] w-full" />
@@ -200,8 +216,8 @@ const ProjectPage = ({ params }: IPageProps) => {
               </section>
             )}
           </div>
-          {features[CAD_FEATURE] === true && (
-            <div className="min-w-0 lg:col-start-1 lg:row-start-2 lg:flex lg:max-h-[36dvh] lg:min-h-0 lg:flex-col">
+          {cadOn && (
+            <div className="min-w-0 lg:col-start-1 lg:row-start-2 lg:flex lg:max-h-[36dvh] lg:min-h-0 lg:flex-col xl:col-start-2 xl:row-start-1 xl:h-full xl:max-h-none">
               <CadScaleNeededCard projectId={projectId} />
               <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                 <CadQueueCard projectId={projectId} />

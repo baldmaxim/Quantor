@@ -11,17 +11,15 @@ const ALL = {
 };
 
 describe('путь проекта', () => {
-  it('все разделы включены: пять шагов по порядку, у каждого адрес и подсказка', () => {
+  it('все разделы включены: четыре шага по порядку, у каждого адрес и подсказка', () => {
     const steps = projectSteps('p1', ALL);
     expect(steps.map((step) => step.title)).toEqual([
       'Документы',
-      'CAD по листам',
       'Здание',
       'Модель здания',
       'Обмен с TENDER',
     ]);
     expect(steps.map((step) => step.href)).toEqual([
-      '/projects/p1',
       '/projects/p1',
       '/projects/p1/building3d',
       '/projects/p1/model',
@@ -34,12 +32,15 @@ describe('путь проекта', () => {
     expect(projectSteps('p1', {}).map((step) => step.key)).toEqual(['documents']);
     expect(projectSteps('p1', { 'cad.export': true }).map((step) => step.key)).toEqual([
       'documents',
-      'cad',
       'building',
     ]);
   });
 
-  it('следующий шаг - с другим адресом: после документов «Здание», CAD на той же странице', () => {
+  it('шага «CAD по листам» нет: он дублировал «Документы»', () => {
+    expect(projectSteps('p1', ALL).map((step) => step.title)).not.toContain('CAD по листам');
+  });
+
+  it('следующий шаг - с другим адресом: после документов «Здание»', () => {
     const steps = projectSteps('p1', ALL);
     expect(nextProjectStep(steps, 'documents')?.key).toBe('building');
     expect(nextProjectStep(steps, 'building')?.key).toBe('model');
@@ -47,7 +48,7 @@ describe('путь проекта', () => {
     expect(nextProjectStep(steps, 'base')).toBeNull();
   });
 
-  it('только CAD: после документов - «Здание», а не CAD на той же странице', () => {
+  it('только CAD: после документов - «Здание»', () => {
     const steps = projectSteps('p1', { 'cad.export': true });
     expect(nextProjectStep(steps, 'documents')?.key).toBe('building');
     // Шага нет на странице (флаг выключен) - следующего тоже нет.

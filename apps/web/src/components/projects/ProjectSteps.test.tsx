@@ -21,7 +21,7 @@ describe('путь проекта', () => {
   });
 
   it('шаги с номерами по порядку, шаги этой страницы отмечены, прочие разделы - ссылками', () => {
-    render(<ProjectSteps projectId="p1" current={['documents', 'cad']} />);
+    render(<ProjectSteps projectId="p1" current={['documents']} />);
     const nav = screen.getByRole('navigation', { name: 'Путь проекта' });
     const links = within(nav).getAllByRole('link');
     // На экране - номер и название; что сделать - во всплывающей подсказке.
@@ -35,10 +35,7 @@ describe('путь проекта', () => {
       'aria-current',
       'step',
     );
-    expect(within(nav).getByRole('link', { name: /CAD по листам/ })).toHaveAttribute(
-      'aria-current',
-      'step',
-    );
+    expect(within(nav).queryByRole('link', { name: /CAD по листам/ })).toBeNull();
     expect(within(nav).getByRole('link', { name: /Здание/ })).not.toHaveAttribute('aria-current');
     expect(within(nav).getByRole('link', { name: 'Каркас здания' })).toHaveAttribute(
       'href',
