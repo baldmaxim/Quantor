@@ -95,6 +95,11 @@ vi.mock('@/lib/cad/facades-queries', () => ({
   useStartCadFacades: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
   useDecideCadFacadeViews: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
 }));
+vi.mock('@/lib/cad/monolith-queries', () => ({
+  useCadMonolithSheets: () => ({ data: undefined, isPending: false, isError: false, error: null }),
+  useCadMonolithSheetMasks: () => ({ data: undefined, isPending: false, isError: false, error: null }),
+  useUpdateCadMonolithSheet: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+}));
 vi.mock('@/lib/cad/style-profile-queries', () => ({
   useStyleProfile: () => {
     return { data: undefined, isError: false, error: null, refetch: vi.fn() };

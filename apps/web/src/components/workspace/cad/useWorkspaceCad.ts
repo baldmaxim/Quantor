@@ -20,6 +20,7 @@ import { useStoredBoolean } from '@/lib/cad/useStoredBoolean';
 import { useStoredNumber } from '@/lib/cad/useStoredNumber';
 import { createConstructionsPainter } from '@/lib/cad/constructions-painter';
 import { createFacadesPainter } from '@/lib/cad/facades-painter';
+import { createMonolithPainter } from '@/lib/cad/monolith-painter';
 import { createSectionsPainter } from '@/lib/cad/sections-painter';
 import { createZonesPainter } from '@/lib/cad/zones-painter';
 import { formatNumber } from '@/lib/cad/view-format';
@@ -60,6 +61,7 @@ import {
 } from './useCadLayerVisibility';
 import { useWorkspaceCadConstructions } from './useWorkspaceCadConstructions';
 import { useWorkspaceCadJob } from './useWorkspaceCadJob';
+import { useWorkspaceCadMonolith } from './useWorkspaceCadMonolith';
 import { useWorkspaceCadRemarks } from './useWorkspaceCadRemarks';
 import { useWorkspaceCadRoutes } from './useWorkspaceCadRoutes';
 import { useWorkspaceCadFacades } from './useWorkspaceCadFacades';
@@ -418,6 +420,14 @@ export const useWorkspaceCad = ({
     onOpenPage: (target) => goToSheet(target, { job: null, view: null }),
   });
 
+  // --- полистовые маски монолита КР (cad_monolith_sheets): поверх открытого листа PDF ---
+  const monolithState = useWorkspaceCadMonolith({
+    projectId,
+    revisionId,
+    pageIndex,
+    load: loadOverlay,
+  });
+
   const paintData = useMemo(() => {
     const base = overlayPaintData(preview, frame, pageSize, colors.ink, colors.layers, {
       dxfVisible: render.dxfVisible,
@@ -454,22 +464,31 @@ export const useWorkspaceCad = ({
     routePaths,
   ]);
   const cadPainter = useMemo(() => (paintData ? createCadPainter(paintData) : null), [paintData]);
+  const monolithPainter = useMemo(
+    () =>
+      monolithState.paintData
+        ? createMonolithPainter(monolithState.paintData, { clear: cadPainter === null })
+        : null,
+    [monolithState.paintData, cadPainter],
+  );
   const constructionsPainter = useMemo(
     () =>
       constructionsState.paintData
-        ? createConstructionsPainter(constructionsState.paintData, { clear: cadPainter === null })
+        ? createConstructionsPainter(constructionsState.paintData, {
+            clear: cadPainter === null && monolithPainter === null,
+          })
         : null,
-    [constructionsState.paintData, cadPainter],
+    [constructionsState.paintData, cadPainter, monolithPainter],
   );
 
   const zonesPainter = useMemo(
     () =>
       zonesState.paintData
         ? createZonesPainter(zonesState.paintData, {
-            clear: cadPainter === null && constructionsPainter === null,
+            clear: cadPainter === null && monolithPainter === null && constructionsPainter === null,
           })
         : null,
-    [zonesState.paintData, cadPainter, constructionsPainter],
+    [zonesState.paintData, cadPainter, monolithPainter, constructionsPainter],
   );
 
   const sectionsPainter = useMemo(
@@ -478,12 +497,20 @@ export const useWorkspaceCad = ({
         ? createSectionsPainter(sectionsState.paintData, {
             clear:
               cadPainter === null &&
+              monolithPainter === null &&
               constructionsPainter === null &&
               zonesPainter === null &&
               remarks.marks.length === 0,
           })
         : null,
-    [sectionsState.paintData, cadPainter, constructionsPainter, zonesPainter, remarks.marks.length],
+    [
+      sectionsState.paintData,
+      cadPainter,
+      monolithPainter,
+      constructionsPainter,
+      zonesPainter,
+      remarks.marks.length,
+    ],
   );
 
   const facadesPainter = useMemo(
@@ -492,6 +519,7 @@ export const useWorkspaceCad = ({
         ? createFacadesPainter(facadesState.paintData, {
             clear:
               cadPainter === null &&
+              monolithPainter === null &&
               constructionsPainter === null &&
               zonesPainter === null &&
               remarks.marks.length === 0 &&
@@ -501,6 +529,7 @@ export const useWorkspaceCad = ({
     [
       facadesState.paintData,
       cadPainter,
+      monolithPainter,
       constructionsPainter,
       zonesPainter,
       sectionsPainter,
@@ -512,6 +541,7 @@ export const useWorkspaceCad = ({
     () =>
       tender.painter(
         cadPainter === null &&
+          monolithPainter === null &&
           constructionsPainter === null &&
           zonesPainter === null &&
           remarks.marks.length === 0 &&
@@ -521,6 +551,7 @@ export const useWorkspaceCad = ({
     [
       tender,
       cadPainter,
+      monolithPainter,
       constructionsPainter,
       zonesPainter,
       sectionsPainter,
@@ -533,6 +564,7 @@ export const useWorkspaceCad = ({
     () =>
       composePainters(
         cadPainter,
+        monolithPainter,
         constructionsPainter,
         zonesPainter,
         remarks.marks.length > 0
@@ -540,7 +572,10 @@ export const useWorkspaceCad = ({
               { marks: remarks.marks, colors: colors.remarks, activeId: remarks.activeId },
               {
                 clear:
-                  cadPainter === null && constructionsPainter === null && zonesPainter === null,
+                  cadPainter === null &&
+                  monolithPainter === null &&
+                  constructionsPainter === null &&
+                  zonesPainter === null,
               },
             )
           : null,
@@ -550,6 +585,7 @@ export const useWorkspaceCad = ({
       ),
     [
       cadPainter,
+      monolithPainter,
       constructionsPainter,
       zonesPainter,
       sectionsPainter,
@@ -748,6 +784,7 @@ export const useWorkspaceCad = ({
     sections: sectionsState.side,
     facades: enabled ? facadesState.side : null,
     style: enabled ? styleState.side : null,
+    monolith: enabled ? monolithState.side : null,
     finishes: {
       projectId,
       revisionId,

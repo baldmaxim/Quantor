@@ -13,6 +13,7 @@ import { CadZonesQuality } from '@/components/cad/viewer/CadZonesQuality';
 import { Button, SkeletonRows } from '@/components/ui';
 
 import { CadFacadesPanel } from './CadFacadesPanel';
+import { CadMonolithPanel } from './CadMonolithPanel';
 import { CadSectionsPanel } from './CadSectionsPanel';
 import { CadUpdateBanner } from './CadUpdateBanner';
 import { ConstructionsPanel } from './ConstructionsPanel';
@@ -64,6 +65,7 @@ export const WorkspaceCadSide: FC<
   sections = null,
   facades = null,
   style = null,
+  monolith = null,
   jobs = null,
   sideTab: sideTabProp = null,
   onSideTabChange,
@@ -186,11 +188,12 @@ export const WorkspaceCadSide: FC<
     ? { id: 'facades', label: 'Фасады', content: <CadFacadesPanel {...facades} /> }
     : null;
 
-  // Обновление CAD листа: плашка над панелью, прежний результат остаётся на экране.
-  const withUpdate = (panel: ReactNode) =>
-    update !== null ? (
+  // Обновление CAD листа и компактный блок маски КР: плашки над панелью.
+  const withTop = (panel: ReactNode) =>
+    update !== null || monolith !== null ? (
       <>
-        <CadUpdateBanner update={update} />
+        {update !== null && <CadUpdateBanner update={update} />}
+        {monolith !== null && <CadMonolithPanel {...monolith} />}
         {panel}
       </>
     ) : (
@@ -212,7 +215,7 @@ export const WorkspaceCadSide: FC<
 
   // Лист без задания и без других разделов: одна подсказка, вкладки не нужны.
   if ((state === 'none' || job === null) && tabIds.length === 1 && !style && !jobs) {
-    return <div className="p-[var(--s-5)]">{sheet}</div>;
+    return withTop(<div className="p-[var(--s-5)]">{sheet}</div>);
   }
 
   const tabs: readonly ICadSideTab[] = [
@@ -259,7 +262,7 @@ export const WorkspaceCadSide: FC<
     { id: 'job', label: 'Лист', content: sheet },
   ];
 
-  return withUpdate(
+  return withTop(
     <CadSidePanel label="Панель CAD" tabs={tabs} active={sideTab} onActiveChange={setSideTab} />,
   );
 };

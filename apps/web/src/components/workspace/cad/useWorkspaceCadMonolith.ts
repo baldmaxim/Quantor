@@ -1,0 +1,123 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+
+import { cadErrorText } from '@/lib/cad/errors';
+import {
+  classifyMonolithLayer,
+  DEFAULT_MONOLITH_VISIBLE_LAYERS,
+  type IMonolithPaintData,
+  type MonolithLayerKey,
+} from '@/lib/cad/monolith-painter';
+import {
+  useCadMonolithSheetMasks,
+  useCadMonolithSheets,
+  useUpdateCadMonolithSheet,
+} from '@/lib/cad/monolith-queries';
+
+import type { IWorkspaceCadMonolith } from './types';
+
+interface IUseWorkspaceCadMonolithInput {
+  readonly projectId: string;
+  readonly revisionId: string | null;
+  /** 0-based индекс страницы открытого листа в просмотрщике; `null` — лист не выбран. */
+  readonly pageIndex: number | null;
+  /** Флаг `cad.export` включён и ревизия открыта. */
+  readonly load: boolean;
+}
+
+export interface IWorkspaceCadMonolithState {
+  /** Данные для Canvas2D-рисовальщика поверх PDF; `null` — масок нет или показ выключен. */
+  readonly paintData: IMonolithPaintData | null;
+  /** Данные компактного блока управления в боковой панели CAD; `null` — у листа нет записи монолита. */
+  readonly side: IWorkspaceCadMonolith | null;
+}
+
+/**
+ * Полистовые маски монолита КР (`cad_monolith_sheets`) для текущего листа в рабочей области.
+ *
+ * Сопоставление страниц: в просмотрщике `sheet.page_index` 0-based, в `cad_monolith`
+ * `page_index` 1-based (`sheet.page_index + 1`). Если по ревизии или текущему листу нет данных
+ * монолита, возвращает `{ paintData: null, side: null }`.
+ */
+export const useWorkspaceCadMonolith = ({
+  projectId,
+  revisionId,
+  pageIndex,
+  load,
+}: IUseWorkspaceCadMonolithInput): IWorkspaceCadMonolithState => {
+  const [visible, setVisible] = useState(true);
+  const [layers, setLayers] = useState<Readonly<Record<MonolithLayerKey, boolean>>>(
+    DEFAULT_MONOLITH_VISIBLE_LAYERS,
+  );
+
+  const sheetsQuery = useCadMonolithSheets(projectId, revisionId, load);
+  const monolithPageIndex = pageIndex !== null ? pageIndex + 1 : null;
+
+  const currentSheet = useMemo(() => {
+    if (monolithPageIndex === null || !sheetsQuery.data) return null;
+    return sheetsQuery.data.sheets.find((item) => item.page_index === monolithPageIndex) ?? null;
+  }, [sheetsQuery.data, monolithPageIndex]);
+
+  const shouldLoadMasks =
+    load && revisionId !== null && currentSheet !== null && currentSheet.has_masks;
+
+  const masksQuery = useCadMonolithSheetMasks(
+    projectId,
+    revisionId ?? '',
+    shouldLoadMasks ? monolithPageIndex : null,
+    shouldLoadMasks,
+  );
+
+  const updateMutation = useUpdateCadMonolithSheet(projectId, revisionId ?? '');
+
+  const layerCounts = useMemo<Readonly<Record<MonolithLayerKey, number>>>(() => {
+    const counts: Record<MonolithLayerKey, number> = {
+      slab: 0,
+      slab_hole: 0,
+      wall: 0,
+      column: 0,
+      other: 0,
+    };
+    for (const el of masksQuery.data?.elements ?? []) {
+      counts[classifyMonolithLayer(el.element_class)] += 1;
+    }
+    return counts;
+  }, [masksQuery.data]);
+
+  const paintData = useMemo<IMonolithPaintData | null>(() => {
+    if (!visible || currentSheet === null || !masksQuery.data) return null;
+    if (masksQuery.data.elements.length === 0) return null;
+    return {
+      masks: masksQuery.data,
+      visibleLayers: layers,
+    };
+  }, [visible, currentSheet, masksQuery.data, layers]);
+
+  if (currentSheet === null) {
+    return { paintData: null, side: null };
+  }
+
+  const side: IWorkspaceCadMonolith = {
+    sheet: currentSheet,
+    visible,
+    onVisibleChange: setVisible,
+    layers,
+    onToggleLayer: (key) => {
+      setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+    },
+    layerCounts,
+    masksLoading: currentSheet.has_masks && masksQuery.isPending,
+    masksError: masksQuery.isError ? cadErrorText(masksQuery.error) : null,
+    updating: updateMutation.isPending,
+    updateError: updateMutation.isError ? cadErrorText(updateMutation.error) : null,
+    onSetStatus: (status) => {
+      updateMutation.mutate({
+        pageIndex: currentSheet.page_index,
+        body: { mask_status: status },
+      });
+    },
+  };
+
+  return { paintData, side };
+};

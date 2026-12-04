@@ -5,6 +5,7 @@ import type {
   CadDecisionRead,
   CadFinishTemplateRead,
   CadJobRead,
+  CadMonolithSheetRead,
   CadRouteJobRead,
   CadSheetFloorTitle,
   CadSheetLevelsWrite,
@@ -26,6 +27,7 @@ import type { ICadRemarks, IRemarkDraft } from '@/components/cad/viewer/useCadRe
 import type { IConstructionIndex } from '@/lib/cad/constructions';
 import type { CadExtraCategory } from '@/lib/cad/layer-categories';
 import type { ICadLayerCounts } from '@/lib/cad/layer-counts';
+import type { MonolithLayerKey } from '@/lib/cad/monolith-painter';
 import type { BboxPt, IPageSizePt, IRemarkBinding } from '@/lib/cad/remarks';
 import type { RoomType } from '@/lib/cad/room-types';
 import type { ICadViewParams } from '@/lib/cad/view-queries';
@@ -464,6 +466,30 @@ export interface IWorkspaceCadSideProps {
   readonly facades?: IWorkspaceCadFacades | null;
   /** Раздел «Профиль оформления» (флаг `cad.export`); `null` или нет - раздела нет. */
   readonly style?: IWorkspaceCadStyle | null;
+  /** Маски монолита КР текущего листа (`cad_monolith_sheets`); `null` или нет - блока нет. */
+  readonly monolith?: IWorkspaceCadMonolith | null;
+}
+
+/** Блок управления маской монолита КР текущего листа в боковой панели CAD. */
+export interface IWorkspaceCadMonolith {
+  readonly sheet: CadMonolithSheetRead;
+  /** Отрисовка маски поверх PDF включена. */
+  readonly visible: boolean;
+  readonly onVisibleChange: (visible: boolean) => void;
+  /** Видимость слоёв маски (`slab`, `slab_hole`, `wall`, `column`, `other`). */
+  readonly layers: Readonly<Record<MonolithLayerKey, boolean>>;
+  readonly onToggleLayer: (key: MonolithLayerKey) => void;
+  /** Число распознанных элементов по каждому слою. */
+  readonly layerCounts: Readonly<Record<MonolithLayerKey, number>>;
+  /** Полигоны маски текущего листа загружаются. */
+  readonly masksLoading: boolean;
+  /** Ошибка загрузки масок; `null` - нет. */
+  readonly masksError: string | null;
+  /** Идёт сохранение статуса проверки. */
+  readonly updating: boolean;
+  /** Ошибка сохранения статуса проверки; `null` - нет. */
+  readonly updateError: string | null;
+  readonly onSetStatus: (status: 'approved' | 'needs_review') => void;
 }
 
 /** Предпросмотр профиля: ход задания и его итог. */
