@@ -461,6 +461,10 @@ class JobType(StrEnum):
     # движка подпроцессом в cad-worker по исходному PDF ревизии; результат - кандидаты
     # `cad_facade_views`, принимает человек. Основной исполнитель этот тип не берёт.
     CAD_FACADES = "cad_facades"
+    # Монолит КР по исходному PDF ревизии: генератор cad_monolith из репозитория движка
+    # подпроцессом в cad-worker; результат - полистовые маски в MinIO и строки
+    # `cad_monolith_sheets`. Основной исполнитель этот тип не берёт.
+    CAD_MONOLITH = "cad_monolith"
     # Предпросмотр профиля оформления тома по образцам человека (ADR-0049): скрипт движка
     # `style_samples.py` через runner `style` подпроцессом в cad-worker по исходному PDF ревизии;
     # результат - в payload задания, профиль появляется только после принятия человеком.
@@ -498,6 +502,7 @@ URGENT_JOB_TYPES: frozenset[JobType] = frozenset(
         JobType.CAD_ZONES,
         JobType.CAD_SECTIONS,
         JobType.CAD_FACADES,
+        JobType.CAD_MONOLITH,
         JobType.CAD_EOM_ROUTE,
         JobType.CAD_MEP_ROUTE,
         JobType.CAD_FLOOR3D_DXF,

@@ -12,7 +12,8 @@
 #   mkdir -p deploy/cad-engine/generators
 #   cp -r <CAD_engine>/generators/cad_mep <CAD_engine>/generators/cad_walls \
 #     <CAD_engine>/generators/cad_eom <CAD_engine>/generators/cad_facades \
-#     <CAD_engine>/generators/cad_model deploy/cad-engine/generators/
+#     <CAD_engine>/generators/cad_monolith <CAD_engine>/generators/cad_model \
+#     deploy/cad-engine/generators/
 #   rm -rf deploy/cad-engine/generators/*/tests   # sha256 params сверяет publish.yml (jq по pins.json)
 #   docker buildx build -f deploy/Dockerfile.cad-worker \
 #     --build-arg API_IMAGE=ghcr.io/baldmaxim/quantor-api:<sha> \
@@ -102,6 +103,8 @@ COPY deploy/cad-engine/generators/cad_walls ${CAD_ENGINE_HOME}/generators/cad_wa
 COPY deploy/cad-engine/generators/cad_eom ${CAD_ENGINE_HOME}/generators/cad_eom
 # Виды фасадов АР (`cad_facades`, ADR-0048): самодостаточный генератор, читает векторы и текст PDF.
 COPY deploy/cad-engine/generators/cad_facades ${CAD_ENGINE_HOME}/generators/cad_facades
+# Монолит КР (`cad_monolith`): полистовые маски конструктива по PDF ревизии.
+COPY deploy/cad-engine/generators/cad_monolith ${CAD_ENGINE_HOME}/generators/cad_monolith
 # Модель здания из IFC (`cad_model`): запускается интерпретатором из CAD_MODEL_HOME, не движка.
 COPY deploy/cad-engine/generators/cad_model ${CAD_ENGINE_HOME}/generators/cad_model
 
@@ -135,6 +138,8 @@ ENV CAD_ENGINE_PYTHON=${CAD_ENGINE_HOME}/venv/bin/python \
     CAD_EOM_PARAMS=${CAD_ENGINE_HOME}/generators/cad_eom/params/v1.json \
     CAD_FACADES_RUNNER=${CAD_ENGINE_HOME}/generators/cad_facades/run_facades.py \
     CAD_FACADES_PARAMS=${CAD_ENGINE_HOME}/generators/cad_facades/params/v1.json \
+    CAD_MONOLITH_RUNNER=${CAD_ENGINE_HOME}/generators/cad_monolith/run_monolith.py \
+    CAD_MONOLITH_PARAMS=${CAD_ENGINE_HOME}/generators/cad_monolith/params/v1.json \
     CAD_MODEL_PYTHON=${CAD_MODEL_HOME}/venv/bin/python \
     CAD_MODEL_RUNNER=${CAD_ENGINE_HOME}/generators/cad_model/run_model.py \
     CAD_MODEL_PARAMS=${CAD_ENGINE_HOME}/generators/cad_model/params/v1.json \

@@ -92,6 +92,7 @@ class TestStageBoundaries:
             "cad_zones",
             "cad_sections",
             "cad_facades",
+            "cad_monolith",
             "cad_style_preview",
             "cad_eom_route",
             "model_ifc_import",

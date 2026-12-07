@@ -14,7 +14,7 @@ from app.cad_worker import HANDLERS
 from app.core.config import Settings
 from app.domain import JobStatus, JobType
 from app.models import Job, Project, Workspace
-from app.services.cad_queue import QUEUE_JOB_TYPES
+from app.services.cad_queue import QUEUE_JOB_TYPES, pages_of
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 from tests.doc_questions_support import add_pdf, make_project
 
@@ -65,6 +65,17 @@ def test_queue_types_match_the_cad_worker() -> None:
         JobType.CAD_AI_REVIEW,
         JobType.CAD_AI_VOR_MAP,
     }
+
+
+def test_pages_of_converts_monolith_1_based_pages_to_0_based() -> None:
+    job = Job(
+        workspace_id=uuid.uuid4(),
+        project_id=uuid.uuid4(),
+        job_type=JobType.CAD_MONOLITH,
+        status=JobStatus.QUEUED,
+        payload={"page_indexes": [1, 3, 5]},
+    )
+    assert pages_of(job) == [0, 2, 4]
 
 
 async def test_queue_is_closed_when_the_flag_is_off(

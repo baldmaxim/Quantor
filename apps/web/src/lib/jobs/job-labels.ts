@@ -17,6 +17,7 @@ export const JOB_TYPE_LABELS: Readonly<Record<JobType, string>> = {
   cad_zones: 'CAD: зоны',
   cad_sections: 'CAD: разрезы',
   cad_facades: 'CAD: фасады',
+  cad_monolith: 'CAD: монолит КР',
   cad_eom_route: 'CAD: ЭОМ и СС',
   cad_style_preview: 'CAD: профиль оформления',
   model_ifc_import: 'Модель из IFC',

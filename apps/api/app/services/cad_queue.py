@@ -29,6 +29,7 @@ QUEUE_JOB_TYPES: Final = (
     JobType.CAD_ZONES,
     JobType.CAD_SECTIONS,
     JobType.CAD_FACADES,
+    JobType.CAD_MONOLITH,
     JobType.CAD_EOM_ROUTE,
     JobType.CAD_STYLE_PREVIEW,
     JobType.MODEL_IFC_IMPORT,
@@ -58,6 +59,8 @@ def pages_of(job: Job) -> list[int]:
         return _ints(params.get("pages")) if isinstance(params, dict) else []
     if job.job_type in (JobType.CAD_SECTIONS, JobType.CAD_FACADES):
         return _ints(job.payload.get("page_indexes"))
+    if job.job_type is JobType.CAD_MONOLITH:
+        return [page - 1 for page in _ints(job.payload.get("page_indexes")) if page >= 1]
     page_index = job.payload.get("page_index")
     return [page_index] if type(page_index) is int else []
 

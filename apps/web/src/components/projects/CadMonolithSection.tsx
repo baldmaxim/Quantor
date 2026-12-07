@@ -1,12 +1,18 @@
 'use client';
 
-import type { CadMonolithSheetMasksRead, CadMonolithSheetRead } from '@quantor/api-client';
+import type {
+  CadMonolithJobRead,
+  CadMonolithSheetMasksRead,
+  CadMonolithSheetRead,
+} from '@quantor/api-client';
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 
 import { Button, cx, Skeleton, StatusBadge, type BadgeTone } from '@/components/ui';
 import {
+  isMonolithJobActive,
   useCadMonolithSheetMasks,
   useCadMonolithSheets,
+  useCreateCadMonolithJob,
   useUpdateCadMonolithSheet,
 } from '@/lib/cad/monolith-queries';
 import { errorMessage, extractCode, extractMessage } from '@/lib/errors';
@@ -548,9 +554,83 @@ export const CadMonolithMaskPreview: FC<ICadMonolithMaskPreviewProps> = ({
   );
 };
 
+const monolithJobStatusBadge = (
+  status: string,
+): { readonly label: string; readonly tone: BadgeTone } | null => {
+  switch (status) {
+    case 'queued':
+      return { label: 'В очереди', tone: 'neutral' };
+    case 'running':
+      return { label: 'Выполняется', tone: 'accent' };
+    case 'failed':
+      return { label: 'Ошибка', tone: 'danger' };
+    default:
+      return null;
+  }
+};
+
+export interface ICadMonolithJobControlsProps {
+  readonly projectId: string;
+  readonly revisionId: string;
+  readonly hasSheets: boolean;
+  readonly latestJob: CadMonolithJobRead | null | undefined;
+  readonly label?: string;
+  readonly className?: string;
+}
+
+/**
+ * Кнопка запуска/перезапуска распознавания монолита КР и компактный статус `latest_job`.
+ */
+export const CadMonolithJobControls: FC<ICadMonolithJobControlsProps> = ({
+  projectId,
+  revisionId,
+  hasSheets,
+  latestJob,
+  label,
+  className,
+}) => {
+  const createJobMutation = useCreateCadMonolithJob(projectId, revisionId);
+  const active = isMonolithJobActive(latestJob?.status);
+  const statusBadge = latestJob ? monolithJobStatusBadge(latestJob.status) : null;
+  const failedMessage =
+    latestJob?.status === 'failed' && latestJob.error_message ? latestJob.error_message : null;
+
+  return (
+    <div className={cx('flex flex-col gap-[var(--s-2)]', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-[var(--s-2)]">
+        <div className="flex flex-wrap items-center gap-[var(--s-2)]">
+          {label && <span className="text-xs font-medium text-text">{label}</span>}
+          {statusBadge && <StatusBadge tone={statusBadge.tone}>{statusBadge.label}</StatusBadge>}
+        </div>
+        <Button
+          type="button"
+          variant={hasSheets ? 'default' : 'primary'}
+          compact
+          disabled={active || createJobMutation.isPending}
+          onClick={() => createJobMutation.mutate(hasSheets ? { force: true } : { force: false })}
+        >
+          {hasSheets ? 'Перезапустить монолит КР' : 'Запустить монолит КР'}
+        </Button>
+      </div>
+      {failedMessage && (
+        <p role="alert" className="m-0 text-xs text-danger [overflow-wrap:anywhere]">
+          {failedMessage}
+        </p>
+      )}
+      {createJobMutation.isError && (
+        <p role="alert" className="m-0 text-xs text-danger [overflow-wrap:anywhere]">
+          Не удалось запустить монолит КР:{' '}
+          {errorMessage(extractCode(createJobMutation.error), extractMessage(createJobMutation.error))}
+        </p>
+      )}
+    </div>
+  );
+};
+
 /**
  * Секция полистовых статусов конструктива КР (монолит) и Canvas2D-предпросмотра масок.
- * Если по ревизии нет данных монолита (или запрос вернул ошибку / 0 листов), рендерит `null`.
+ * Если по ревизии нет данных монолита и нет задания `latest_job` (или запрос вернул ошибку),
+ * рендерит `null`.
  */
 export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, revisionId }) => {
   const sheetsQuery = useCadMonolithSheets(projectId, revisionId, true);
@@ -569,11 +649,13 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
     [sheets, selectedPageIndex],
   );
 
+  const latestJob = sheetsQuery.data?.latest_job ?? null;
+
   if (
     sheetsQuery.isPending ||
     sheetsQuery.isError ||
     !sheetsQuery.data ||
-    sheetsQuery.data.total_sheets === 0
+    (sheetsQuery.data.total_sheets === 0 && latestJob === null)
   ) {
     return null;
   }
@@ -590,9 +672,11 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
           Конструктив КР (монолит)
         </h4>
         <div className="flex flex-wrap items-center gap-[var(--s-2)]">
-          <StatusBadge tone="neutral" dot={false}>
-            Листов: {summary.total_sheets}
-          </StatusBadge>
+          {summary.total_sheets > 0 && (
+            <StatusBadge tone="neutral" dot={false}>
+              Листов: {summary.total_sheets}
+            </StatusBadge>
+          )}
           {summary.approved_count > 0 && (
             <StatusBadge tone="success" dot={false}>
               Принято: {summary.approved_count}
@@ -616,84 +700,94 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-border bg-surface-muted/40 text-micro font-semibold text-muted uppercase">
-              <th className="px-[var(--s-3)] py-[var(--s-2)]">Лист</th>
-              <th className="px-[var(--s-3)] py-[var(--s-2)]">Конструктив</th>
-              <th className="px-[var(--s-3)] py-[var(--s-2)]">Режим</th>
-              <th className="px-[var(--s-3)] py-[var(--s-2)]">Маскирование</th>
-              <th className="px-[var(--s-3)] py-[var(--s-2)]">Элементы</th>
-              <th className="px-[var(--s-3)] py-[var(--s-2)] text-right">Маска</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sheets.map((sheet) => {
-              const badge = monolithStatusBadge(sheet.mask_status);
-              const isSelected = selectedPageIndex === sheet.page_index;
-              return (
-                <tr
-                  key={sheet.id}
-                  className={cx(
-                    'border-b border-border last:border-b-0',
-                    isSelected && 'bg-accent-soft/20',
-                  )}
-                >
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
-                    <div className="font-medium text-text">Лист {sheet.page_index}</div>
-                    {sheet.title && (
-                      <div className="text-micro text-muted [overflow-wrap:anywhere]">
-                        {sheet.title}
-                      </div>
+      <CadMonolithJobControls
+        projectId={projectId}
+        revisionId={revisionId}
+        hasSheets={summary.total_sheets > 0}
+        latestJob={latestJob}
+        className={sheets.length > 0 ? 'mb-[var(--s-3)]' : undefined}
+      />
+
+      {sheets.length > 0 && (
+        <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-border bg-surface-muted/40 text-micro font-semibold text-muted uppercase">
+                <th className="px-[var(--s-3)] py-[var(--s-2)]">Лист</th>
+                <th className="px-[var(--s-3)] py-[var(--s-2)]">Конструктив</th>
+                <th className="px-[var(--s-3)] py-[var(--s-2)]">Режим</th>
+                <th className="px-[var(--s-3)] py-[var(--s-2)]">Маскирование</th>
+                <th className="px-[var(--s-3)] py-[var(--s-2)]">Элементы</th>
+                <th className="px-[var(--s-3)] py-[var(--s-2)] text-right">Маска</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sheets.map((sheet) => {
+                const badge = monolithStatusBadge(sheet.mask_status);
+                const isSelected = selectedPageIndex === sheet.page_index;
+                return (
+                  <tr
+                    key={sheet.id}
+                    className={cx(
+                      'border-b border-border last:border-b-0',
+                      isSelected && 'bg-accent-soft/20',
                     )}
-                    {(sheet.elevation_m !== null || sheet.building_keys.length > 0) && (
-                      <div className="mt-0.5 flex flex-wrap gap-x-[var(--s-2)] text-micro text-muted">
-                        {sheet.elevation_m !== null && (
-                          <span>{formatElevation(sheet.elevation_m)}</span>
-                        )}
-                        {sheet.building_keys.length > 0 && (
-                          <span>{sheet.building_keys.join(', ')}</span>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-text">
-                    {monolithKindLabel(sheet.sheet_kind)}
-                  </td>
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-muted">
-                    {monolithModeLabel(sheet.extraction_mode)}
-                  </td>
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
-                    <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-                    {sheet.qa_notes.length > 0 && (
-                      <div className="mt-1 text-micro text-warning">
-                        {sheet.qa_notes.join('; ')}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top text-muted">
-                    {formatElementsSummary(sheet)}
-                  </td>
-                  <td className="px-[var(--s-3)] py-[var(--s-2)] align-top text-right whitespace-nowrap">
-                    <Button
-                      type="button"
-                      variant={isSelected ? 'default' : 'ghost'}
-                      compact
-                      disabled={!sheet.has_masks}
-                      onClick={() =>
-                        setSelectedPageIndex(isSelected ? null : sheet.page_index)
-                      }
-                    >
-                      {isSelected ? 'Скрыть' : 'Предпросмотр'}
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  >
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
+                      <div className="font-medium text-text">Лист {sheet.page_index}</div>
+                      {sheet.title && (
+                        <div className="text-micro text-muted [overflow-wrap:anywhere]">
+                          {sheet.title}
+                        </div>
+                      )}
+                      {(sheet.elevation_m !== null || sheet.building_keys.length > 0) && (
+                        <div className="mt-0.5 flex flex-wrap gap-x-[var(--s-2)] text-micro text-muted">
+                          {sheet.elevation_m !== null && (
+                            <span>{formatElevation(sheet.elevation_m)}</span>
+                          )}
+                          {sheet.building_keys.length > 0 && (
+                            <span>{sheet.building_keys.join(', ')}</span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-text">
+                      {monolithKindLabel(sheet.sheet_kind)}
+                    </td>
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top whitespace-nowrap text-muted">
+                      {monolithModeLabel(sheet.extraction_mode)}
+                    </td>
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
+                      <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+                      {sheet.qa_notes.length > 0 && (
+                        <div className="mt-1 text-micro text-warning">
+                          {sheet.qa_notes.join('; ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top text-muted">
+                      {formatElementsSummary(sheet)}
+                    </td>
+                    <td className="px-[var(--s-3)] py-[var(--s-2)] align-top text-right whitespace-nowrap">
+                      <Button
+                        type="button"
+                        variant={isSelected ? 'default' : 'ghost'}
+                        compact
+                        disabled={!sheet.has_masks}
+                        onClick={() =>
+                          setSelectedPageIndex(isSelected ? null : sheet.page_index)
+                        }
+                      >
+                        {isSelected ? 'Скрыть' : 'Предпросмотр'}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {selectedSheet && selectedSheet.has_masks && (
         <CadMonolithMaskPreview

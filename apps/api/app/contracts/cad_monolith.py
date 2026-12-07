@@ -1,12 +1,120 @@
-"""Контракты полистового статуса конструктива КР и масок монолита."""
+"""Контракты полистового статуса конструктива КР, масок и заданий монолита."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+MONOLITH_PAGES_SCHEMA = "cad_monolith.pages.v1"
+MAX_REQUEST_PAGES = 1000
+
+class MonolithSheetMeta(BaseModel):
+    """Метаданные листа из `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    kind: str | None = None
+    mode: str | None = None
+    title: str | None = None
+    title_elevations: list[object] = Field(default_factory=list)
+
+
+class MonolithAxesCoordBase(BaseModel):
+    """Координатная база осей с ключами корпусов/секций."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    buildings: dict[str, object] = Field(default_factory=dict)
+
+
+class MonolithAxesMeta(BaseModel):
+    """Раздел `axes` страницы из `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    coord_base: MonolithAxesCoordBase | None = None
+
+
+class MonolithElementFile(BaseModel):
+    """Элемент конструктива страницы из `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False, populate_by_name=True)
+
+    id: str
+    element_class: str = Field(alias="class")
+    area_m2: float | None = None
+    polygons_pt: list[list[list[list[float]]]] = Field(default_factory=list)
+    details: dict[str, object] = Field(default_factory=dict)
+
+
+class MonolithTotalFile(BaseModel):
+    """Агрегированные счётчики по классу элементов на странице."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    n: int = Field(default=0, ge=0)
+    area_m2: float | None = None
+
+
+class MonolithDiagnosticsFile(BaseModel):
+    """Диагностика геометрии страницы из `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    page_size_pt: list[float] = Field(default_factory=list)
+    rotation: int = 0
+    window_pt: list[float] | None = None
+
+
+class MonolithPageFile(BaseModel):
+    """Одна запись `pages[]` файла `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    page: Annotated[int, Field(ge=1)]
+    status: str
+    sheet: MonolithSheetMeta
+    axes: MonolithAxesMeta | None = None
+    elements: list[MonolithElementFile] = Field(default_factory=list)
+    totals: dict[str, MonolithTotalFile] = Field(default_factory=dict)
+    diagnostics: MonolithDiagnosticsFile = Field(default_factory=MonolithDiagnosticsFile)
+
+
+class MonolithPagesFile(BaseModel):
+    """Выходной файл `monolith_pages.json`; поле `schema` проверяется до разбора модели."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    generator_version: str
+    pages: list[MonolithPageFile] = Field(default_factory=list)
+
+
+class CadMonolithJobCreate(BaseModel):
+    """Постановка задания `cad_monolith`: подмножество страниц (1-based) и принудительный запуск."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    page_indexes: list[Annotated[int, Field(ge=1)]] | None = Field(
+        default=None, min_length=1, max_length=MAX_REQUEST_PAGES
+    )
+    force: bool = False
+
+
+class CadMonolithJobRead(BaseModel):
+    """Состояние задания `cad_monolith`."""
+
+    job_id: UUID
+    revision_id: UUID
+    status: str
+    attempt: int
+    error_code: str | None
+    error_message: str | None
+    page_indexes: list[int] | None
+    created_at: datetime
+    finished_at: datetime | None
 
 
 class CadMonolithSheetRead(BaseModel):
@@ -38,6 +146,7 @@ class CadMonolithRevisionRead(BaseModel):
     approved_count: int
     failed_count: int
     sheets: list[CadMonolithSheetRead]
+    latest_job: CadMonolithJobRead | None = None
 
 
 class CadMonolithMaskElementRead(BaseModel):

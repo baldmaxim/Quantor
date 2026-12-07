@@ -19,6 +19,7 @@ import {
   type CadSheetFilter,
   type IBulkLaunchFailureView,
 } from './CadBulkLaunchBar';
+import { CadMonolithJobControls } from './CadMonolithSection';
 import { CadPipelineSheetRow } from './CadPipelineSheetRow';
 import { useBulkPipelineRun } from './useBulkPipelineRun';
 
@@ -183,13 +184,29 @@ export const DocumentCadPipeline: FC<{
     );
   }
 
+  const hasMonolithSheets = (monolithQuery.data?.total_sheets ?? 0) > 0;
+  const monolithLatestJob = monolithQuery.data?.latest_job ?? null;
+  const monolithControls = !monolithQuery.isError ? (
+    <CadMonolithJobControls
+      projectId={projectId}
+      revisionId={revisionId}
+      hasSheets={hasMonolithSheets}
+      latestJob={monolithLatestJob}
+      label="Монолит КР"
+      className="rounded-[var(--radius-sm)] border border-border bg-surface-muted/25 px-[var(--s-3)] py-[var(--s-2)]"
+    />
+  ) : null;
+
   if (ordered.length === 0) {
     return (
-      <EmptyState
-        compact
-        title="Листов для CAD нет"
-        description="В документе не найдено листов со словом „План“ в названии и листов с работой CAD"
-      />
+      <div className="flex min-w-0 flex-col gap-[var(--s-3)]">
+        {monolithControls}
+        <EmptyState
+          compact
+          title="Листов для CAD нет"
+          description="В документе не найдено листов со словом „План“ в названии и листов с работой CAD"
+        />
+      </div>
     );
   }
 
@@ -265,6 +282,7 @@ export const DocumentCadPipeline: FC<{
         filter={filter}
         onFilterChange={setFilter}
       />
+      {monolithControls}
       <ClearableInput
         type="search"
         label="Поиск по листам"

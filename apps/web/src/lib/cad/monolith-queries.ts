@@ -1,9 +1,12 @@
 'use client';
 
 import {
+  createCadMonolithJob,
   readCadMonolithSheetMasks,
   readCadMonolithSheets,
   updateCadMonolithSheet,
+  type CadMonolithJobCreate,
+  type CadMonolithJobRead,
   type CadMonolithRevisionRead,
   type CadMonolithSheetMasksRead,
   type CadMonolithSheetRead,
@@ -33,8 +36,12 @@ export const cadMonolithSheetMasksKey = (
   pageIndex: number,
 ) => ['cad', projectId, revisionId, 'monolith', 'masks', pageIndex] as const;
 
+export const MONOLITH_POLL_MS = 3000;
 const SETTLED_STALE_MS = 15_000;
 const MASKS_STALE_MS = 30_000;
+
+export const isMonolithJobActive = (status: string | null | undefined): boolean =>
+  status === 'queued' || status === 'running';
 
 export const useCadMonolithSheets = (
   projectId: string,
@@ -46,6 +53,8 @@ export const useCadMonolithSheets = (
     enabled: enabled && revisionId !== null,
     retry: false,
     staleTime: SETTLED_STALE_MS,
+    refetchInterval: (query) =>
+      isMonolithJobActive(query.state.data?.latest_job?.status) ? MONOLITH_POLL_MS : false,
     queryFn: async () => {
       const result = unwrap(
         await readCadMonolithSheets({
@@ -115,6 +124,28 @@ export const useUpdateCadMonolithSheet = (
           queryKey: cadMonolithSheetMasksKey(projectId, revisionId, variables.pageIndex),
         }),
       ]);
+    },
+  });
+};
+
+export const useCreateCadMonolithJob = (
+  projectId: string,
+  revisionId: string,
+): UseMutationResult<CadMonolithJobRead, Error, CadMonolithJobCreate | undefined> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body = {}) =>
+      unwrap(
+        await createCadMonolithJob({
+          throwOnError: true,
+          path: { project_id: projectId, revision_id: revisionId },
+          body,
+        }),
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: cadMonolithSheetsKey(projectId, revisionId),
+      });
     },
   });
 };

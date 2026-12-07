@@ -170,6 +170,9 @@ class Settings(BaseSettings):
     # Фасады АР (`cad_facades`, ADR-0048): так же, скрипт и параметры из каталога генераторов.
     cad_facades_runner: str = ""
     cad_facades_params: str = ""
+    # Монолит КР (`cad_monolith`): скрипт и параметры из каталога генераторов.
+    cad_monolith_runner: str = ""
+    cad_monolith_params: str = ""
     # Модель здания из IFC (`cad_model`): так же скрипт и параметры из каталога генераторов.
     cad_model_runner: str = ""
     cad_model_params: str = ""

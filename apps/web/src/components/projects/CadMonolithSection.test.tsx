@@ -1,5 +1,6 @@
 import type * as ApiClient from '@quantor/api-client';
 import type {
+  CadMonolithJobRead,
   CadMonolithRevisionRead,
   CadMonolithSheetMasksRead,
   CadMonolithSheetRead,
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   readSheets: vi.fn(),
   readMasks: vi.fn(),
   updateSheet: vi.fn(),
+  createJob: vi.fn(),
 }));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
@@ -21,6 +23,7 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   readCadMonolithSheets: mocks.readSheets,
   readCadMonolithSheetMasks: mocks.readMasks,
   updateCadMonolithSheet: mocks.updateSheet,
+  createCadMonolithJob: mocks.createJob,
 }));
 
 import {
@@ -51,6 +54,19 @@ const makeSheet = (overrides: Partial<CadMonolithSheetRead> = {}): CadMonolithSh
   ...overrides,
 });
 
+const makeJob = (overrides: Partial<CadMonolithJobRead> = {}): CadMonolithJobRead => ({
+  job_id: 'job-monolith-1',
+  revision_id: 'rev-1',
+  status: 'queued',
+  attempt: 1,
+  page_indexes: null,
+  error_code: null,
+  error_message: null,
+  created_at: '2026-12-01T10:00:00Z',
+  finished_at: null,
+  ...overrides,
+});
+
 const makeRevision = (
   sheets: CadMonolithSheetRead[],
   overrides: Partial<CadMonolithRevisionRead> = {},
@@ -61,6 +77,7 @@ const makeRevision = (
   review_count: sheets.filter((s) => s.mask_status === 'needs_review').length,
   approved_count: sheets.filter((s) => s.mask_status === 'approved').length,
   failed_count: sheets.filter((s) => s.mask_status === 'failed').length,
+  latest_job: null,
   sheets,
   ...overrides,
 });
@@ -122,6 +139,7 @@ describe('секция конструктива КР (CadMonolithSection)', () =
     mocks.readSheets.mockReset();
     mocks.readMasks.mockReset();
     mocks.updateSheet.mockReset();
+    mocks.createJob.mockReset();
   });
 
   afterEach(() => {
@@ -323,5 +341,57 @@ describe('секция конструктива КР (CadMonolithSection)', () =
     );
 
     expect(await screen.findByText(/Проверить отметку/)).toBeInTheDocument();
+  });
+
+  it('запускает/перезапускает задание cad_monolith и показывает статус latest_job', async () => {
+    const user = userEvent.setup();
+    mocks.readSheets.mockResolvedValue({ data: makeRevision([makeSheet()]) });
+    mocks.createJob.mockResolvedValue({ data: makeJob({ status: 'queued' }) });
+
+    const { unmount } = renderWithQuery(<CadMonolithSection projectId="p-1" revisionId="rev-1" />);
+
+    const restartBtn = await screen.findByRole('button', { name: 'Перезапустить монолит КР' });
+    expect(restartBtn).toBeEnabled();
+    await user.click(restartBtn);
+    await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(1));
+    expect(mocks.createJob).toHaveBeenCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { force: true },
+    });
+    unmount();
+
+    // Активное задание блокирует кнопку и отображает статус «Выполняется».
+    mocks.readSheets.mockResolvedValue({
+      data: makeRevision([], { latest_job: makeJob({ status: 'running' }) }),
+    });
+    const runningRender = renderWithQuery(
+      <CadMonolithSection projectId="p-1" revisionId="rev-1" />,
+    );
+    expect(await screen.findByText('Выполняется')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Запустить монолит КР' })).toBeDisabled();
+    runningRender.unmount();
+
+    // Ошибка latest_job показывает текст error_message и позволяет повторный запуск.
+    mocks.createJob.mockClear();
+    mocks.readSheets.mockResolvedValue({
+      data: makeRevision([], {
+        latest_job: makeJob({
+          status: 'failed',
+          error_message: 'Не удалось прочитать PDF ревизии',
+        }),
+      }),
+    });
+    renderWithQuery(<CadMonolithSection projectId="p-1" revisionId="rev-1" />);
+    expect(await screen.findByText('Не удалось прочитать PDF ревизии')).toBeInTheDocument();
+    const startBtn = screen.getByRole('button', { name: 'Запустить монолит КР' });
+    expect(startBtn).toBeEnabled();
+    await user.click(startBtn);
+    await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(1));
+    expect(mocks.createJob).toHaveBeenCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { force: false },
+    });
   });
 });

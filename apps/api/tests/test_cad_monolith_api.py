@@ -58,6 +58,7 @@ async def _seed_revision(
 def test_routes_and_operation_ids_are_in_openapi() -> None:
     paths = create_app(clean_settings()).openapi()["paths"]
     base = "/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith"
+    assert paths[f"{base}/jobs"]["post"]["operationId"] == "create_cad_monolith_job"
     assert paths[f"{base}/sheets"]["get"]["operationId"] == "read_cad_monolith_sheets"
     assert (
         paths[f"{base}/sheets/{{page_index}}/masks"]["get"]["operationId"]
@@ -102,6 +103,7 @@ async def test_list_sheets_counts_and_ordering(
             "approved_count": 0,
             "failed_count": 0,
             "sheets": [],
+            "latest_job": None,
         }
 
     db_session.add_all(

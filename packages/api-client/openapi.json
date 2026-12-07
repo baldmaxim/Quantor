@@ -9917,6 +9917,125 @@
         "title": "CadMepRoutesCreate",
         "type": "object"
       },
+      "CadMonolithJobCreate": {
+        "additionalProperties": false,
+        "description": "Постановка задания `cad_monolith`: подмножество страниц (1-based) и принудительный запуск.",
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "page_indexes": {
+            "anyOf": [
+              {
+                "items": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Indexes"
+          }
+        },
+        "title": "CadMonolithJobCreate",
+        "type": "object"
+      },
+      "CadMonolithJobRead": {
+        "description": "Состояние задания `cad_monolith`.",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "page_indexes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Indexes"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "revision_id",
+          "status",
+          "attempt",
+          "error_code",
+          "error_message",
+          "page_indexes",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "CadMonolithJobRead",
+        "type": "object"
+      },
       "CadMonolithMaskElementRead": {
         "description": "Один распознанный элемент конструктива с полигонами в координатах страницы (pt).",
         "properties": {
@@ -9979,6 +10098,16 @@
           "failed_count": {
             "title": "Failed Count",
             "type": "integer"
+          },
+          "latest_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithJobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "ready_count": {
             "title": "Ready Count",
@@ -31872,6 +32001,7 @@
           "cad_zones",
           "cad_sections",
           "cad_facades",
+          "cad_monolith",
           "cad_style_preview",
           "cad_eom_route",
           "model_ifc_import",
@@ -56900,6 +57030,69 @@
         "summary": "Ведомость отделки листа: зоны, слои, итоги, предупреждения (рабочая таблица, не ВОР)",
         "tags": [
           "cad-finishes"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/revisions/{revision_id}/cad/monolith/jobs": {
+      "post": {
+        "operationId": "create_cad_monolith_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadMonolithJobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithJobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Поставить распознавание монолита КР по исходному PDF ревизии",
+        "tags": [
+          "cad-monolith"
         ]
       }
     },

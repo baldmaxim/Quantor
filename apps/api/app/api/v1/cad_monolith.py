@@ -10,13 +10,22 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, status
 
 from app.api.v1.cad import _scope
-from app.api.v1.deps import AuthDep, SessionDep, StorageDep, require, require_feature
+from app.api.v1.deps import (
+    AuthDep,
+    SessionDep,
+    SettingsDep,
+    StorageDep,
+    require,
+    require_feature,
+)
 from app.auth.permissions import Permission
 from app.auth.resolver import require_authenticated
 from app.contracts.cad_monolith import (
+    CadMonolithJobCreate,
+    CadMonolithJobRead,
     CadMonolithRevisionRead,
     CadMonolithSheetMasksRead,
     CadMonolithSheetRead,
@@ -29,6 +38,36 @@ router = APIRouter(
     tags=["cad-monolith"],
     dependencies=[require_feature("cad.export")],
 )
+
+
+@router.post(
+    "/jobs",
+    response_model=CadMonolithJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="create_cad_monolith_job",
+    summary="Поставить распознавание монолита КР по исходному PDF ревизии",
+    dependencies=[require(Permission.DOCUMENT_UPLOAD)],
+)
+async def create_cad_monolith_job(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    body: CadMonolithJobCreate,
+    session: SessionDep,
+    context: AuthDep,
+    settings: SettingsDep,
+) -> CadMonolithJobRead:
+    project, revision = await _scope(session, context, project_id, revision_id)
+    job = await cad_monolith_service.schedule(
+        session,
+        project=project,
+        revision=revision,
+        page_indexes=body.page_indexes,
+        force=body.force,
+        settings=settings,
+    )
+    result = cad_monolith_service.job_to_read(job)
+    await session.commit()
+    return result
 
 
 @router.get(
