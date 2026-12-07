@@ -39,6 +39,11 @@ const monolithSummaryTone = (status: string): PipelineTone => {
   }
 };
 
+const isProcessed = (
+  sheet: CadPipelineSheetRead,
+  monolith: CadMonolithSheetRead | undefined,
+): boolean => sheet.convert !== null || (monolith !== undefined && monolith.has_masks);
+
 const syntheticPipelineSheet = (monolith: CadMonolithSheetRead): CadPipelineSheetRead => ({
   page_index: monolith.page_index - 1,
   page_label: String(monolith.page_index),
@@ -104,17 +109,22 @@ export const DocumentCadPipeline: FC<{
     positionOf,
   );
   // Выбираемы листы, где можно запустить преобразование или есть следующий машинный шаг.
+  // Листы, уже отработанные контуром монолита КР (есть маска без ошибки), массового CAD не требуют.
   const launchable = useMemo(
     () =>
       ordered
-        .filter((sheet) =>
-          isPipelineSelectable(
+        .filter((sheet) => {
+          const monolith = monolithByPageIndex.get(sheet.page_index);
+          if (sheet.convert === null && monolith?.has_masks && monolith.mask_status !== 'failed') {
+            return false;
+          }
+          return isPipelineSelectable(
             sheet,
             sheetRows(projectId, revisionId, positionOf(sheet.page_index), sheet),
-          ),
-        )
+          );
+        })
         .map((sheet) => sheet.page_index),
-    [ordered, projectId, revisionId, positionOf],
+    [ordered, monolithByPageIndex, projectId, revisionId, positionOf],
   );
   const launchableSet = useMemo(() => new Set(launchable), [launchable]);
   const summaryTones = useMemo(
@@ -260,7 +270,10 @@ export const DocumentCadPipeline: FC<{
     <div className="flex min-w-0 flex-col gap-[var(--s-3)]">
       <CadBulkLaunchBar
         plansCount={plans.length}
-        withoutCadCount={plans.filter((sheet) => sheet.convert === null).length}
+        withoutCadCount={
+          plans.filter((sheet) => !isProcessed(sheet, monolithByPageIndex.get(sheet.page_index)))
+            .length
+        }
         launchableCount={launchable.length}
         selectedCount={effective.length}
         running={bulk.running}

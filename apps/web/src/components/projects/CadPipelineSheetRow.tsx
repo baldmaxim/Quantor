@@ -5,6 +5,7 @@ import { type BadgeTone, Button, ButtonLink, cx, StatusBadge } from '@/component
 import { IconChevronRight } from '@/components/ui/icons';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import {
+  isAutoScaleUnconfirmed,
   MAIN_STEP_KEYS,
   MAIN_STEP_TOTAL,
   PIPELINE_STEP_LABELS,
@@ -50,6 +51,56 @@ export interface ICadPipelineSheetRowProps {
   readonly selectable: boolean;
   readonly onSelectedChange: (checked: boolean) => void;
 }
+
+type MetaPillTone = 'success' | 'warning' | 'neutral';
+
+interface IMetaIndicator {
+  readonly label: string;
+  readonly tone: MetaPillTone;
+}
+
+const META_PILL_STYLES: Readonly<Record<MetaPillTone, string>> = {
+  success: 'border-success/35 bg-success/10 text-success',
+  warning: 'border-warning/40 bg-warning/10 text-warning',
+  neutral: 'border-border bg-surface-muted/60 text-muted',
+};
+
+const scaleIndicator = (
+  sheet: CadPipelineSheetRead,
+  monolith: CadMonolithSheetRead | null,
+): IMetaIndicator => {
+  if (monolith?.has_masks) return { label: 'Масштаб: оси', tone: 'success' };
+  if (sheet.calibrated || (sheet.convert !== null && sheet.scale_source === 'auto')) {
+    return {
+      label: sheet.scale_source === 'auto' ? 'Масштаб: авто' : 'Масштаб: ручной',
+      tone: 'success',
+    };
+  }
+  return {
+    label: 'Нет масштаба',
+    tone: isAutoScaleUnconfirmed(sheet) ? 'warning' : 'neutral',
+  };
+};
+
+const geometryIndicator = (
+  sheet: CadPipelineSheetRead,
+  monolith: CadMonolithSheetRead | null,
+): IMetaIndicator => {
+  const hasCad = sheet.convert?.status === 'succeeded';
+  const hasMask = Boolean(monolith?.has_masks);
+  if (hasCad && hasMask) return { label: 'CAD + маска КР', tone: 'success' };
+  if (hasCad) return { label: 'Отрисован: CAD', tone: 'success' };
+  if (hasMask && monolith) {
+    return {
+      label:
+        monolith.extraction_mode === 'revit_raster_tiles'
+          ? 'Отрисован: КР (растр)'
+          : 'Отрисован: КР (вектор)',
+      tone: 'success',
+    };
+  }
+  return { label: 'Не отрисован', tone: 'neutral' };
+};
 
 const FLOOR3D_BADGES: Partial<Record<PipelineStepState, { tone: BadgeTone; label: string }>> = {
   queued: { tone: 'accent', label: '3D DXF: в очереди' },
@@ -346,6 +397,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
       }
     : sheetProgress(sheet);
   const monolithSummaryText = monolith ? monolithCompactSummary(monolith) : '';
+  const scaleMeta = scaleIndicator(sheet, monolith);
+  const geometryMeta = geometryIndicator(sheet, monolith);
   const updateBadge = sheetUpdateBadge(sheet);
   const qualityBadge = sheetQualityBadge(sheet);
   const stale = sheetStaleTexts(sheet);
@@ -419,6 +472,24 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
                   {monolithSummaryText}
                 </span>
               )}
+              <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span
+                  className={cx(
+                    'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-tight font-medium',
+                    META_PILL_STYLES[scaleMeta.tone],
+                  )}
+                >
+                  {scaleMeta.label}
+                </span>
+                <span
+                  className={cx(
+                    'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-tight font-medium',
+                    META_PILL_STYLES[geometryMeta.tone],
+                  )}
+                >
+                  {geometryMeta.label}
+                </span>
+              </span>
             </span>
             <span className="flex max-w-[55%] flex-none flex-wrap items-center justify-end gap-[var(--s-2)]">
               <StatusBadge tone={summary.tone} wrap>

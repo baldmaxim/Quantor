@@ -30,8 +30,15 @@ const bar = (overrides: Partial<ICadBulkLaunchBarProps> = {}) => {
 describe('панель массового запуска', () => {
   it('сводка и кнопка с числом выбранных; пока ничего не выбрано - неактивна', () => {
     bar();
-    expect(screen.getByText('Планов: 5 · без CAD: 3')).toBeInTheDocument();
+    expect(screen.getByText('Планов: 5 · отработано: 2 · без обработки: 3')).toBeInTheDocument();
+    expect(screen.getByText('2 / 5 отработано')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустить конвейер (0)' })).toBeDisabled();
+  });
+
+  it('когда все планы отработаны: выводится единая сводка без «без обработки»', () => {
+    bar({ plansCount: 5, withoutCadCount: 0, launchableCount: 0 });
+    expect(screen.getByText('Планов: 5 · отработаны все')).toBeInTheDocument();
+    expect(screen.getByText('5 / 5 отработано')).toBeInTheDocument();
   });
 
   it('частичный выбор: чекбокс неопределённый, «выбрать все» выбирает все доступные', async () => {
@@ -90,7 +97,9 @@ describe('панель массового запуска', () => {
   it('устаревшие листы: счётчик, фильтр и «Пересчитать устаревшие»', async () => {
     const user = userEvent.setup();
     const { props } = bar({ staleCount: 4, staleRecomputableCount: 3 });
-    expect(screen.getByText('Планов: 5 · без CAD: 3 · устарело: 4')).toBeInTheDocument();
+    expect(
+      screen.getByText('Планов: 5 · отработано: 2 · без обработки: 3 · устарело: 4'),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Только устаревшие' }));
     expect(props.onStaleOnlyChange).toHaveBeenCalledWith(true);

@@ -22,7 +22,7 @@ export interface IBulkLaunchFailureView {
 export interface ICadBulkLaunchBarProps {
   /** Листов-планов в ревизии. */
   readonly plansCount: number;
-  /** Из них без преобразования в CAD. */
+  /** Из них без обработки (нет ни преобразования CAD, ни маски КР). */
   readonly withoutCadCount: number;
   /** Листов, доступных к запуску конвейера (чекбокс активен). */
   readonly launchableCount: number;
@@ -106,7 +106,9 @@ export const CadBulkLaunchBar: FC<ICadBulkLaunchBarProps> = ({
       <div className="flex min-w-0 flex-col gap-[var(--s-2)]">
         <div className="flex flex-wrap items-center justify-between gap-[var(--s-2)]">
           <p className="m-0 text-sm text-muted">
-            {`Планов: ${plansCount} · без CAD: ${withoutCadCount}`}
+            {withoutCadCount > 0
+              ? `Планов: ${plansCount} · отработано: ${processedPlans} · без обработки: ${withoutCadCount}`
+              : `Планов: ${plansCount} · отработаны все`}
             {staleCount > 0 && ` · устарело: ${staleCount}`}
           </p>
           <div className="flex flex-wrap items-center gap-[var(--s-2)]">
@@ -115,7 +117,7 @@ export const CadBulkLaunchBar: FC<ICadBulkLaunchBarProps> = ({
             {failedCount > 0 && <StatusBadge tone="danger">{`Ошибки: ${failedCount}`}</StatusBadge>}
             {plansCount > 0 && (
               <span className="font-mono text-xs text-muted tabular">
-                {`${processedPlans} / ${plansCount} в CAD`}
+                {`${processedPlans} / ${plansCount} отработано`}
               </span>
             )}
           </div>
