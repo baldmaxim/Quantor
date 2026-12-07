@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
 
-import { CadFinishPanel } from '@/components/cad/finishes/CadFinishPanel';
 import { CadMepPanel } from '@/components/cad/mep/CadMepPanel';
 import { CadRisersPanel } from '@/components/cad/risers/CadRisersPanel';
 import { CadLayersPanel } from '@/components/cad/viewer/CadLayersPanel';
@@ -12,7 +11,6 @@ import { CadZonesPanel } from '@/components/cad/viewer/CadZonesPanel';
 import { CadZonesQuality } from '@/components/cad/viewer/CadZonesQuality';
 import { Button, SkeletonRows } from '@/components/ui';
 
-import { CadFacadesPanel } from './CadFacadesPanel';
 import { CadMonolithPanel } from './CadMonolithPanel';
 import { CadSectionsPanel } from './CadSectionsPanel';
 import { CadUpdateBanner } from './CadUpdateBanner';
@@ -36,12 +34,12 @@ const HINT = 'p-[var(--s-5)] text-xs text-muted';
 
 /**
  * Правая панель вкладки CAD. Состав и порядок разделов один для любого состояния листа,
- * отсутствующие пропускаются: «Разрезы», «Слои», «Зоны», «Конструкции», «Отделка», «Трассы»,
- * «Фасады», «Замечания», «Лист».
+ * отсутствующие пропускаются: «Разрезы», «Слои», «Зоны», «Конструкции», «Трассы»,
+ * «Замечания», «Лист» (вкладки «Отделка» и «Фасады» временно скрыты).
  *
  * «Разрезы» (уровни по разрезам АР) - только у страницы-разреза, первый и открыт по умолчанию.
  * «Слои», «Конструкции» (ADR-0038), «Трассы» (с реестром стояков внутри) и «Замечания» - у листа с
- * видом. «Зоны» и «Отделка» (ADR-0042) есть и у листа без задания. «Лист» - всегда последний:
+ * видом. «Зоны» есть и у листа без задания. «Лист» - всегда последний:
  * сводка вида, масштаб, файлы, ход преобразования, профиль оформления и задания документа.
  * Показано только задание открытого листа; более новое неготовое (`update`) - плашкой сверху.
  * Ширину и сворачивание панели ведёт каркас рабочей области.
@@ -63,7 +61,6 @@ export const WorkspaceCadSide: FC<
   constructions = null,
   finishes = null,
   sections = null,
-  facades = null,
   style = null,
   monolith = null,
   jobs = null,
@@ -77,16 +74,14 @@ export const WorkspaceCadSide: FC<
   const isSectionPage = sections?.isSectionPage ?? false;
   const wantedTab = sideTabProp ?? innerTab ?? (isSectionPage ? 'sections' : 'layers');
   // Набор разделов считается из флагов заранее: от открытого раздела зависит чтение ведомостей.
+  // Вкладки «Отделка» и «Фасады» временно скрыты.
   const shownView = state !== 'none' && job !== null ? view : null;
-  const hasFinishes = finishes !== null && zones !== null;
   const tabIds: readonly string[] = [
     ...(isSectionPage ? ['sections'] : []),
     ...(shownView ? ['layers'] : []),
     ...(zones ? ['zones'] : []),
     ...(shownView && constructions ? ['constructions'] : []),
-    ...(hasFinishes ? ['finishes'] : []),
     ...(shownView?.mep ? ['mep'] : []),
-    ...(facades ? ['facades'] : []),
     ...(shownView ? ['remarks'] : []),
     'job',
   ];
@@ -156,36 +151,10 @@ export const WorkspaceCadSide: FC<
       }
     : null;
 
-  // Раздел «Отделка»: шаблоны проекта и ведомость листа; зону на листе выделяют через «Зоны».
-  const finishTab: ICadSideTab | null =
-    finishes && zones
-      ? {
-          id: 'finishes',
-          label: 'Отделка',
-          content: (
-            <CadFinishPanel
-              projectId={finishes.projectId}
-              revisionId={finishes.revisionId}
-              pageIndex={finishes.pageIndex}
-              // Ведомость считается на сервере: раздел читает её, только пока открыт.
-              load={finishes.load && sideTab === 'finishes'}
-              activeId={zones.activeId}
-              onActivate={zones.onActivate}
-              onOpenTab={setSideTab}
-            />
-          ),
-        }
-      : null;
-
   // Раздел «Разрезы» работает по PDF ревизии и не требует преобразования листа в CAD; он есть
   // только у страницы-разреза и стоит первым. С планов разрезы открывают из запуска трасс.
   const sectionsTab: ICadSideTab | null = sections?.isSectionPage
     ? { id: 'sections', label: 'Разрезы', content: <CadSectionsPanel {...sections} /> }
-    : null;
-
-  // Раздел «Фасады» (ADR-0048) работает по PDF ревизии; есть у любого листа при флаге `cad.export`.
-  const facadesTab: ICadSideTab | null = facades
-    ? { id: 'facades', label: 'Фасады', content: <CadFacadesPanel {...facades} /> }
     : null;
 
   // Обновление CAD листа и компактный блок маски КР: плашки над панелью.
@@ -210,7 +179,7 @@ export const WorkspaceCadSide: FC<
       view={shownView}
       style={style}
       jobs={jobs}
-      monolith={monolith?.sheet ?? null}
+      monolith={monolith}
     />
   );
 
@@ -234,7 +203,6 @@ export const WorkspaceCadSide: FC<
           },
         ]
       : []),
-    ...(finishTab ? [finishTab] : []),
     ...(shownView?.mep
       ? [
           {
@@ -250,7 +218,6 @@ export const WorkspaceCadSide: FC<
           },
         ]
       : []),
-    ...(facadesTab ? [facadesTab] : []),
     ...(shownView
       ? [
           {

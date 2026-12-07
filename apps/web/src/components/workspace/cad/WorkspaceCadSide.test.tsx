@@ -47,13 +47,14 @@ vi.mock('@/components/cad/finishes/CadFinishPanel', () => ({
   CadFinishPanel: () => <p>панель отделки</p>,
 }));
 
-import type { CadJobRead } from '@quantor/api-client';
+import type { CadJobRead, CadMonolithSheetRead } from '@quantor/api-client';
 import type { ReactNode } from 'react';
 
 import type {
   IWorkspaceCadConstructions,
   IWorkspaceCadFacades,
   IWorkspaceCadMep,
+  IWorkspaceCadMonolith,
   IWorkspaceCadSections,
   IWorkspaceCadSideProps,
   IWorkspaceCadZones,
@@ -196,13 +197,50 @@ const fold = (title: string) => {
   return details;
 };
 
+const MONOLITH_SHEET: CadMonolithSheetRead = {
+  id: 'ms1',
+  revision_id: 'r1',
+  page_index: 1,
+  title: 'План перекрытия на отм. +3.600',
+  sheet_kind: 'horizontal',
+  elevation_m: 3.6,
+  building_keys: ['К1'],
+  extraction_mode: 'vector',
+  mask_status: 'ready',
+  has_masks: true,
+  counts: { slab: 1, slab_hole: 3 },
+  areas_m2: { slab: 420.5 },
+  qa_notes: [],
+  updated_at: '2026-12-07T00:00:00Z',
+};
+
+const MONOLITH: IWorkspaceCadMonolith = {
+  sheet: MONOLITH_SHEET,
+  visible: true,
+  onVisibleChange: vi.fn(),
+  layers: { slab: true, slab_hole: true, wall: true, column: true, other: true },
+  onToggleLayer: vi.fn(),
+  layerCounts: { slab: 1, slab_hole: 3, wall: 0, column: 0, other: 0 },
+  masks: null,
+  masksLoading: false,
+  masksError: null,
+  updating: false,
+  updateError: null,
+  onSetStatus: vi.fn(),
+};
+
 describe('WorkspaceCadSide', () => {
-  it('«Фасады»: вкладка есть при переданном разделе и скрыта без него', () => {
-    mount({ facades: FACADES });
-    expect(screen.getByRole('tab', { name: 'Фасады' })).toBeInTheDocument();
+  it('вкладки «Отделка» и «Фасады» временно скрыты даже при переданных разделах', () => {
+    mount({
+      zones: ZONES,
+      finishes: { projectId: 'p1', revisionId: null, pageIndex: null, load: true },
+      facades: FACADES,
+    });
+    expect(screen.queryByRole('tab', { name: 'Отделка' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Фасады' })).toBeNull();
   });
 
-  it('без раздела (флаг cad.export выключен) вкладки «Фасады» нет', () => {
+  it('без раздела фасадов вкладки «Фасады» нет', () => {
     mount();
     expect(screen.queryByRole('tab', { name: 'Фасады' })).toBeNull();
   });
@@ -263,7 +301,7 @@ describe('WorkspaceCadSide', () => {
     expect(screen.getByRole('checkbox', { name: 'Группа «Кладка и перегородки»' })).toBeChecked();
   });
 
-  it('полный состав: девять разделов в едином порядке, «Лист» последний', () => {
+  it('полный состав: семь разделов в едином порядке, «Лист» последний', () => {
     mount({
       sections: SECTIONS(true),
       zones: ZONES,
@@ -279,12 +317,16 @@ describe('WorkspaceCadSide', () => {
       'Слои',
       'Зоны',
       'Конструкции',
-      'Отделка',
       'Трассы',
-      'Фасады',
       'Замечания',
       'Лист',
     ]);
+  });
+
+  it('«Лист»: при переданном монолите с масками отображается таблица «Спецификация обводок»', () => {
+    mount({ state: 'none', job: null, view: null, monolith: MONOLITH });
+    expect(screen.getByRole('table', { name: 'Спецификация обводок' })).toBeInTheDocument();
+    expect(screen.getByText('Лист размечен (монолит КР)')).toBeInTheDocument();
   });
 
   it('прежних вкладок «Масштаб», «Файлы», «Задание», «Задания», «Стояки», «Профиль оформления» нет', () => {

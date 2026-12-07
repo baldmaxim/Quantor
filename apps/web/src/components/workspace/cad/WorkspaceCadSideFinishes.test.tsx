@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const panel = vi.hoisted(() => vi.fn());
 
@@ -27,12 +27,12 @@ vi.mock('@/components/cad/CadResult', () => ({ CadResult: () => <p>резуль�
 vi.mock('@/components/cad/viewer/CadFilesSection', () => ({ CadFilesSection: () => <p>файлы</p> }));
 
 import type { IWorkspaceCadSideProps, IWorkspaceCadZones } from './types';
-import { WorkspaceCadSide } from './WorkspaceCadSide';
+import { WorkspaceCadSide, type IWorkspaceCadSidePipeline } from './WorkspaceCadSide';
 
 const ZONES = { activeId: 'z1', onActivate: vi.fn() } as unknown as IWorkspaceCadZones;
 const FINISHES = { projectId: 'p1', revisionId: 'r1', pageIndex: 3, load: true };
 
-const mount = (patch: Partial<IWorkspaceCadSideProps> = {}) =>
+const mount = (patch: Partial<IWorkspaceCadSideProps> & IWorkspaceCadSidePipeline = {}) =>
   render(
     <WorkspaceCadSide
       state="none"
@@ -51,35 +51,24 @@ const mount = (patch: Partial<IWorkspaceCadSideProps> = {}) =>
   );
 
 describe('раздел «Отделка» правой панели CAD', () => {
-  it('лист без задания: «Отделка» после «Зон», открыт последний «Лист»', () => {
+  beforeEach(() => {
+    panel.mockClear();
+  });
+
+  it('вкладка «Отделка» временно скрыта даже при переданных zones и finishes', () => {
     mount();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Зоны',
-      'Отделка',
-      'Лист',
-    ]);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Зоны', 'Лист']);
+    expect(screen.queryByRole('tab', { name: 'Отделка' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Лист' })).toHaveAttribute('aria-selected', 'true');
-    // Открыт «Лист»: ведомость отделки не читается.
-    expect(panel.mock.calls.at(-1)?.[0]).toMatchObject({ load: false });
   });
 
-  it('переход из «Отделки» открывает «Зоны»', () => {
-    mount();
-    fireEvent.click(screen.getByRole('tab', { name: 'Отделка' }));
-    fireEvent.click(screen.getByText('панель отделки'));
-    expect(screen.getByRole('tab', { name: 'Зоны' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.mock.calls.at(-1)?.[0]).toMatchObject({ load: false });
+  it('CadFinishPanel не монтируется и не запрашивает ведомость отделки', () => {
+    mount({ sideTab: 'finishes' });
+    expect(panel).not.toHaveBeenCalled();
+    expect(screen.queryByText('панель отделки')).toBeNull();
   });
 
-  it('ведомость не читается, пока раздел закрыт; открытие включает чтение листа', () => {
-    mount();
-    expect(panel.mock.calls.at(-1)?.[0]).toMatchObject({ load: false, pageIndex: 3 });
-    fireEvent.click(screen.getByRole('tab', { name: 'Отделка' }));
-    expect(panel.mock.calls.at(-1)?.[0]).toMatchObject({ load: true, pageIndex: 3 });
-    expect(screen.getByText('панель отделки')).toBeVisible();
-  });
-
-  it('без зон или без finishes раздела нет', () => {
+  it('без finishes вкладки «Отделка» также нет', () => {
     mount({ finishes: null });
     expect(screen.queryByRole('tab', { name: 'Отделка' })).toBeNull();
   });
