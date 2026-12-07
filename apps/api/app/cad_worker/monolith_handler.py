@@ -373,14 +373,7 @@ async def execute_cad_monolith(
                     log.warning("cad_lease_lost", job_id=str(job.id))
                     return job
                 if report is None:
-                    if not settings.cad_review_ssh_config.strip():
-                        page_notes.append("ИИ-проверка не настроена в окружении")
-                    elif not monolith_ai_review.is_project_allowed_for_ai_review(
-                        project_id, settings
-                    ):
-                        page_notes.append("ИИ-проверка не включена для этого проекта (ADR-0055)")
-                    else:
-                        page_notes.append("ИИ-проверка пропущена")
+                    page_notes.append("ИИ-проверка не настроена в окружении")
                     break
 
                 clean_summary = _sanitize_note(report.summary)

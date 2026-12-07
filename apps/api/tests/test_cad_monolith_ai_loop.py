@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import io
 import json
 import tarfile
@@ -262,63 +261,19 @@ async def test_build_review_tar_and_skip_without_ssh(tmp_path: Path) -> None:
     assert report is None
 
 
-async def test_ai_review_blocks_other_project_and_empty_pilot(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    clean = tmp_path / "clean.png"
-    overlay = tmp_path / "overlay.png"
-    clean.write_bytes(b"clean-bytes")
-    overlay.write_bytes(b"overlay-bytes")
-
-    async def forbid_subprocess(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("SSH subprocess must not be invoked for non-pilot project")
-
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", forbid_subprocess)
-
-    pilot_project_id = uuid.uuid4()
-    other_project_id = uuid.uuid4()
-    pilot_json = json.dumps(
-        {
-            "project_id": str(pilot_project_id),
-            "sources": {"rules": "/opt/rules.md"},
-        }
-    )
-
+async def test_ai_review_allowed_for_any_project_when_ssh_configured(tmp_path: Path) -> None:
     ssh_cfg = str(tmp_path / "ssh_config")
-    # С настроенным SSH, но без CAD_AI_LOOP — мягкий пропуск, SSH не вызывается.
-    settings_no_pilot = clean_settings(cad_review_ssh_config=ssh_cfg, cad_ai_loop="")
-    assert not monolith_ai_review.is_project_allowed_for_ai_review(
-        pilot_project_id, settings_no_pilot
-    )
-    assert (
-        await monolith_ai_review.run_monolith_ai_review(
-            clean,
-            overlay,
-            {"page": 1},
-            project_id=pilot_project_id,
-            iteration=1,
-            max_iterations=3,
-            settings=settings_no_pilot,
-        )
-        is None
-    )
+    any_project_id = uuid.uuid4()
+    other_project_id = uuid.uuid4()
 
-    # С настроенным CAD_AI_LOOP: пилот разрешён, чужой project_id заблокирован (ADR-0055).
-    settings_pilot = clean_settings(cad_review_ssh_config=ssh_cfg, cad_ai_loop=pilot_json)
-    assert monolith_ai_review.is_project_allowed_for_ai_review(pilot_project_id, settings_pilot)
-    assert not monolith_ai_review.is_project_allowed_for_ai_review(other_project_id, settings_pilot)
-    assert (
-        await monolith_ai_review.run_monolith_ai_review(
-            clean,
-            overlay,
-            {"page": 1},
-            project_id=other_project_id,
-            iteration=1,
-            max_iterations=3,
-            settings=settings_pilot,
-        )
-        is None
+    # Без SSH-конфига — недоступно.
+    assert not monolith_ai_review.is_project_allowed_for_ai_review(
+        any_project_id, clean_settings(cad_review_ssh_config="")
     )
+    # С настроенным SSH — моментально доступно для любого проекта без правки CAD_AI_LOOP в .env.
+    settings_ssh = clean_settings(cad_review_ssh_config=ssh_cfg, cad_ai_loop="")
+    assert monolith_ai_review.is_project_allowed_for_ai_review(any_project_id, settings_ssh)
+    assert monolith_ai_review.is_project_allowed_for_ai_review(other_project_id, settings_ssh)
 
 
 def test_handler_argv_and_payload_helpers(ai_loop_tools: Path, tmp_path: Path) -> None:

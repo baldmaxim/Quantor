@@ -318,9 +318,13 @@ def _pilot_from_settings(settings: Settings) -> AiLoopPilot | None:
 
 
 def is_project_allowed_for_ai_review(project_id: uuid.UUID, settings: Settings) -> bool:
-    """Проектный гейт пилота ИИ-проверки (ADR-0055): разрешён только проект из `CAD_AI_LOOP`."""
-    pilot = _pilot_from_settings(settings)
-    return pilot is not None and pilot.project_id == project_id
+    """Доступ к Vision-правщику монолита: достаточно настроенного `CAD_REVIEW_SSH_CONFIG`.
+
+    Пространство и права уже проверены флагом `cad.export` и `Permission.DOCUMENT_UPLOAD`
+    при явном ручном запуске с кнопки «Доработать (ИИ)» — правки `.env` под каждый проект не нужны.
+    """
+    _ = project_id
+    return bool(settings.cad_review_ssh_config.strip())
 
 
 def _review_model(settings: Settings) -> str:
@@ -343,12 +347,12 @@ async def run_monolith_ai_review(
 ) -> MonolithAiReviewReport | None:
     """Вызвать Vision-правщика на `kg_claude` через SSH и tar-поток в stdin.
 
-    Возвращает `None` (мягкий пропуск), если `settings.cad_review_ssh_config` не задан
-    или проект не включён в пилот `CAD_AI_LOOP` (ADR-0055).
+    Возвращает `None` (мягкий пропуск), если `settings.cad_review_ssh_config` не задан.
     """
     ssh_config = settings.cad_review_ssh_config.strip()
-    if not ssh_config or not is_project_allowed_for_ai_review(project_id, settings):
+    if not ssh_config:
         return None
+    _ = project_id
 
     timeout = int(settings.cad_ai_timeout_seconds)
     model = _review_model(settings)
