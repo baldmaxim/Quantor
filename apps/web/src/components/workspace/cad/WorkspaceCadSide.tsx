@@ -210,6 +210,7 @@ export const WorkspaceCadSide: FC<
       view={shownView}
       style={style}
       jobs={jobs}
+      monolith={monolith?.sheet ?? null}
     />
   );
 

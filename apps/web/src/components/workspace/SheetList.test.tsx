@@ -126,4 +126,45 @@ describe('SheetList', () => {
     expect(cad).toHaveTextContent(/^Лист 82 · К9 · С3 · 14 эт\.$/);
     expect(screen.queryByText(/План 14 этажа/)).not.toBeInTheDocument();
   });
+
+  it('лист с маской КР показывает бейдж статуса монолита вместо «Распознан» и сохраняет CAD', () => {
+    render(
+      <SheetList
+        pages={[
+          page({
+            id: 'a',
+            index: 0,
+            regionCount: 4,
+            monolith: { status: 'ready', hasMasks: true },
+          }),
+          page({
+            id: 'b',
+            index: 1,
+            regionCount: 2,
+            cad: true,
+            monolith: { status: 'approved', hasMasks: true },
+          }),
+          page({
+            id: 'c',
+            index: 2,
+            monolith: { status: 'needs_review', hasMasks: true },
+          }),
+          page({
+            id: 'd',
+            index: 3,
+            regionCount: 3,
+            monolith: { status: 'ready', hasMasks: false },
+          }),
+        ]}
+        activeIndex={0}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Размечен КР')).toBeInTheDocument();
+    expect(screen.getByText('Принят КР')).toBeInTheDocument();
+    expect(screen.getByText('Проверка КР')).toBeInTheDocument();
+    expect(screen.getByText('CAD')).toBeInTheDocument();
+    // Только лист без маски (hasMasks: false) остаётся с нейтральным «Распознан».
+    expect(screen.getAllByText('Распознан')).toHaveLength(1);
+  });
 });

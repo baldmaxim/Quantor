@@ -1,5 +1,6 @@
 'use client';
 
+import type { CadMonolithSheetRead } from '@quantor/api-client';
 import { useMemo, useState } from 'react';
 
 import { cadErrorText } from '@/lib/cad/errors';
@@ -31,6 +32,8 @@ export interface IWorkspaceCadMonolithState {
   readonly paintData: IMonolithPaintData | null;
   /** Данные компактного блока управления в боковой панели CAD; `null` — у листа нет записи монолита. */
   readonly side: IWorkspaceCadMonolith | null;
+  /** Карта листов монолита ревизии по 0-based индексу страницы (`item.page_index - 1 -> item`). */
+  readonly sheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
 }
 
 /**
@@ -54,10 +57,18 @@ export const useWorkspaceCadMonolith = ({
   const sheetsQuery = useCadMonolithSheets(projectId, revisionId, load);
   const monolithPageIndex = pageIndex !== null ? pageIndex + 1 : null;
 
-  const currentSheet = useMemo(() => {
-    if (monolithPageIndex === null || !sheetsQuery.data) return null;
-    return sheetsQuery.data.sheets.find((item) => item.page_index === monolithPageIndex) ?? null;
-  }, [sheetsQuery.data, monolithPageIndex]);
+  const sheetsByPageIndex = useMemo<ReadonlyMap<number, CadMonolithSheetRead>>(() => {
+    const map = new Map<number, CadMonolithSheetRead>();
+    for (const item of sheetsQuery.data?.sheets ?? []) {
+      map.set(item.page_index - 1, item);
+    }
+    return map;
+  }, [sheetsQuery.data]);
+
+  const currentSheet = useMemo(
+    () => (pageIndex !== null ? (sheetsByPageIndex.get(pageIndex) ?? null) : null),
+    [sheetsByPageIndex, pageIndex],
+  );
 
   const shouldLoadMasks =
     load && revisionId !== null && currentSheet !== null && currentSheet.has_masks;
@@ -95,7 +106,7 @@ export const useWorkspaceCadMonolith = ({
   }, [visible, currentSheet, masksQuery.data, layers]);
 
   if (currentSheet === null) {
-    return { paintData: null, side: null };
+    return { paintData: null, side: null, sheetsByPageIndex };
   }
 
   const side: IWorkspaceCadMonolith = {
@@ -119,5 +130,5 @@ export const useWorkspaceCadMonolith = ({
     },
   };
 
-  return { paintData, side };
+  return { paintData, side, sheetsByPageIndex };
 };

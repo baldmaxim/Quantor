@@ -3,7 +3,7 @@
 import type { CadSheetFloorTitle } from '@quantor/api-client';
 import { useEffect, useRef, type FC } from 'react';
 
-import { StatusBadge, cx } from '@/components/ui';
+import { StatusBadge, cx, type BadgeTone } from '@/components/ui';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { opensInNewTab } from '@/lib/viewer/sheet-tabs';
 
@@ -18,7 +18,25 @@ export interface ISheetListPage {
   regionCount: number;
   /** У листа есть готовый DXF (результат CAD без одной диагностики). */
   cad: boolean;
+  /** Разметка маски монолита КР листа; `null` или нет — масок нет. */
+  monolith?: { readonly status: string; readonly hasMasks: boolean } | null;
 }
+
+const monolithBadgeOf = (
+  monolith: ISheetListPage['monolith'],
+): { readonly label: string; readonly tone: BadgeTone } | null => {
+  if (!monolith?.hasMasks) return null;
+  switch (monolith.status) {
+    case 'approved':
+      return { label: 'Принят КР', tone: 'success' };
+    case 'needs_review':
+      return { label: 'Проверка КР', tone: 'warning' };
+    case 'ready':
+      return { label: 'Размечен КР', tone: 'accent' };
+    default:
+      return null;
+  }
+};
 
 interface ISheetListProps {
   pages: readonly ISheetListPage[];
@@ -50,6 +68,7 @@ export const SheetList: FC<ISheetListProps> = ({ pages, activeIndex, onSelect })
     <div ref={container} className="flex flex-col py-[var(--s-2)]">
       {pages.map((page) => {
         const recognized = page.regionCount > 0;
+        const monolithBadge = monolithBadgeOf(page.monolith);
         const floorTitle = formatFloorTitle(page.floorTitle, '');
         // Этаж из CAD точнее названия из штампа: штамп показывается, только если этажа нет.
         const caption = floorTitle !== '' ? floorTitle : (page.title ?? '');
@@ -94,9 +113,14 @@ export const SheetList: FC<ISheetListProps> = ({ pages, activeIndex, onSelect })
             {recognized && (
               <span className="tabular flex-none text-micro text-muted">{page.regionCount}</span>
             )}
-            {(recognized || page.cad) && (
+            {(recognized || page.cad || monolithBadge !== null) && (
               <span className="flex flex-none flex-wrap items-center justify-end gap-[var(--s-2)]">
-                {recognized && (
+                {monolithBadge !== null && (
+                  <StatusBadge tone={monolithBadge.tone} dot={false}>
+                    {monolithBadge.label}
+                  </StatusBadge>
+                )}
+                {recognized && monolithBadge === null && (
                   <StatusBadge tone="success" dot={false}>
                     Распознан
                   </StatusBadge>

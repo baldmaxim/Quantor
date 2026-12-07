@@ -1,5 +1,6 @@
 'use client';
 
+import type { CadMonolithSheetRead } from '@quantor/api-client';
 import type { FC, ReactNode } from 'react';
 
 import { CadJobDetail } from '@/components/cad/CadJobDetail';
@@ -8,6 +9,7 @@ import { CadResult } from '@/components/cad/CadResult';
 import { CadFilesSection } from '@/components/cad/viewer/CadFilesSection';
 import { CadScaleSection } from '@/components/cad/viewer/CadScaleSection';
 import { CadViewHeader } from '@/components/cad/viewer/CadViewHeader';
+import { monolithCompactSummary, monolithModeLabel } from '@/components/projects/CadMonolithSection';
 import { ErrorState, Skeleton } from '@/components/ui';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 
@@ -26,7 +28,19 @@ interface IWorkspaceCadSheetTabProps
     'sheetLabel' | 'floorTitle' | 'job' | 'viewLoading' | 'viewError' | 'view' | 'style'
   > {
   readonly jobs?: WorkspaceCadSheetJobs | null;
+  readonly monolith?: CadMonolithSheetRead | null;
 }
+
+const monolithHeadingOf = (status: string): string => {
+  switch (status) {
+    case 'approved':
+      return 'Принят (монолит КР)';
+    case 'needs_review':
+      return 'На проверке (монолит КР)';
+    default:
+      return 'Лист размечен (монолит КР)';
+  }
+};
 
 const HEADING = 'text-micro font-semibold tracking-[0.06em] text-muted uppercase';
 
@@ -59,6 +73,7 @@ export const WorkspaceCadSheetTab: FC<IWorkspaceCadSheetTabProps> = ({
   view,
   style = null,
   jobs = null,
+  monolith = null,
 }) => {
   const shared = (
     <>
@@ -83,6 +98,7 @@ export const WorkspaceCadSheetTab: FC<IWorkspaceCadSheetTabProps> = ({
   );
 
   if (job === null) {
+    const monolithSummary = monolith?.has_masks ? monolithCompactSummary(monolith) : '';
     return (
       <div className="flex min-w-0 flex-col gap-[var(--s-6)]">
         <div className="flex flex-col gap-[var(--s-3)]" data-testid="workspace-cad-none">
@@ -99,10 +115,27 @@ export const WorkspaceCadSheetTab: FC<IWorkspaceCadSheetTabProps> = ({
               Лист <span className="text-text">{sheetLabel}</span>
             </p>
           )}
-          <p className="text-sm">Лист не преобразовывался</p>
-          <p className="text-xs text-muted">
-            Запустите преобразование: нажмите статус листа вверху справа, результат появится здесь.
-          </p>
+          {monolith?.has_masks ? (
+            <>
+              <p className="text-sm font-medium">{monolithHeadingOf(monolith.mask_status)}</p>
+              <p className="text-xs text-muted">
+                Масштаб: оси · Режим: {monolithModeLabel(monolith.extraction_mode)}
+              </p>
+              {monolithSummary !== '' && <p className="text-xs text-text">{monolithSummary}</p>}
+              <p className="text-xs text-muted">
+                Преобразование CAD DXF не запускалось — при необходимости запустите через статус
+                вверху справа.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm">Лист не преобразовывался</p>
+              <p className="text-xs text-muted">
+                Запустите преобразование: нажмите статус листа вверху справа, результат появится
+                здесь.
+              </p>
+            </>
+          )}
         </div>
         {shared}
       </div>

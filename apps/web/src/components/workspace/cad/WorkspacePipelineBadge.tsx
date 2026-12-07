@@ -1,9 +1,10 @@
 'use client';
 
+import type { CadMonolithSheetRead } from '@quantor/api-client';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 
-import { StatusBadge } from '@/components/ui';
+import { StatusBadge, type BadgeTone } from '@/components/ui';
 import { useWorkspaceStore } from '@/store/workspace';
 
 import type { IWorkspaceCadConvert } from './types';
@@ -20,9 +21,27 @@ export interface IWorkspacePipelineBadgeProps {
   readonly openablePanels: readonly string[];
   /** Открывает раздел правой панели (режим CAD бейдж включает сам). */
   readonly onOpenPanel: (id: string) => void;
+  /** Разметка монолита КР открытого листа; показывается, когда CAD-преобразование не запускалось. */
+  readonly monolith?: CadMonolithSheetRead | null;
 }
 
 export const NOT_PROCESSED_LABEL = 'Лист не обрабатывался';
+
+const monolithBadgeOf = (
+  monolith: CadMonolithSheetRead | null | undefined,
+): { readonly label: string; readonly tone: BadgeTone } | null => {
+  if (!monolith?.has_masks) return null;
+  switch (monolith.mask_status) {
+    case 'approved':
+      return { label: 'Принят КР', tone: 'success' };
+    case 'needs_review':
+      return { label: 'На проверке КР', tone: 'warning' };
+    case 'ready':
+      return { label: 'Размечен КР', tone: 'accent' };
+    default:
+      return null;
+  }
+};
 
 /** Зазор между бейджем и окном, px. */
 const GAP_PX = 8;
@@ -153,6 +172,7 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   convert,
   openablePanels,
   onOpenPanel,
+  monolith = null,
 }) => {
   const setMode = useWorkspaceStore((state) => state.setMode);
   const scaleTool = useWorkspaceStore((state) => state.tool === 'scale');
@@ -176,8 +196,10 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   }, [scaleTool, open]);
 
   if (!cadOn || pipeline.isPending || pipeline.isError) return null;
-  const tone = pipeline.summary?.tone ?? 'neutral';
-  const label = pipeline.summary?.label ?? NOT_PROCESSED_LABEL;
+  const hasCadConvert = pipeline.sheet !== null && pipeline.sheet.convert !== null;
+  const monolithBadge = !hasCadConvert ? monolithBadgeOf(monolith) : null;
+  const tone = monolithBadge?.tone ?? pipeline.summary?.tone ?? 'neutral';
+  const label = monolithBadge?.label ?? pipeline.summary?.label ?? NOT_PROCESSED_LABEL;
   return (
     <>
       <button

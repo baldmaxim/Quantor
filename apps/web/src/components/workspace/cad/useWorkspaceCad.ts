@@ -1,6 +1,6 @@
 'use client';
 
-import type { CadSheetFloorTitle, SheetRead } from '@quantor/api-client';
+import type { CadMonolithSheetRead, CadSheetFloorTitle, SheetRead } from '@quantor/api-client';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ICadTenderPicker } from '@/components/cad/tender/CadTenderPicker';
@@ -133,7 +133,11 @@ export interface IWorkspaceCad {
   tenderPicker: ICadTenderPicker | null;
   /** Режим «3D» включён, но лист или вид ещё грузится: оверлей держится, план не мелькает. */
   floor3dPending: { readonly onExit: () => void } | null;
+  /** Карта листов монолита КР ревизии по 0-based индексу страницы (`page_index - 1 -> sheet`). */
+  monolithSheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
 }
+
+const EMPTY_MONOLITH_SHEETS: ReadonlyMap<number, CadMonolithSheetRead> = new Map();
 
 /**
  * CAD текущего листа в рабочей области: задание и вид листа, DXF на камере рабочей области,
@@ -837,5 +841,6 @@ export const useWorkspaceCad = ({
       (state === 'loading' || state === 'ready')
         ? { onExit: () => setView3d(false) }
         : null,
+    monolithSheetsByPageIndex: enabled ? monolithState.sheetsByPageIndex : EMPTY_MONOLITH_SHEETS,
   };
 };

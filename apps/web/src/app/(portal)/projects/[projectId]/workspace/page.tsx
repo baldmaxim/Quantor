@@ -716,6 +716,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                     (cad.side.constructions ?? null) !== null,
                   )}
                   onOpenPanel={setCadSideTab}
+                  monolith={cad.side.monolith?.sheet ?? null}
                 />
               </div>
             </>
@@ -913,15 +914,21 @@ const WorkspacePage = ({ params }: IPageProps) => {
               <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
                 {activeTab === 'documents' && (
                   <SheetList
-                    pages={pages.map((item) => ({
-                      id: item.id,
-                      index: item.page_index,
-                      label: item.page_label,
-                      floorTitle: floorTitleByPage.get(item.page_index) ?? null,
-                      title: item.title ?? null,
-                      regionCount: item.region_count,
-                      cad: cadReadyPages.has(item.page_index),
-                    }))}
+                    pages={pages.map((item) => {
+                      const monolith = cad.monolithSheetsByPageIndex.get(item.page_index) ?? null;
+                      return {
+                        id: item.id,
+                        index: item.page_index,
+                        label: item.page_label,
+                        floorTitle: floorTitleByPage.get(item.page_index) ?? null,
+                        title: item.title ?? null,
+                        regionCount: item.region_count,
+                        cad: cadReadyPages.has(item.page_index),
+                        monolith: monolith
+                          ? { status: monolith.mask_status, hasMasks: monolith.has_masks }
+                          : null,
+                      };
+                    })}
                     activeIndex={pageIndex}
                     onSelect={(index, newTab) => goToPage(index, sheetChangeReset(), newTab)}
                   />

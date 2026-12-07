@@ -1,3 +1,4 @@
+import type { CadMonolithSheetRead } from '@quantor/api-client';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,6 +25,24 @@ const CONVERT: IWorkspaceCadConvert = {
   onCalibrate: vi.fn(),
   onJobCreated: vi.fn(),
 };
+
+const monolithSheet = (patch: Partial<CadMonolithSheetRead> = {}): CadMonolithSheetRead => ({
+  id: 'm1',
+  revision_id: 'r1',
+  page_index: 3,
+  title: 'План типового этажа',
+  sheet_kind: 'horizontal',
+  extraction_mode: 'revit_raster_tiles',
+  elevation_m: 3.3,
+  building_keys: ['К1'],
+  has_masks: true,
+  mask_status: 'ready',
+  qa_notes: [],
+  counts: { column: 12 },
+  areas_m2: { slab: 420.5 },
+  updated_at: '2026-12-07T10:00:00Z',
+  ...patch,
+});
 
 /** Лист на шаге «Принять трассы»: преобразование готово, поэтому есть «Преобразовать заново». */
 const routesReviewSheet = () =>
@@ -59,12 +78,47 @@ describe('WorkspacePipelineBadge', () => {
   it('ошибка этапа - в подписи', () => {
     const sheet = pipelineSheet({ convert: stage({ status: 'failed' }), views: [] });
     mount({ pipeline: pipelineOfSheet(sheet) });
-    expect(screen.getByRole('button', { name: 'Обработка листа: Ошибка: CAD' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Обработка листа: Ошибка: Вектор CAD' })).toBeInTheDocument();
   });
 
   it('лист не в конвейере: «Лист не обрабатывался»', () => {
     mount({ pipeline: pipelineOfSheet(null) });
     expect(screen.getByRole('button', { name: 'Обработка листа: Лист не обрабатывался' })).toBeInTheDocument();
+  });
+
+  it('лист без CAD, но с маской КР: показывает статус КР и по нажатию открывает окно', () => {
+    mount({
+      pipeline: pipelineOfSheet(null),
+      monolith: monolithSheet({ mask_status: 'ready' }),
+    });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Размечен КР');
+    open();
+    expect(popover()).toBeInTheDocument();
+  });
+
+  it('лист без convert (convert=null), но с маской КР: показывает Принят КР и На проверке КР', () => {
+    const noConvert = pipelineSheet({ convert: null, views: [] });
+    const { rerender, props } = mount({
+      pipeline: pipelineOfSheet(noConvert),
+      monolith: monolithSheet({ mask_status: 'approved' }),
+    });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Принят КР');
+
+    rerender(
+      <WorkspacePipelineBadge
+        {...props}
+        monolith={monolithSheet({ mask_status: 'needs_review' })}
+      />,
+    );
+    expect(badge()).toHaveAccessibleName('Обработка листа: На проверке КР');
+  });
+
+  it('при наличии convert статус CAD приоритетнее статуса маски КР', () => {
+    mount({
+      pipeline: pipelineOfSheet(pipelineSheet()),
+      monolith: monolithSheet({ mask_status: 'approved' }),
+    });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: одобрить вид');
   });
 
   it('загрузка: ничего', () => {
