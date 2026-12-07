@@ -61,11 +61,24 @@ MonolithAiFindingKind = Literal[
 class MonolithAiFinding(BaseModel):
     """Одно замечание Vision-правщика с нормализованной рамкой на изображении листа."""
 
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
     kind: MonolithAiFindingKind
     bbox_norm: list[float] = Field(min_length=4, max_length=4)
     note: str = Field(max_length=300)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_aliases(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        if "kind" not in out and "type" in out:
+            out["kind"] = out.pop("type")
+        if "note" not in out and "comment" in out:
+            raw_note = out.pop("comment")
+            out["note"] = raw_note[:300] if isinstance(raw_note, str) else raw_note
+        return out
 
     @field_validator("bbox_norm")
     @classmethod
@@ -84,11 +97,23 @@ class MonolithAiFinding(BaseModel):
 class MonolithAiReviewReport(BaseModel):
     """Структурированный ответ Vision-правщика по одному листу монолита КР."""
 
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
     verdict: Literal["clean", "needs_correction"]
     summary: str = Field(max_length=600)
     findings: list[MonolithAiFinding] = Field(default_factory=list, max_length=40)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_verdict(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        if out.get("verdict") == "defects":
+            out["verdict"] = "needs_correction"
+        if isinstance(out.get("summary"), str) and len(out["summary"]) > 600:
+            out["summary"] = out["summary"][:600]
+        return out
 
 
 class MonolithSheetMeta(BaseModel):

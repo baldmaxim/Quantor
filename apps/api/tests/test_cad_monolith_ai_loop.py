@@ -167,6 +167,26 @@ def test_hints_and_job_create_validation() -> None:
             * 41,
         )
 
+    # Алиасы формата MiniMax (verdict=defects, type->kind, comment->note).
+    minimax_report = MonolithAiReviewReport.model_validate(
+        {
+            "verdict": "defects",
+            "sheet": "КР2",
+            "summary": "Найдены ложные ступени",
+            "findings": [
+                {
+                    "type": "false_element",
+                    "bbox_norm": [0.302, 0.342, 0.326, 0.403],
+                    "comment": "Лестничный марш залит как ядро",
+                }
+            ],
+        }
+    )
+    assert minimax_report.verdict == "needs_correction"
+    assert len(minimax_report.findings) == 1
+    assert minimax_report.findings[0].kind == "false_element"
+    assert minimax_report.findings[0].note == "Лестничный марш залит как ядро"
+
 
 # ------------------------------------------------------------------ геометрия и tar
 
