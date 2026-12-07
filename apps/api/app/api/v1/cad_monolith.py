@@ -64,6 +64,9 @@ async def create_cad_monolith_job(
         page_indexes=body.page_indexes,
         force=body.force,
         settings=settings,
+        hints=body.hints,
+        run_ai_review=body.run_ai_review,
+        max_iterations=body.max_iterations,
     )
     result = cad_monolith_service.job_to_read(job)
     await session.commit()

@@ -1,7 +1,8 @@
 'use client';
 
 import type { CadMonolithSheetRead } from '@quantor/api-client';
-import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cadErrorText } from '@/lib/cad/errors';
 import {
@@ -11,8 +12,11 @@ import {
   type MonolithLayerKey,
 } from '@/lib/cad/monolith-painter';
 import {
+  cadMonolithSheetMasksKey,
+  isMonolithJobActive,
   useCadMonolithSheetMasks,
   useCadMonolithSheets,
+  useCreateCadMonolithJob,
   useUpdateCadMonolithSheet,
 } from '@/lib/cad/monolith-queries';
 
@@ -54,8 +58,11 @@ export const useWorkspaceCadMonolith = ({
     DEFAULT_MONOLITH_VISIBLE_LAYERS,
   );
 
+  const queryClient = useQueryClient();
   const sheetsQuery = useCadMonolithSheets(projectId, revisionId, load);
   const monolithPageIndex = pageIndex !== null ? pageIndex + 1 : null;
+  const latestJob = sheetsQuery.data?.latest_job ?? null;
+  const jobActive = isMonolithJobActive(latestJob?.status);
 
   const sheetsByPageIndex = useMemo<ReadonlyMap<number, CadMonolithSheetRead>>(() => {
     const map = new Map<number, CadMonolithSheetRead>();
@@ -81,6 +88,38 @@ export const useWorkspaceCadMonolith = ({
   );
 
   const updateMutation = useUpdateCadMonolithSheet(projectId, revisionId ?? '');
+  const createJobMutation = useCreateCadMonolithJob(projectId, revisionId ?? '');
+
+  const prevJobActiveRef = useRef(jobActive);
+  const prevSheetVersionRef = useRef<{ readonly key: string; readonly updatedAt: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const wasActive = prevJobActiveRef.current;
+    prevJobActiveRef.current = jobActive;
+
+    if (revisionId === null || currentSheet === null) {
+      prevSheetVersionRef.current = null;
+      return;
+    }
+
+    const sheetKey = `${revisionId}:${currentSheet.page_index}`;
+    const prevVersion = prevSheetVersionRef.current;
+    prevSheetVersionRef.current = { key: sheetKey, updatedAt: currentSheet.updated_at };
+
+    const jobFinished = wasActive && !jobActive;
+    const sheetUpdated =
+      prevVersion !== null &&
+      prevVersion.key === sheetKey &&
+      prevVersion.updatedAt !== currentSheet.updated_at;
+
+    if (jobFinished || sheetUpdated) {
+      void queryClient.invalidateQueries({
+        queryKey: cadMonolithSheetMasksKey(projectId, revisionId, currentSheet.page_index),
+      });
+    }
+  }, [jobActive, projectId, revisionId, currentSheet, queryClient]);
 
   const layerCounts = useMemo<Readonly<Record<MonolithLayerKey, number>>>(() => {
     const counts: Record<MonolithLayerKey, number> = {
@@ -118,6 +157,7 @@ export const useWorkspaceCadMonolith = ({
       setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
     },
     layerCounts,
+    masks: masksQuery.data ?? null,
     masksLoading: currentSheet.has_masks && masksQuery.isPending,
     masksError: masksQuery.isError ? cadErrorText(masksQuery.error) : null,
     updating: updateMutation.isPending,
@@ -126,6 +166,25 @@ export const useWorkspaceCadMonolith = ({
       updateMutation.mutate({
         pageIndex: currentSheet.page_index,
         body: { mask_status: status },
+      });
+    },
+    jobActive,
+    latestJob,
+    launching: createJobMutation.isPending,
+    launchError: createJobMutation.isError ? cadErrorText(createJobMutation.error) : null,
+    onRefineWithAi: () => {
+      createJobMutation.mutate({
+        page_indexes: [currentSheet.page_index],
+        force: true,
+        run_ai_review: true,
+        max_iterations: 3,
+      });
+    },
+    onRecomputeSheet: () => {
+      createJobMutation.mutate({
+        page_indexes: [currentSheet.page_index],
+        force: true,
+        run_ai_review: false,
       });
     },
   };

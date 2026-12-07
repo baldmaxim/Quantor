@@ -9926,6 +9926,23 @@
             "title": "Force",
             "type": "boolean"
           },
+          "hints": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithSheetHints"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_iterations": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Max Iterations",
+            "type": "integer"
+          },
           "page_indexes": {
             "anyOf": [
               {
@@ -9942,6 +9959,11 @@
               }
             ],
             "title": "Page Indexes"
+          },
+          "run_ai_review": {
+            "default": false,
+            "title": "Run Ai Review",
+            "type": "boolean"
           }
         },
         "title": "CadMonolithJobCreate",
@@ -10144,6 +10166,62 @@
           "sheets"
         ],
         "title": "CadMonolithRevisionRead",
+        "type": "object"
+      },
+      "CadMonolithSheetHints": {
+        "additionalProperties": false,
+        "description": "Подсказки для повторного прогона листа монолита КР (`--hints`).",
+        "properties": {
+          "close_gap_px": {
+            "anyOf": [
+              {
+                "maximum": 15.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Gap Px"
+          },
+          "exclude_bboxes_pt": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "maxItems": 64,
+            "title": "Exclude Bboxes Pt",
+            "type": "array"
+          },
+          "max_cell_m2": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": 0.3,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cell M2"
+          },
+          "missing_wall_bboxes_pt": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "maxItems": 64,
+            "title": "Missing Wall Bboxes Pt",
+            "type": "array"
+          }
+        },
+        "title": "CadMonolithSheetHints",
         "type": "object"
       },
       "CadMonolithSheetMasksRead": {

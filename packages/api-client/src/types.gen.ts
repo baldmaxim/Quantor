@@ -4770,10 +4770,19 @@ export type CadMonolithJobCreate = {
      * Force
      */
     force?: boolean;
+    hints?: CadMonolithSheetHints | null;
+    /**
+     * Max Iterations
+     */
+    max_iterations?: number;
     /**
      * Page Indexes
      */
     page_indexes?: Array<number> | null;
+    /**
+     * Run Ai Review
+     */
+    run_ai_review?: boolean;
 };
 
 /**
@@ -4885,6 +4894,30 @@ export type CadMonolithRevisionRead = {
      * Total Sheets
      */
     total_sheets: number;
+};
+
+/**
+ * CadMonolithSheetHints
+ *
+ * Подсказки для повторного прогона листа монолита КР (`--hints`).
+ */
+export type CadMonolithSheetHints = {
+    /**
+     * Close Gap Px
+     */
+    close_gap_px?: number | null;
+    /**
+     * Exclude Bboxes Pt
+     */
+    exclude_bboxes_pt?: Array<Array<number>>;
+    /**
+     * Max Cell M2
+     */
+    max_cell_m2?: number | null;
+    /**
+     * Missing Wall Bboxes Pt
+     */
+    missing_wall_bboxes_pt?: Array<Array<number>>;
 };
 
 /**

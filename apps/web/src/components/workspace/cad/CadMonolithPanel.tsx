@@ -46,9 +46,24 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
   updating,
   updateError,
   onSetStatus,
+  jobActive = false,
+  latestJob = null,
+  launching = false,
+  launchError = null,
+  onRefineWithAi,
+  onRecomputeSheet,
 }) => {
   const badge = statusBadgeOf(sheet.mask_status);
   const shownLayerKeys = LAYER_ORDER.filter((key) => key !== 'other' || layerCounts.other > 0);
+  const latestJobForSheet =
+    latestJob !== null &&
+    (latestJob.page_indexes === null || latestJob.page_indexes.includes(sheet.page_index));
+  const failedJobMessage =
+    !jobActive && latestJobForSheet && latestJob.status === 'failed'
+      ? (latestJob.error_message ?? latestJob.error_code ?? 'Задание завершилось с ошибкой')
+      : null;
+  const activeJobLabel =
+    latestJob?.status === 'queued' ? 'В очереди…' : 'Идёт обработка листа…';
 
   return (
     <section
@@ -142,6 +157,52 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
           На проверку
         </Button>
       </div>
+
+      {(onRefineWithAi || onRecomputeSheet) && (
+        <div className="flex flex-wrap items-center gap-[var(--s-2)]">
+          {onRefineWithAi && (
+            <Button
+              type="button"
+              variant="default"
+              compact
+              disabled={jobActive || launching}
+              onClick={onRefineWithAi}
+              className="border-accent/50 text-accent hover:bg-accent/10"
+            >
+              Доработать (ИИ)
+            </Button>
+          )}
+          {onRecomputeSheet && (
+            <Button
+              type="button"
+              variant="ghost"
+              compact
+              disabled={jobActive || launching}
+              onClick={onRecomputeSheet}
+            >
+              Пересчитать
+            </Button>
+          )}
+        </div>
+      )}
+
+      {jobActive && (
+        <div className="flex items-center gap-[var(--s-1)]" role="status">
+          <StatusBadge tone="accent">{activeJobLabel}</StatusBadge>
+        </div>
+      )}
+
+      {launchError && (
+        <p className="m-0 text-micro text-danger" role="alert">
+          Не удалось запустить обработку: {launchError}
+        </p>
+      )}
+
+      {failedJobMessage && (
+        <p className="m-0 text-micro text-danger" role="alert">
+          Ошибка обработки: {failedJobMessage}
+        </p>
+      )}
     </section>
   );
 };

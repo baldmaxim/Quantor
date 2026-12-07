@@ -2,14 +2,94 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MONOLITH_PAGES_SCHEMA = "cad_monolith.pages.v1"
 MAX_REQUEST_PAGES = 1000
+MAX_HINT_BBOXES = 64
+
+
+def _validate_bbox_pt_list(boxes: list[list[float]]) -> list[list[float]]:
+    if len(boxes) > MAX_HINT_BBOXES:
+        raise ValueError(f"не более {MAX_HINT_BBOXES} рамок")
+    cleaned: list[list[float]] = []
+    for box in boxes:
+        if len(box) != 4 or not all(
+            isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+            for value in box
+        ):
+            raise ValueError("каждая рамка должна содержать 4 конечных числа")
+        x0, y0, x1, y1 = (float(value) for value in box)
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("координаты рамки должны удовлетворять x1 > x0 и y1 > y0")
+        cleaned.append([x0, y0, x1, y1])
+    return cleaned
+
+
+class CadMonolithSheetHints(BaseModel):
+    """Подсказки для повторного прогона листа монолита КР (`--hints`)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    exclude_bboxes_pt: list[list[float]] = Field(default_factory=list, max_length=MAX_HINT_BBOXES)
+    missing_wall_bboxes_pt: list[list[float]] = Field(
+        default_factory=list, max_length=MAX_HINT_BBOXES
+    )
+    close_gap_px: int | None = Field(default=None, ge=1, le=15)
+    max_cell_m2: float | None = Field(default=None, ge=0.3, le=12.0)
+
+    @field_validator("exclude_bboxes_pt", "missing_wall_bboxes_pt")
+    @classmethod
+    def _check_bboxes_pt(cls, value: list[list[float]]) -> list[list[float]]:
+        return _validate_bbox_pt_list(value)
+
+
+MonolithAiFindingKind = Literal[
+    "missing_wall",
+    "missing_column",
+    "missing_core",
+    "false_element",
+    "slab_gap",
+]
+
+
+class MonolithAiFinding(BaseModel):
+    """Одно замечание Vision-правщика с нормализованной рамкой на изображении листа."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    kind: MonolithAiFindingKind
+    bbox_norm: list[float] = Field(min_length=4, max_length=4)
+    note: str = Field(max_length=300)
+
+    @field_validator("bbox_norm")
+    @classmethod
+    def _check_bbox_norm(cls, value: list[float]) -> list[float]:
+        if len(value) != 4 or not all(
+            isinstance(item, int | float) and not isinstance(item, bool) and math.isfinite(item)
+            for item in value
+        ):
+            raise ValueError("bbox_norm должен содержать 4 конечных числа")
+        u0, v0, u1, v1 = (float(item) for item in value)
+        if not (0.0 <= u0 < u1 <= 1.0 and 0.0 <= v0 < v1 <= 1.0):
+            raise ValueError("bbox_norm: 0 <= u0 < u1 <= 1 и 0 <= v0 < v1 <= 1")
+        return [u0, v0, u1, v1]
+
+
+class MonolithAiReviewReport(BaseModel):
+    """Структурированный ответ Vision-правщика по одному листу монолита КР."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    verdict: Literal["clean", "needs_correction"]
+    summary: str = Field(max_length=600)
+    findings: list[MonolithAiFinding] = Field(default_factory=list, max_length=40)
+
 
 class MonolithSheetMeta(BaseModel):
     """Метаданные листа из `monolith_pages.json`."""
@@ -101,6 +181,15 @@ class CadMonolithJobCreate(BaseModel):
         default=None, min_length=1, max_length=MAX_REQUEST_PAGES
     )
     force: bool = False
+    hints: CadMonolithSheetHints | None = None
+    run_ai_review: bool = False
+    max_iterations: int = Field(default=3, ge=1, le=5)
+
+    @model_validator(mode="after")
+    def _validate_ai_review_single_page(self) -> CadMonolithJobCreate:
+        if self.run_ai_review and (self.page_indexes is None or len(self.page_indexes) != 1):
+            raise ValueError("ИИ-доработка запускается строго по одному листу")
+        return self
 
 
 class CadMonolithJobRead(BaseModel):

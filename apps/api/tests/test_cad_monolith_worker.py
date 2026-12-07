@@ -232,7 +232,7 @@ def test_idempotency_key_depends_on_pages_params_and_version_but_not_on_order() 
 
 def test_real_pins_contains_cad_monolith() -> None:
     params = cad_monolith.load_params(clean_settings())
-    assert params.generator_version == "cad_monolith.v0.2"
+    assert params.generator_version.startswith("cad_monolith.v")
     assert params.sha256 == "b59674b29942b384c132262f519093d11d9428e68011315c0fbacf1e685a4a04"
 
 

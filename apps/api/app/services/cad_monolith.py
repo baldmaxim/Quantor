@@ -22,6 +22,7 @@ from app.contracts.cad_monolith import (
     CadMonolithJobRead,
     CadMonolithMaskElementRead,
     CadMonolithRevisionRead,
+    CadMonolithSheetHints,
     CadMonolithSheetMasksRead,
     CadMonolithSheetRead,
     CadMonolithSheetUpdate,
@@ -193,15 +194,22 @@ async def schedule(
     page_indexes: list[int] | None,
     force: bool,
     settings: Settings,
+    hints: CadMonolithSheetHints | None = None,
+    run_ai_review: bool = False,
+    max_iterations: int = 3,
 ) -> Job:
     """Поставить задание `cad_monolith` по исходному PDF ревизии."""
     if not cad_service.is_pdf(revision):
         raise DomainError(ErrorCode.CAD_INPUT_INVALID, "Источник ревизии не PDF")
     pages = normalized_pages(page_indexes)
+    if run_ai_review and (pages is None or len(pages) != 1):
+        raise DomainError(
+            ErrorCode.CAD_PARAMS_INVALID, "ИИ-доработка запускается строго по одному листу"
+        )
     params = load_params(settings)
     key = (
         None
-        if force
+        if (force or hints is not None or run_ai_review)
         else idempotency_key(
             revision.id,
             params_sha256=params.sha256,
@@ -221,6 +229,9 @@ async def schedule(
             "params_sha256": params.sha256,
             "generator_version": params.generator_version,
             "engine_version": params.generator_version,
+            "hints": None if hints is None else hints.model_dump(mode="json", exclude_none=True),
+            "run_ai_review": run_ai_review,
+            "max_iterations": max_iterations,
         },
     )
 
@@ -321,6 +332,8 @@ async def publish_pages(
     job_id: uuid.UUID,
     attempt: int,
     document: MonolithPagesFile,
+    extra_qa_notes: dict[int, list[str]] | None = None,
+    force_needs_review: set[int] | None = None,
 ) -> tuple[int, dict[int, str]]:
     """Сохранить маски листов в MinIO и атомарно сделать upsert строк `cad_monolith_sheets`.
 
@@ -418,8 +431,16 @@ async def publish_pages(
         async with session.begin_nested():
             for item in prepared:
                 storage_key = stored_keys.get(item.page_index)
+                page_force_review = bool(
+                    force_needs_review and item.page_index in force_needs_review
+                )
+                page_notes = (
+                    extra_qa_notes.get(item.page_index) if extra_qa_notes is not None else None
+                )
                 computed_status = (
-                    "ready" if (item.status == "ok" and storage_key is not None) else "needs_review"
+                    "ready"
+                    if (item.status == "ok" and storage_key is not None and not page_force_review)
+                    else "needs_review"
                 )
                 existing = (
                     await session.scalars(
@@ -447,6 +468,8 @@ async def publish_pages(
                     existing.counts = item.counts
                     existing.areas_m2 = item.areas_m2
                     existing.polygons_storage_key = storage_key
+                    if page_notes is not None:
+                        existing.qa_notes = list(page_notes)
                     existing.updated_at = now
                 else:
                     session.add(
@@ -464,6 +487,7 @@ async def publish_pages(
                             counts=item.counts,
                             areas_m2=item.areas_m2,
                             polygons_storage_key=storage_key,
+                            qa_notes=list(page_notes) if page_notes else [],
                             updated_at=now,
                         )
                     )

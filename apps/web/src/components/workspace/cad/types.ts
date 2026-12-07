@@ -5,6 +5,8 @@ import type {
   CadDecisionRead,
   CadFinishTemplateRead,
   CadJobRead,
+  CadMonolithJobRead,
+  CadMonolithSheetMasksRead,
   CadMonolithSheetRead,
   CadRouteJobRead,
   CadSheetFloorTitle,
@@ -481,6 +483,8 @@ export interface IWorkspaceCadMonolith {
   readonly onToggleLayer: (key: MonolithLayerKey) => void;
   /** Число распознанных элементов по каждому слою. */
   readonly layerCounts: Readonly<Record<MonolithLayerKey, number>>;
+  /** Загруженные обводки и поэлементные данные маски текущего листа; `null` — нет. */
+  readonly masks?: CadMonolithSheetMasksRead | null;
   /** Полигоны маски текущего листа загружаются. */
   readonly masksLoading: boolean;
   /** Ошибка загрузки масок; `null` - нет. */
@@ -490,6 +494,18 @@ export interface IWorkspaceCadMonolith {
   /** Ошибка сохранения статуса проверки; `null` - нет. */
   readonly updateError: string | null;
   readonly onSetStatus: (status: 'approved' | 'needs_review') => void;
+  /** Задание обработки монолита в очереди или выполняется. */
+  readonly jobActive?: boolean;
+  /** Последнее задание монолита ревизии; `null` — не запускалось. */
+  readonly latestJob?: CadMonolithJobRead | null;
+  /** Идёт отправка запроса на запуск задания. */
+  readonly launching?: boolean;
+  /** Ошибка запуска задания; `null` — нет. */
+  readonly launchError?: string | null;
+  /** Запустить полистовую ИИ-доработку текущего листа. */
+  readonly onRefineWithAi?: () => void;
+  /** Запустить детерминированный пересчёт текущего листа. */
+  readonly onRecomputeSheet?: () => void;
 }
 
 /** Предпросмотр профиля: ход задания и его итог. */

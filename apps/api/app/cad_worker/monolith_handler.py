@@ -27,6 +27,7 @@ from typing import Any
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cad_worker import monolith_ai_review
 from app.cad_worker.handler import (
     CadError,
     _discard,
@@ -38,7 +39,12 @@ from app.cad_worker.handler import (
     _upload,
 )
 from app.cad_worker.mep_handler import _generator_failure, _read_json_file
-from app.contracts.cad_monolith import MONOLITH_PAGES_SCHEMA, MonolithPagesFile
+from app.contracts.cad_monolith import (
+    MONOLITH_PAGES_SCHEMA,
+    CadMonolithSheetHints,
+    MonolithPageFile,
+    MonolithPagesFile,
+)
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.domain import JobType
@@ -67,8 +73,82 @@ def _requested_pages(job: Job) -> list[int] | None:
     return [int(item) for item in raw]
 
 
+def _requested_hints(job: Job) -> CadMonolithSheetHints | None:
+    """Подсказки листа из задания (`None`, если не заданы)."""
+    raw = job.payload.get("hints")
+    if raw is None:
+        return None
+    try:
+        return CadMonolithSheetHints.model_validate(raw)
+    except ValidationError as error:
+        raise CadError(ErrorCode.CAD_PARAMS_INVALID, "подсказки монолита заданы неверно") from error
+
+
+def _requested_max_iterations(job: Job) -> int:
+    raw = job.payload.get("max_iterations", 3)
+    if type(raw) is not int or not 1 <= raw <= 5:
+        raise CadError(ErrorCode.CAD_PARAMS_INVALID, "max_iterations должен быть целым от 1 до 5")
+    return raw
+
+
+def _hints_non_empty(hints: CadMonolithSheetHints | None) -> bool:
+    return hints is not None and bool(
+        hints.exclude_bboxes_pt
+        or hints.missing_wall_bboxes_pt
+        or hints.close_gap_px is not None
+        or hints.max_cell_m2 is not None
+    )
+
+
+def _write_hints_file(path: Path, hints: CadMonolithSheetHints) -> Path:
+    path.write_text(
+        json.dumps(hints.model_dump(mode="json", exclude_none=True), ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _sanitize_note(text: str) -> str:
+    """Убрать NUL-байты (`\\x00`), которые не принимает PostgreSQL JSONB."""
+    return text.replace("\x00", "").strip()
+
+
+def _clear_dir(directory: Path) -> None:
+    for entry in directory.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
+def _sheet_summary(
+    page_item: MonolithPageFile, current_hints: CadMonolithSheetHints
+) -> dict[str, object]:
+    return {
+        "page": page_item.page,
+        "status": page_item.status,
+        "sheet_kind": page_item.sheet.kind,
+        "extraction_mode": page_item.sheet.mode,
+        "title": page_item.sheet.title,
+        "totals": {
+            key: {"n": total.n, "area_m2": total.area_m2} for key, total in page_item.totals.items()
+        },
+        "elements_count": len(page_item.elements),
+        "page_size_pt": list(page_item.diagnostics.page_size_pt),
+        "rotation": page_item.diagnostics.rotation,
+        "current_hints": current_hints.model_dump(mode="json", exclude_none=True),
+    }
+
+
 def _argv(
-    settings: Settings, *, source: Path, params: Path, out_dir: Path, pages: list[int] | None
+    settings: Settings,
+    *,
+    source: Path,
+    params: Path,
+    out_dir: Path,
+    pages: list[int] | None,
+    hints_file: Path | None = None,
+    render_overlay_dir: Path | None = None,
 ) -> list[str]:
     python, runner = settings.cad_engine_python.strip(), cad_monolith.runner_path(settings)
     if not python or runner is None or not (Path(python).is_file() and runner.is_file()):
@@ -84,6 +164,8 @@ def _argv(
         str(params),
         "--out",
         str(out_dir),
+        *(["--hints", str(hints_file)] if hints_file is not None else []),
+        *(["--render-overlay", str(render_overlay_dir)] if render_overlay_dir is not None else []),
     ]
 
 
@@ -159,6 +241,13 @@ async def execute_cad_monolith(
     artifacts: list[dict[str, Any]] = []
     try:
         pages = _requested_pages(job)
+        hints = _requested_hints(job)
+        run_ai_review = bool(job.payload.get("run_ai_review", False))
+        max_iterations = _requested_max_iterations(job)
+        if run_ai_review and (pages is None or len(pages) != 1):
+            raise CadError(
+                ErrorCode.CAD_PARAMS_INVALID, "ИИ-доработка запускается строго по одному листу"
+            )
         work_root = Path(settings.cad_work_root or Path(tempfile.gettempdir()) / "quantor-cad")
         await asyncio.to_thread(work_root.mkdir, parents=True, exist_ok=True, mode=0o700)
         attempt_dir = Path(tempfile.mkdtemp(prefix=f"{job.id}-attempt-{attempt}-", dir=work_root))
@@ -200,40 +289,189 @@ async def execute_cad_monolith(
         params_file.write_bytes(raw_params)
 
         out_dir = attempt_dir / "out"
-        job.payload = cad_progress.phase_event(
-            job.payload,
-            attempt,
-            "worker",
-            "Распознавание конструктива и масок монолита КР по PDF",
-            cad_progress.now(),
-        )
-        await session.commit()
-        outcome = await _run_while_owned(
-            session,
-            job,
-            owner,
-            attempt,
-            _argv(
-                settings,
-                source=pdf,
-                params=params_file,
-                out_dir=out_dir,
-                pages=pages,
-            ),
-            limit_seconds=float(settings.cad_total_timeout_seconds),
-            poll_interval=settings.worker_heartbeat_interval_seconds,
-            memory_limit_mb=settings.cad_max_memory_mb,
-        )
-        if outcome is None:
-            log.warning("cad_lease_lost", job_id=str(job.id))
-            return job
-        code, output = outcome
-        if code != 0:
-            raise _generator_failure(code, output)
-        files, document = _verified_output(out_dir, pages, job.payload.get("generator_version"))
-        if not await _still_owned(session, job, owner, attempt):
-            log.warning("cad_lease_lost", job_id=str(job.id))
-            return job
+        hints_path = attempt_dir / "in" / "hints.json"
+        extra_qa_notes: dict[int, list[str]] | None = None
+        force_needs_review: set[int] | None = None
+
+        if run_ai_review and pages is not None and len(pages) == 1:
+            target_page = pages[0]
+            current_hints = hints if hints is not None else CadMonolithSheetHints()
+            overlays_dir = attempt_dir / "overlays"
+            overlays_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            page_notes: list[str] = []
+            needs_review_pages: set[int] = set()
+            files: list[dict[str, Any]] = []
+            document: MonolithPagesFile | None = None
+
+            for iteration in range(1, max_iterations + 1):
+                if iteration > 1:
+                    _clear_dir(out_dir)
+                    _clear_dir(overlays_dir)
+                job.payload = cad_progress.phase_event(
+                    job.payload,
+                    attempt,
+                    f"ai_loop_iter_{iteration}",
+                    f"ИИ-доработка листа: круг {iteration}/{max_iterations}",
+                    cad_progress.now(),
+                )
+                await session.commit()
+                active_hints_file = (
+                    _write_hints_file(hints_path, current_hints)
+                    if _hints_non_empty(current_hints)
+                    else None
+                )
+                outcome = await _run_while_owned(
+                    session,
+                    job,
+                    owner,
+                    attempt,
+                    _argv(
+                        settings,
+                        source=pdf,
+                        params=params_file,
+                        out_dir=out_dir,
+                        pages=pages,
+                        hints_file=active_hints_file,
+                        render_overlay_dir=overlays_dir,
+                    ),
+                    limit_seconds=float(settings.cad_total_timeout_seconds),
+                    poll_interval=settings.worker_heartbeat_interval_seconds,
+                    memory_limit_mb=settings.cad_max_memory_mb,
+                )
+                if outcome is None:
+                    log.warning("cad_lease_lost", job_id=str(job.id))
+                    return job
+                code, output = outcome
+                if code != 0:
+                    raise _generator_failure(code, output)
+                files, document = _verified_output(
+                    out_dir, pages, job.payload.get("generator_version")
+                )
+                if not await _still_owned(session, job, owner, attempt):
+                    log.warning("cad_lease_lost", job_id=str(job.id))
+                    return job
+
+                clean_png = overlays_dir / f"p{target_page:04d}_clean.png"
+                overlay_png = overlays_dir / f"p{target_page:04d}_overlay.png"
+                page_item = next((p for p in document.pages if p.page == target_page), None)
+                if page_item is None or not clean_png.is_file() or not overlay_png.is_file():
+                    page_notes.append(
+                        "ИИ-проверка пропущена: генератор не создал изображения наложения листа"
+                    )
+                    break
+
+                report = await monolith_ai_review.run_monolith_ai_review(
+                    clean_png,
+                    overlay_png,
+                    _sheet_summary(page_item, current_hints),
+                    project_id=project_id,
+                    iteration=iteration,
+                    max_iterations=max_iterations,
+                    settings=settings,
+                )
+                if not await _still_owned(session, job, owner, attempt):
+                    log.warning("cad_lease_lost", job_id=str(job.id))
+                    return job
+                if report is None:
+                    if not settings.cad_review_ssh_config.strip():
+                        page_notes.append("ИИ-проверка не настроена в окружении")
+                    elif not monolith_ai_review.is_project_allowed_for_ai_review(
+                        project_id, settings
+                    ):
+                        page_notes.append("ИИ-проверка не включена для этого проекта (ADR-0055)")
+                    else:
+                        page_notes.append("ИИ-проверка пропущена")
+                    break
+
+                clean_summary = _sanitize_note(report.summary)
+                if report.verdict == "clean":
+                    page_notes.append(f"ИИ-петля ({iteration} кр.): clean — {clean_summary}")
+                    break
+
+                try:
+                    updated_hints, added_count = monolith_ai_review.merge_findings_into_hints(
+                        current_hints,
+                        report.findings,
+                        page_size_pt=page_item.diagnostics.page_size_pt,
+                        rotation=page_item.diagnostics.rotation,
+                    )
+                except ValueError as error:
+                    needs_review_pages.add(target_page)
+                    page_notes.append(
+                        f"ИИ-петля ({iteration} кр.): некорректная геометрия страницы "
+                        f"({_sanitize_note(str(error))}) — {clean_summary}"
+                    )
+                    for finding in report.findings:
+                        page_notes.append(f"[{finding.kind}] {_sanitize_note(finding.note)}")
+                    break
+
+                if added_count == 0 or iteration == max_iterations:
+                    needs_review_pages.add(target_page)
+                    reason = (
+                        "нет новых рамок"
+                        if added_count == 0
+                        else f"достигнут лимит {max_iterations} кр."
+                    )
+                    page_notes.append(
+                        f"ИИ-петля ({iteration} кр., {reason}): needs_correction — {clean_summary}"
+                    )
+                    for finding in report.findings:
+                        page_notes.append(f"[{finding.kind}] {_sanitize_note(finding.note)}")
+                    break
+
+                current_hints = updated_hints
+                _write_hints_file(hints_path, current_hints)
+
+            if document is None:
+                raise CadError(
+                    ErrorCode.CAD_ENGINE_FAILED, "ИИ-петля не получила результат генератора"
+                )
+            if page_notes:
+                extra_qa_notes = {target_page: page_notes}
+            if needs_review_pages:
+                force_needs_review = needs_review_pages
+        else:
+            job.payload = cad_progress.phase_event(
+                job.payload,
+                attempt,
+                "worker",
+                "Распознавание конструктива и масок монолита КР по PDF",
+                cad_progress.now(),
+            )
+            await session.commit()
+            active_hints_file = (
+                _write_hints_file(hints_path, hints)
+                if hints is not None and _hints_non_empty(hints)
+                else None
+            )
+            outcome = await _run_while_owned(
+                session,
+                job,
+                owner,
+                attempt,
+                _argv(
+                    settings,
+                    source=pdf,
+                    params=params_file,
+                    out_dir=out_dir,
+                    pages=pages,
+                    hints_file=active_hints_file,
+                ),
+                limit_seconds=float(settings.cad_total_timeout_seconds),
+                poll_interval=settings.worker_heartbeat_interval_seconds,
+                memory_limit_mb=settings.cad_max_memory_mb,
+            )
+            if outcome is None:
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+            code, output = outcome
+            if code != 0:
+                raise _generator_failure(code, output)
+            files, document = _verified_output(out_dir, pages, job.payload.get("generator_version"))
+            if not await _still_owned(session, job, owner, attempt):
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+
         job.payload = cad_progress.phase_event(
             job.payload,
             attempt,
@@ -257,6 +495,8 @@ async def execute_cad_monolith(
                 job_id=job.id,
                 attempt=attempt,
                 document=document,
+                extra_qa_notes=extra_qa_notes,
+                force_needs_review=force_needs_review,
             )
         except DomainError as error:
             await _discard(storage, artifacts)
