@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cad_worker import HANDLERS
 from app.cad_worker.handler import CadError
-from app.cad_worker.monolith_handler import _verified_output, execute_cad_monolith
+from app.cad_worker.monolith_handler import (
+    _argv,
+    _confirmed_scale_factor,
+    _verified_output,
+    execute_cad_monolith,
+)
 from app.core.config import Settings
 from app.domain import URGENT_JOB_TYPES, JobStatus, JobType
 from app.errors import DomainError
@@ -42,6 +47,7 @@ import argparse, json, pathlib, sys
 parser = argparse.ArgumentParser()
 parser.add_argument("--pdf")
 parser.add_argument("--pages", nargs="*")
+parser.add_argument("--scale", action="append", default=[])
 parser.add_argument("--params")
 parser.add_argument("--out")
 args = parser.parse_args()
@@ -51,10 +57,18 @@ for name in ("pdf", "params"):
     if not pathlib.Path(getattr(args, name)).is_file():
         print(json.dumps({"code": "input_missing", "message": name}), file=sys.stderr)
         sys.exit(2)
+scales_seen = {}
+for item in args.scale:
+    page_str, sep, scale_path = item.partition("=")
+    if not sep or not pathlib.Path(scale_path).is_file():
+        print(json.dumps({"code": "scale_missing", "message": item}), file=sys.stderr)
+        sys.exit(2)
+    scales_seen[int(page_str)] = json.loads(pathlib.Path(scale_path).read_text(encoding="utf-8"))
 out_dir = pathlib.Path(args.out)
 out_dir.mkdir(parents=True, exist_ok=True)
 (here / "args.json").write_text(json.dumps({
     "pages": args.pages,
+    "scales": scales_seen,
     "out_is_dir": out_dir.is_dir(),
     "params_name": pathlib.Path(args.params).name,
 }))
@@ -519,3 +533,199 @@ async def test_generator_failure_and_contract_violations_fail_without_publishing
             .where(CadMonolithSheet.revision_id == uuid.UUID(revision_id))
         )
         assert count == 0
+
+
+async def _seed_convert_scales(
+    session: AsyncSession,
+    storage: FakeObjectStorage,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    pages_views: dict[int, list[tuple[int, str, str, float]]],
+) -> Job:
+    """Создать успешное задание `cad_pdf_convert` с `scale.json` в хранилище.
+
+    `pages_views`: `{page_index_0based: [(view_no, status, source, mm_per_pt), ...]}`.
+    """
+    convert_job = Job(
+        id=uuid.uuid4(),
+        workspace_id=workspace_id,
+        project_id=project_id,
+        job_type=JobType.CAD_PDF_CONVERT,
+        status=JobStatus.SUCCEEDED,
+        attempt=1,
+        payload={},
+    )
+    artifacts: list[dict[str, Any]] = []
+    pages_out: list[dict[str, Any]] = []
+    for page_index, views in sorted(pages_views.items()):
+        views_out: list[dict[str, Any]] = []
+        for view_no, status, source, factor in views:
+            name = f"{cad_service.view_folder(page_index, view_no)}/scale.json"
+            key = cad_service.artifact_storage_key(revision_id, convert_job.id, 1, name)
+            raw = json.dumps(
+                {
+                    "status": status,
+                    "source": source,
+                    "mm_per_pdf_point_fitted": factor,
+                }
+            ).encode("utf-8")
+            await storage.put_bytes(key, raw, content_type="application/json")
+            artifacts.append(
+                {
+                    "name": name,
+                    "key": key,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "size": len(raw),
+                }
+            )
+            views_out.append({"view": view_no, "scale_status": status, "scale_source": source})
+        pages_out.append({"index": page_index, "views": views_out})
+
+    convert_job.payload = {
+        "revision_id": str(revision_id),
+        "params": {"pages": sorted(pages_views)},
+        "cad_result": {
+            "attempt": 1,
+            "pages": pages_out,
+            "artifacts": artifacts,
+        },
+    }
+    session.add(convert_job)
+    await session.commit()
+    return convert_job
+
+
+def test_confirmed_scale_factor_and_argv_scale_flags(monolith_tools: Path, tmp_path: Path) -> None:
+    ok_chains = json.dumps(
+        {
+            "status": "dimension_checks_passed",
+            "source": "dimension_chains",
+            "mm_per_pdf_point_fitted": 35.3096,
+        }
+    ).encode("utf-8")
+    ok_grid = json.dumps(
+        {
+            "status": "dimension_checks_passed",
+            "source": "axis_grid",
+            "mm_per_pdf_point_fitted": 70.5,
+        }
+    ).encode("utf-8")
+    assert _confirmed_scale_factor(ok_chains) == pytest.approx(35.3096)
+    assert _confirmed_scale_factor(ok_grid) == pytest.approx(70.5)
+    for bad in (
+        b"not json",
+        json.dumps(
+            {
+                "status": "needs_review",
+                "source": "dimension_chains",
+                "mm_per_pdf_point_fitted": 35.3,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "status": "dimension_checks_passed",
+                "source": "printed_scale_only",
+                "mm_per_pdf_point_fitted": 35.3,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "status": "dimension_checks_passed",
+                "source": "dimension_chains",
+                "mm_per_pdf_point_fitted": True,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "status": "dimension_checks_passed",
+                "source": "dimension_chains",
+                "mm_per_pdf_point_fitted": 0.0,
+            }
+        ).encode(),
+    ):
+        assert _confirmed_scale_factor(bad) is None
+
+    settings = monolith_settings(monolith_tools, tmp_path)
+    p1 = tmp_path / "p0001_scale.json"
+    p3 = tmp_path / "p0003_scale.json"
+    cmd = _argv(
+        settings,
+        source=tmp_path / "source.pdf",
+        params=monolith_tools / "params" / "v1.json",
+        out_dir=tmp_path / "out",
+        pages=[1, 3],
+        scale_files={3: p3, 1: p1},
+    )
+    assert ["--scale", f"1={p1}", "--scale", f"3={p3}"] == cmd[
+        cmd.index("--scale") : cmd.index("--scale") + 4
+    ]
+
+
+@pytest.mark.parametrize("source", ["dimension_chains", "axis_grid"])
+async def test_worker_passes_confirmed_scales_from_cad_pdf_convert(
+    source: str,
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    ctx = make_context()
+    async with build_api(ctx, settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        await _seed_convert_scales(
+            db_session,
+            fake_storage,
+            workspace_id=ctx.tenant,
+            project_id=uuid.UUID(project_id),
+            revision_id=uuid.UUID(revision_id),
+            pages_views={0: [(1, "dimension_checks_passed", source, 35.3096)]},
+        )
+        base = _base_url(project_id, revision_id)
+        resp = await api.post(f"{base}/jobs", json={"page_indexes": [1]})
+        assert resp.status_code == 202
+        job = await _run_worker(db_session, fake_storage, settings, resp.json()["job_id"])
+        assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
+
+        captured = json.loads((monolith_tools / "args.json").read_text(encoding="utf-8"))
+        assert "1" in captured["scales"]
+        assert captured["scales"]["1"]["source"] == source
+        assert captured["scales"]["1"]["mm_per_pdf_point_fitted"] == pytest.approx(35.3096)
+
+
+async def test_worker_skips_unconfirmed_and_diverging_scales(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    ctx = make_context()
+    async with build_api(ctx, settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        await _seed_convert_scales(
+            db_session,
+            fake_storage,
+            workspace_id=ctx.tenant,
+            project_id=uuid.UUID(project_id),
+            revision_id=uuid.UUID(revision_id),
+            pages_views={
+                0: [
+                    (1, "dimension_checks_passed", "dimension_chains", 35.0),
+                    (2, "dimension_checks_passed", "dimension_chains", 40.0),
+                ],
+                1: [(1, "needs_review", "dimension_chains", 35.3)],
+            },
+        )
+        base = _base_url(project_id, revision_id)
+        resp = await api.post(f"{base}/jobs", json={})
+        assert resp.status_code == 202
+        job = await _run_worker(db_session, fake_storage, settings, resp.json()["job_id"])
+        assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
+
+        captured = json.loads((monolith_tools / "args.json").read_text(encoding="utf-8"))
+        assert captured["scales"] == {}

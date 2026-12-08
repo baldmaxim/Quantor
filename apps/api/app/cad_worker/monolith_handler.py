@@ -17,14 +17,17 @@ CLI не импортируется: он работает подпроцесс�
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import math
 import shutil
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cad_worker import monolith_ai_review
@@ -47,15 +50,19 @@ from app.contracts.cad_monolith import (
 )
 from app.core.config import Settings
 from app.core.logging import get_logger
-from app.domain import JobType
+from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode
 from app.models import DocumentRevision, Job
 from app.services import cad as cad_service
 from app.services import cad_monolith, cad_progress
 from app.services import jobs as jobs_service
-from app.storage.base import ObjectStorage, StorageUnavailableError
+from app.storage.base import ObjectNotFoundError, ObjectStorage, StorageUnavailableError
 
 log = get_logger(__name__)
+
+_ACCEPTED_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
+_ACCEPTED_SCALE_STATUS: Final = "dimension_checks_passed"
+_SCALE_REL_TOLERANCE: Final = 1e-3
 
 
 def _requested_pages(job: Job) -> list[int] | None:
@@ -140,6 +147,166 @@ def _sheet_summary(
     }
 
 
+async def _read_scale_artifact_bytes(
+    storage: ObjectStorage,
+    *,
+    key: str,
+    expected_sha256: object,
+) -> bytes | None:
+    """Прочитать `scale.json` из хранилища в пределах лимита JSON-артефактов и сверить sha256."""
+    try:
+        stat = await storage.stat(key)
+    except ObjectNotFoundError:
+        return None
+    if stat.size > cad_service.MAX_JSON_ARTIFACT_BYTES:
+        return None
+    chunks: list[bytes] = []
+    size = 0
+    try:
+        async for chunk in storage.iter_stream(key):
+            size += len(chunk)
+            if size > cad_service.MAX_JSON_ARTIFACT_BYTES:
+                return None
+            chunks.append(chunk)
+    except ObjectNotFoundError:
+        return None
+    data = b"".join(chunks)
+    if (
+        not isinstance(expected_sha256, str)
+        or not expected_sha256
+        or hashlib.sha256(data).hexdigest() != expected_sha256
+    ):
+        return None
+    return data
+
+
+def _confirmed_scale_factor(raw: bytes) -> float | None:
+    """Вернуть `mm_per_pdf_point_fitted`, если `scale.json` подтверждён по цепочкам/сетке осей."""
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("status") != _ACCEPTED_SCALE_STATUS:
+        return None
+    if parsed.get("source") not in _ACCEPTED_SCALE_SOURCES:
+        return None
+    fitted = parsed.get("mm_per_pdf_point_fitted")
+    if isinstance(fitted, bool) or not isinstance(fitted, int | float):
+        return None
+    value = float(fitted)
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
+def _write_scale_file(target_dir: Path, page_num: int, data: bytes) -> Path:
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    scale_path = target_dir / f"p{page_num:04d}_scale.json"
+    scale_path.write_bytes(data)
+    return scale_path
+
+
+async def _download_page_scales(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    pages: list[int] | None,
+    target_dir: Path,
+) -> dict[int, Path]:
+    """Собрать подтверждённые `scale.json` страниц из последних `cad_pdf_convert` ревизии.
+
+    Номера страниц в возвращаемом словаре — 1-based (как `--scale PAGE=ПУТЬ` в `run_monolith.py`).
+    Для каждой страницы берётся только последнее успешное преобразование, покрывающее эту страницу:
+    старые преобразования не перебираются. Если у нескольких видов одного листа подтверждённые
+    масштабы расходятся больше 0.1 %, страница остаётся без `--scale`.
+    """
+    convert_jobs = (
+        (
+            await session.execute(
+                select(Job)
+                .where(
+                    Job.workspace_id == workspace_id,
+                    Job.project_id == project_id,
+                    Job.job_type == JobType.CAD_PDF_CONVERT,
+                    Job.status == JobStatus.SUCCEEDED,
+                    Job.payload["revision_id"].astext == str(revision_id),
+                )
+                .order_by(Job.created_at.desc(), Job.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    wanted = set(pages) if pages is not None else None
+    seen_pages: set[int] = set()
+    scale_files: dict[int, Path] = {}
+    for convert_job in convert_jobs:
+        if wanted is not None and seen_pages >= wanted:
+            break
+        result = cad_service.current_result(convert_job)
+        attempt = result.get("attempt")
+        raw_pages = result.get("pages")
+        if type(attempt) is not int or not isinstance(raw_pages, list):
+            continue
+        for page_entry in raw_pages:
+            if not isinstance(page_entry, dict):
+                continue
+            page_index = page_entry.get("index")
+            if type(page_index) is not int or page_index < 0:
+                continue
+            page_num = page_index + 1
+            if wanted is not None and page_num not in wanted:
+                continue
+            if page_num in seen_pages:
+                continue
+            seen_pages.add(page_num)
+
+            views = page_entry.get("views")
+            if not isinstance(views, list):
+                continue
+            candidates: list[tuple[float, bytes]] = []
+            for view in views:
+                if not isinstance(view, dict):
+                    continue
+                view_no = view.get("view")
+                if (
+                    type(view_no) is not int
+                    or view.get("scale_status") != _ACCEPTED_SCALE_STATUS
+                    or view.get("scale_source") not in _ACCEPTED_SCALE_SOURCES
+                ):
+                    continue
+                try:
+                    name = f"{cad_service.view_folder(page_index, view_no)}/scale.json"
+                except ValueError:
+                    continue
+                artifact = cad_service.find_artifact(convert_job, name, attempt)
+                if artifact is None:
+                    continue
+                key = cad_service.artifact_storage_key(revision_id, convert_job.id, attempt, name)
+                if artifact.get("key") != key:
+                    continue
+                raw = await _read_scale_artifact_bytes(
+                    storage, key=key, expected_sha256=artifact.get("sha256")
+                )
+                if raw is None:
+                    continue
+                factor = _confirmed_scale_factor(raw)
+                if factor is not None:
+                    candidates.append((factor, raw))
+            if not candidates:
+                continue
+            factors = [item[0] for item in candidates]
+            if max(factors) / min(factors) - 1.0 > _SCALE_REL_TOLERANCE:
+                continue
+            scale_files[page_num] = await asyncio.to_thread(
+                _write_scale_file, target_dir, page_num, candidates[0][1]
+            )
+    return scale_files
+
+
 def _argv(
     settings: Settings,
     *,
@@ -147,12 +314,16 @@ def _argv(
     params: Path,
     out_dir: Path,
     pages: list[int] | None,
+    scale_files: dict[int, Path] | None = None,
     hints_file: Path | None = None,
     render_overlay_dir: Path | None = None,
 ) -> list[str]:
     python, runner = settings.cad_engine_python.strip(), cad_monolith.runner_path(settings)
     if not python or runner is None or not (Path(python).is_file() and runner.is_file()):
         raise CadError(ErrorCode.CAD_ENGINE_UNAVAILABLE, "генератор монолита не настроен")
+    scale_args: list[str] = []
+    for page_num, scale_path in sorted((scale_files or {}).items()):
+        scale_args.extend(("--scale", f"{page_num}={scale_path}"))
     return [
         python,
         "-I",
@@ -160,6 +331,7 @@ def _argv(
         "--pdf",
         str(source),
         *(["--pages", *(str(index) for index in pages)] if pages else []),
+        *scale_args,
         "--params",
         str(params),
         "--out",
@@ -288,6 +460,22 @@ async def execute_cad_monolith(
         params_file = attempt_dir / "in" / "params.json"
         params_file.write_bytes(raw_params)
 
+        scale_files = await _download_page_scales(
+            session,
+            storage,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            revision_id=revision.id,
+            pages=pages,
+            target_dir=attempt_dir / "in" / "scales",
+        )
+        if scale_files:
+            log.info(
+                "cad_monolith_scales_attached",
+                job_id=str(job.id),
+                scale_pages=sorted(scale_files),
+            )
+
         out_dir = attempt_dir / "out"
         hints_path = attempt_dir / "in" / "hints.json"
         extra_qa_notes: dict[int, list[str]] | None = None
@@ -331,6 +519,7 @@ async def execute_cad_monolith(
                         params=params_file,
                         out_dir=out_dir,
                         pages=pages,
+                        scale_files=scale_files,
                         hints_file=active_hints_file,
                         render_overlay_dir=overlays_dir,
                     ),
@@ -448,6 +637,7 @@ async def execute_cad_monolith(
                     params=params_file,
                     out_dir=out_dir,
                     pages=pages,
+                    scale_files=scale_files,
                     hints_file=active_hints_file,
                 ),
                 limit_seconds=float(settings.cad_total_timeout_seconds),
