@@ -47,6 +47,8 @@ const CLASS_LABELS: Readonly<Record<string, string>> = {
 };
 
 const SWATCH_BY_LAYER: Readonly<Record<MonolithLayerKey, string>> = {
+  axes: MONOLITH_LAYERS.find((layer) => layer.key === 'axes')?.swatch ?? '#0284c7',
+  plan_roi: MONOLITH_LAYERS.find((layer) => layer.key === 'plan_roi')?.swatch ?? '#0d9488',
   slab: MONOLITH_LAYERS.find((layer) => layer.key === 'slab')?.swatch ?? '#2563eb',
   slab_hole: MONOLITH_LAYERS.find((layer) => layer.key === 'slab_hole')?.swatch ?? '#ea580c',
   wall: MONOLITH_LAYERS.find((layer) => layer.key === 'wall')?.swatch ?? '#7c3aed',
@@ -57,8 +59,7 @@ const SWATCH_BY_LAYER: Readonly<Record<MonolithLayerKey, string>> = {
 const swatchForClass = (elementClass: string): string =>
   SWATCH_BY_LAYER[classifyMonolithLayer(elementClass)];
 
-const labelForClass = (elementClass: string): string =>
-  CLASS_LABELS[elementClass] ?? elementClass;
+const labelForClass = (elementClass: string): string => CLASS_LABELS[elementClass] ?? elementClass;
 
 const compareClasses = (a: string, b: string): number => {
   const indexA = CLASS_ORDER.indexOf(a);
@@ -219,7 +220,9 @@ interface IElementGroup {
   readonly elements: readonly CadMonolithMaskElementRead[];
 }
 
-const groupElements = (elements: readonly CadMonolithMaskElementRead[]): readonly IElementGroup[] => {
+const groupElements = (
+  elements: readonly CadMonolithMaskElementRead[],
+): readonly IElementGroup[] => {
   const map = new Map<string, CadMonolithMaskElementRead[]>();
   for (const element of elements) {
     const bucket = map.get(element.element_class);
@@ -282,10 +285,7 @@ export const CadMonolithSheetSpec: FC<ICadMonolithSheetSpecProps> = ({
 
       {rows.length > 0 && (
         <div className="scroll-area overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto">
-          <table
-            aria-label="Спецификация обводок"
-            className="w-full border-collapse text-xs"
-          >
+          <table aria-label="Спецификация обводок" className="w-full border-collapse text-xs">
             <thead>
               <tr>
                 <th className={TH}>Элемент</th>
@@ -316,9 +316,7 @@ export const CadMonolithSheetSpec: FC<ICadMonolithSheetSpecProps> = ({
               ))}
               <tr className="border-t border-border-strong font-medium">
                 <td className={TD}>Всего обводок</td>
-                <td className={NUM}>
-                  {totalCount > 0 ? formatNumber(totalCount, 0) : NO_VALUE}
-                </td>
+                <td className={NUM}>{totalCount > 0 ? formatNumber(totalCount, 0) : NO_VALUE}</td>
                 <td className={NUM}>
                   {singleArea !== null ? formatNumber(singleArea, 2) : NO_VALUE}
                 </td>
@@ -376,9 +374,7 @@ export const CadMonolithSheetSpec: FC<ICadMonolithSheetSpecProps> = ({
                       >
                         <span className="min-w-0 text-text [overflow-wrap:anywhere]">
                           <span>{elementLabel(element)}</span>
-                          {params !== '' && (
-                            <span className="text-muted"> · {params}</span>
-                          )}
+                          {params !== '' && <span className="text-muted"> · {params}</span>}
                         </span>
                         <span className="flex-none whitespace-nowrap text-right text-muted tabular">
                           {hasArea ? formatNumber(element.area_m2, 2, 'м²') : NO_VALUE}

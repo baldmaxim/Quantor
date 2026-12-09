@@ -571,22 +571,50 @@ def _limit_memory(max_mb: int) -> None:
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
+def _posix_preexec(max_mb: int) -> Any:
+    return (lambda: _limit_memory(max_mb)) if os.name == "posix" else None
+
+
+def _subprocess_env(base_dir: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "HOME": str(base_dir),
+        "TMPDIR": str(base_dir),
+        "PYTHONUTF8": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    if os.name == "nt":
+        for key in ("SYSTEMROOT", "COMSPEC", "WINDIR"):
+            val = os.environ.get(key)
+            if val:
+                env[key] = val
+        env["TEMP"] = str(base_dir)
+        env["TMP"] = str(base_dir)
+    if extra:
+        env.update(extra)
+    return env
+
+
 def run_worker(engine_root: Path, operator: Path, job_dir: Path, attempt: Path, pages: list[int],
                limits: dict[str, int], log_path: Path, progress: Progress | None = None) -> int:
     worker = engine_root / load_pins()["engine"]["worker"]
-    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(job_dir), "TMPDIR": str(job_dir),
-           "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
-           "CAD_JOB_MONITOR_OPERATOR_ROOT": str(operator)}
+    env = _subprocess_env(job_dir, {"CAD_JOB_MONITOR_OPERATOR_ROOT": str(operator)})
     command = [sys.executable, "-B", "-s", str(worker), str(job_dir / "input.pdf"), str(attempt),
                ",".join(map(str, pages))]
     deadline = time.monotonic() + limits["total_timeout_s"]
     events_path = attempt / "events.json"
+    preexec = _posix_preexec(limits["max_memory_mb"])
+    popen_kwargs: dict[str, Any] = {
+        "cwd": engine_root,
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stderr": subprocess.STDOUT,
+    }
+    if preexec is not None:
+        popen_kwargs["preexec_fn"] = preexec
     with log_path.open("wb") as log:
-        process = subprocess.Popen(
-            command, cwd=engine_root, env=env, stdin=subprocess.DEVNULL, stdout=log,
-            stderr=subprocess.STDOUT,
-            preexec_fn=lambda: _limit_memory(limits["max_memory_mb"]),
-        )
+        process = subprocess.Popen(command, stdout=log, **popen_kwargs)
         while True:
             try:
                 code = process.wait(timeout=PROGRESS_POLL_S)
@@ -1071,18 +1099,24 @@ def run_style_script(engine_root: Path, pdf: Path, samples: Path, out_dir: Path,
     script = engine_root / STYLE_SCRIPT
     if not script.is_file():
         raise RunnerError(EXIT_INTEGRITY, "archive_invalid", "в архиве нет скрипта снятия профиля")
-    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(out_dir.parent),
-           "TMPDIR": str(out_dir.parent), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    env = _subprocess_env(out_dir.parent)
     command = [sys.executable, "-B", "-s", str(script), "--pdf", str(pdf), "--samples", str(samples),
                "--out", str(out_dir)]
     if base_profile is not None:
         command += ["--base-profile", str(base_profile)]
+    preexec = _posix_preexec(max_memory_mb)
+    run_kwargs: dict[str, Any] = {
+        "cwd": script.parent,
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stderr": subprocess.STDOUT,
+        "timeout": STYLE_TIMEOUT_S,
+    }
+    if preexec is not None:
+        run_kwargs["preexec_fn"] = preexec
     try:
         with log_path.open("wb") as log:
-            completed = subprocess.run(
-                command, cwd=script.parent, env=env, stdin=subprocess.DEVNULL, stdout=log,
-                stderr=subprocess.STDOUT, timeout=STYLE_TIMEOUT_S,
-                preexec_fn=lambda: _limit_memory(max_memory_mb))
+            completed = subprocess.run(command, stdout=log, check=False, **run_kwargs)
     except subprocess.TimeoutExpired:
         raise RunnerError(EXIT_LIMIT, "timeout", "превышено время снятия профиля") from None
     return completed.returncode

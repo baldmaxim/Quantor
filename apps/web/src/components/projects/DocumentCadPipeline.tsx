@@ -20,6 +20,7 @@ import {
   type IBulkLaunchFailureView,
 } from './CadBulkLaunchBar';
 import { CadMonolithJobControls } from './CadMonolithSection';
+import { CadMonolithStagesBar } from './CadMonolithStagesBar';
 import { CadPipelineSheetRow } from './CadPipelineSheetRow';
 import { useBulkPipelineRun } from './useBulkPipelineRun';
 
@@ -206,11 +207,20 @@ export const DocumentCadPipeline: FC<{
       className="rounded-[var(--radius-sm)] border border-border bg-surface-muted/25 px-[var(--s-3)] py-[var(--s-2)]"
     />
   ) : null;
+  const monolithStagesBar =
+    !monolithQuery.isError && monolithQuery.data ? (
+      <CadMonolithStagesBar
+        projectId={projectId}
+        revisionId={revisionId}
+        data={monolithQuery.data}
+      />
+    ) : null;
 
   if (ordered.length === 0) {
     return (
       <div className="flex min-w-0 flex-col gap-[var(--s-3)]">
         {monolithControls}
+        {monolithStagesBar}
         <EmptyState
           compact
           title="Листов для CAD нет"
@@ -241,9 +251,7 @@ export const DocumentCadPipeline: FC<{
   // «Выбрать все» при поиске - только найденные листы.
   const toggleAll = (checked: boolean) =>
     setSelected(
-      new Set(
-        checked ? visible.map((s) => s.page_index).filter((i) => launchableSet.has(i)) : [],
-      ),
+      new Set(checked ? visible.map((s) => s.page_index).filter((i) => launchableSet.has(i)) : []),
     );
 
   const launch = () => {
@@ -296,6 +304,7 @@ export const DocumentCadPipeline: FC<{
         onFilterChange={setFilter}
       />
       {monolithControls}
+      {monolithStagesBar}
       <ClearableInput
         type="search"
         label="Поиск по листам"

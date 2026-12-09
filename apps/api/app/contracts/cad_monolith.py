@@ -13,6 +13,14 @@ MONOLITH_PAGES_SCHEMA = "cad_monolith.pages.v1"
 MAX_REQUEST_PAGES = 1000
 MAX_HINT_BBOXES = 64
 
+MonolithStageMode = Literal[
+    "full",
+    "axes_only",
+    "calibrate_profile",
+    "apply_profile",
+    "ai_review",
+]
+
 
 def _validate_bbox_pt_list(boxes: list[list[float]]) -> list[list[float]]:
     if len(boxes) > MAX_HINT_BBOXES:
@@ -140,7 +148,35 @@ class MonolithAxesMeta(BaseModel):
 
     model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
+    x_pt: dict[str, float] = Field(default_factory=dict)
+    y_pt: dict[str, float] = Field(default_factory=dict)
+    x_mm: dict[str, float] = Field(default_factory=dict)
+    y_mm: dict[str, float] = Field(default_factory=dict)
+    origin: dict[str, str] | None = None
+    rotation_deg: int = 0
     coord_base: MonolithAxesCoordBase | None = None
+
+
+class MonolithScaleMeta(BaseModel):
+    """Раздел `scale` страницы из `monolith_pages.json`."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    confirmed: bool = False
+    mm_per_pt: float | None = None
+    source: str | None = None
+    engine_status: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_confirmed_from_status(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        if "confirmed" not in data and data.get("status") == "confirmed":
+            out = dict(data)
+            out["confirmed"] = out.get("mm_per_pt") is not None
+            return out
+        return data
 
 
 class MonolithElementFile(BaseModel):
@@ -182,6 +218,7 @@ class MonolithPageFile(BaseModel):
     page: Annotated[int, Field(ge=1)]
     status: str
     sheet: MonolithSheetMeta
+    scale: MonolithScaleMeta | None = None
     axes: MonolithAxesMeta | None = None
     elements: list[MonolithElementFile] = Field(default_factory=list)
     totals: dict[str, MonolithTotalFile] = Field(default_factory=dict)
@@ -209,9 +246,12 @@ class CadMonolithJobCreate(BaseModel):
     hints: CadMonolithSheetHints | None = None
     run_ai_review: bool = False
     max_iterations: int = Field(default=3, ge=1, le=5)
+    stage_mode: MonolithStageMode | None = None
 
     @model_validator(mode="after")
     def _validate_ai_review_single_page(self) -> CadMonolithJobCreate:
+        if self.stage_mode == "ai_review":
+            self.run_ai_review = True
         if self.run_ai_review and (self.page_indexes is None or len(self.page_indexes) != 1):
             raise ValueError("ИИ-доработка запускается строго по одному листу")
         return self
@@ -227,6 +267,7 @@ class CadMonolithJobRead(BaseModel):
     error_code: str | None
     error_message: str | None
     page_indexes: list[int] | None
+    stage_mode: str | None = None
     created_at: datetime
     finished_at: datetime | None
 
@@ -246,8 +287,49 @@ class CadMonolithSheetRead(BaseModel):
     counts: dict[str, int]
     areas_m2: dict[str, float]
     has_masks: bool
+    has_axes: bool = False
+    scale_confirmed: bool = False
+    has_plan_region: bool = False
+    ai_reviewed: bool = False
     qa_notes: list[str]
     updated_at: datetime
+
+
+class CadMonolithProfileSummaryRead(BaseModel):
+    """Сводка активного профиля стиля тома КР (`volume_profile.v1`)."""
+
+    name: str
+    source: str
+    sha256: str
+    sample_pages: list[int] = Field(default_factory=list)
+    overridden_keys: list[str] = Field(default_factory=list)
+    job_id: UUID | None = None
+
+
+class CadMonolithStageStatusRead(BaseModel):
+    """Состояние одного этапа 4-этапного конвейера подготовки монолита КР."""
+
+    stage: int
+    key: str
+    title: str
+    status: Literal["not_started", "running", "ready", "needs_review", "frozen"]
+    done: int = 0
+    total: int = 0
+    detail: str | None = None
+
+
+class CadMonolithPipelineStagesRead(BaseModel):
+    """Сводка прогресса 4 этапов конвейера монолита КР по ревизии."""
+
+    recognition_plan_pages: int = 0
+    scaled_pages: int = 0
+    axes_pages: int = 0
+    masked_pages: int = 0
+    ai_reviewed_pages: int = 0
+    approved_pages: int = 0
+    reconciliation_frozen: bool = True
+    reconciliation_unlocked: bool = False
+    stages: list[CadMonolithStageStatusRead] = Field(default_factory=list)
 
 
 class CadMonolithRevisionRead(BaseModel):
@@ -261,6 +343,20 @@ class CadMonolithRevisionRead(BaseModel):
     failed_count: int
     sheets: list[CadMonolithSheetRead]
     latest_job: CadMonolithJobRead | None = None
+    active_profile: CadMonolithProfileSummaryRead | None = None
+    pipeline_stages: CadMonolithPipelineStagesRead | None = None
+
+
+class CadMonolithAxesRead(BaseModel):
+    """Координатная сетка осей листа для наложения на Canvas2D."""
+
+    x_pt: dict[str, float] = Field(default_factory=dict)
+    y_pt: dict[str, float] = Field(default_factory=dict)
+    x_mm: dict[str, float] = Field(default_factory=dict)
+    y_mm: dict[str, float] = Field(default_factory=dict)
+    origin_x_axis: str | None = None
+    origin_y_axis: str | None = None
+    rotation_deg: int = 0
 
 
 class CadMonolithMaskElementRead(BaseModel):
@@ -284,6 +380,11 @@ class CadMonolithSheetMasksRead(BaseModel):
     rotation: int
     window_pt: list[float] | None
     elements: list[CadMonolithMaskElementRead]
+    axes: CadMonolithAxesRead | None = None
+    scale_confirmed: bool = False
+    scale_source: str | None = None
+    mm_per_pt: float | None = None
+    plan_regions_norm: list[list[float]] = Field(default_factory=list)
 
 
 class CadMonolithSheetUpdate(BaseModel):

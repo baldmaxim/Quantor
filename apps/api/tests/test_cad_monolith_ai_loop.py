@@ -29,8 +29,8 @@ from app.contracts.cad_monolith import (
     MonolithAiFinding,
     MonolithAiReviewReport,
 )
-from app.domain import JobStatus, JobType
-from app.models import Job
+from app.domain import JobStatus, JobType, RegionShape
+from app.models import Job, Region, Sheet
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 from tests.test_cad_monolith_worker import (
     PARAMS,
@@ -88,7 +88,11 @@ doc = {
                 "title": "Схема стен",
                 "title_elevations": [3.3],
             },
-            "axes": {"coord_base": {"buildings": {"k1": {}}}},
+            "axes": {
+                "x_pt": {"1": 100.0, "2": 500.0},
+                "y_pt": {"А": 80.0, "Б": 400.0},
+                "coord_base": {"buildings": {"k1": {}}},
+            },
             "elements": [
                 {
                     "id": "p1_w1",
@@ -152,6 +156,14 @@ def test_hints_and_job_create_validation() -> None:
     ok = CadMonolithJobCreate(page_indexes=[1], run_ai_review=True, max_iterations=4)
     assert ok.run_ai_review is True
     assert ok.max_iterations == 4
+
+    with pytest.raises(ValidationError, match="строго по одному листу"):
+        CadMonolithJobCreate(stage_mode="ai_review")
+    with pytest.raises(ValidationError, match="строго по одному листу"):
+        CadMonolithJobCreate(stage_mode="ai_review", page_indexes=[1, 2])
+    ok_stage = CadMonolithJobCreate(stage_mode="ai_review", page_indexes=[1])
+    assert ok_stage.run_ai_review is True
+    assert ok_stage.stage_mode == "ai_review"
 
     with pytest.raises(ValidationError):
         MonolithAiFinding(kind="missing_wall", bbox_norm=[0.5, 0.2, 0.4, 0.8], note="bad")
@@ -294,6 +306,16 @@ async def test_ai_review_allowed_for_any_project_when_ssh_configured(tmp_path: P
     settings_ssh = clean_settings(cad_review_ssh_config=ssh_cfg, cad_ai_loop="")
     assert monolith_ai_review.is_project_allowed_for_ai_review(any_project_id, settings_ssh)
     assert monolith_ai_review.is_project_allowed_for_ai_review(other_project_id, settings_ssh)
+    pilot = monolith_ai_review.resolve_monolith_ai_pilot(any_project_id, settings_ssh)
+    assert pilot is not None and pilot[0] == ssh_cfg
+    assert (
+        monolith_ai_review.resolve_monolith_ai_pilot(
+            any_project_id, clean_settings(cad_review_ssh_config="")
+        )
+        is None
+    )
+    prompt = monolith_ai_review._build_prompt(iteration=1, max_iterations=3)
+    assert "plan_regions_norm" in prompt and "legend_notes" in prompt and "axes" in prompt
 
 
 def test_handler_argv_and_payload_helpers(ai_loop_tools: Path, tmp_path: Path) -> None:
@@ -530,3 +552,82 @@ async def test_ai_loop_soft_skip_when_ssh_not_configured(
         sheets = (await api.get(f"{base}/sheets")).json()["sheets"]
         assert sheets[0]["mask_status"] == "ready"
         assert "ИИ-проверка не настроена в окружении" in sheets[0]["qa_notes"]
+        assert sheets[0]["ai_reviewed"] is False
+
+
+async def test_ai_review_stage_mode_passes_axes_and_region_context_to_summary(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    ai_loop_tools: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = monolith_settings(ai_loop_tools, tmp_path)
+    seen_summary: dict[str, Any] = {}
+
+    async def fake_review(
+        clean_png: Path,
+        overlay_png: Path,
+        sheet_summary: dict[str, Any],
+        *,
+        project_id: uuid.UUID,
+        iteration: int,
+        max_iterations: int,
+        settings: Any,
+    ) -> MonolithAiReviewReport:
+        _ = (clean_png, overlay_png, project_id, iteration, max_iterations, settings)
+        seen_summary.update(sheet_summary)
+        return MonolithAiReviewReport(verdict="clean", summary="Ок по осям", findings=[])
+
+    monkeypatch.setattr(monolith_ai_review, "run_monolith_ai_review", fake_review)
+
+    async with build_api(make_context(), settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        rev_uuid = uuid.UUID(revision_id)
+        sheet0 = Sheet(revision_id=rev_uuid, page_index=0)
+        db_session.add(sheet0)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                Region(
+                    sheet_id=sheet0.id,
+                    external_block_id="p1",
+                    ordinal=1,
+                    block_type="image",
+                    shape_type=RegionShape.RECTANGLE,
+                    coords_norm=[0.0, 0.0, 0.8, 0.8],
+                    raw_content_md="План стен",
+                    legacy_metadata={},
+                ),
+                Region(
+                    sheet_id=sheet0.id,
+                    external_block_id="leg1",
+                    ordinal=2,
+                    block_type="text",
+                    shape_type=RegionShape.RECTANGLE,
+                    coords_norm=[0.82, 0.1, 0.98, 0.4],
+                    raw_content_md="Условные обозначения: бетон B25 стены t=200",
+                    legacy_metadata={},
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        base = _base_url(project_id, revision_id)
+        resp = await api.post(
+            f"{base}/jobs",
+            json={"page_indexes": [1], "stage_mode": "ai_review"},
+        )
+        assert resp.status_code == 202, resp.text
+        assert resp.json()["stage_mode"] == "ai_review"
+        job = await _run_worker(db_session, fake_storage, settings, resp.json()["job_id"])
+        assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
+
+        assert seen_summary["axes"] == {"x": ["1", "2"], "y": ["А", "Б"]}
+        assert seen_summary["plan_regions_norm"] == [[0.0, 0.0, 0.8, 0.8]]
+        assert any("B25" in note for note in seen_summary["legend_notes"])
+
+        sheets_resp = (await api.get(f"{base}/sheets")).json()
+        assert sheets_resp["sheets"][0]["ai_reviewed"] is True
+        assert sheets_resp["pipeline_stages"]["ai_reviewed_pages"] == 1

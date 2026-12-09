@@ -261,10 +261,8 @@ describe('секция конструктива КР (CadMonolithSection)', () =
       lineWidth: 1,
     } as unknown as CanvasRenderingContext2D;
 
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-      ((contextId: string) =>
-        contextId === '2d' ? fakeContext : null) as HTMLCanvasElement['getContext'],
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((contextId: string) =>
+      contextId === '2d' ? fakeContext : null) as HTMLCanvasElement['getContext']);
 
     renderWithQuery(<CadMonolithSection projectId="p-1" revisionId="rev-1" />);
 
@@ -392,6 +390,127 @@ describe('секция конструктива КР (CadMonolithSection)', () =
       throwOnError: true,
       path: { project_id: 'p-1', revision_id: 'rev-1' },
       body: { force: false },
+    });
+  });
+
+  it('отображает 4-этапную панель CadMonolithStagesBar, маркеры Оси/ROI и запускает этапы', async () => {
+    const user = userEvent.setup();
+    mocks.readSheets.mockResolvedValue({
+      data: makeRevision(
+        [
+          makeSheet({
+            id: 's-1',
+            page_index: 1,
+            mask_status: 'needs_review',
+            has_axes: true,
+            has_plan_region: true,
+            scale_confirmed: true,
+          }),
+          makeSheet({
+            id: 's-2',
+            page_index: 2,
+            mask_status: 'approved',
+            has_axes: true,
+            has_plan_region: false,
+            scale_confirmed: true,
+            ai_reviewed: true,
+          }),
+        ],
+        {
+          active_profile: {
+            name: 'kr-default',
+            source: 'ai_calibrated',
+            sha256: 'abc123',
+            overridden_keys: ['slab_hatch', 'wall_width'],
+            sample_pages: [1],
+          },
+          pipeline_stages: {
+            axes_pages: 2,
+            scaled_pages: 2,
+            masked_pages: 2,
+            ai_reviewed_pages: 1,
+            approved_pages: 1,
+            recognition_plan_pages: 3,
+            reconciliation_frozen: true,
+            reconciliation_unlocked: false,
+            stages: [
+              { stage: 1, key: 'axes', title: 'Масштаб и оси', status: 'ready', done: 2, total: 2 },
+              {
+                stage: 2,
+                key: 'profile',
+                title: 'Шаблон и прогон',
+                status: 'ready',
+                done: 2,
+                total: 2,
+              },
+              {
+                stage: 3,
+                key: 'ai_review',
+                title: 'ИИ-проверка',
+                status: 'needs_review',
+                done: 1,
+                total: 2,
+              },
+              {
+                stage: 4,
+                key: 'reconciliation',
+                title: 'Сверка',
+                status: 'frozen',
+                done: 0,
+                total: 0,
+              },
+            ],
+          },
+        },
+      ),
+    });
+    mocks.createJob.mockResolvedValue({ data: makeJob({ status: 'queued' }) });
+
+    renderWithQuery(<CadMonolithSection projectId="p-1" revisionId="rev-1" />);
+
+    expect(await screen.findByText('Этапность маскирования монолита КР')).toBeInTheDocument();
+    expect(screen.getByText('ROI планов: 3')).toBeInTheDocument();
+    expect(screen.getByText('Шаблон ИИ (2)')).toBeInTheDocument();
+    expect(screen.getByText('Заморожен')).toBeInTheDocument();
+    expect(
+      screen.getByText('К сверке разделов не приступаем до доведения и приёмки масок монолита'),
+    ).toBeInTheDocument();
+
+    // Компактные маркеры Оси и ROI в таблице листов
+    expect(screen.getAllByText('Оси').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('ROI')).toBeInTheDocument();
+
+    // Запуск Этапа 1 (axes_only)
+    await user.click(screen.getByRole('button', { name: 'Построить оси и базу' }));
+    await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(1));
+    expect(mocks.createJob).toHaveBeenLastCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { stage_mode: 'axes_only', force: true },
+    });
+
+    // Запуск Этапа 2 (calibrate_profile)
+    await user.click(screen.getByRole('button', { name: 'Собрать шаблон и прогнать' }));
+    await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(2));
+    expect(mocks.createJob).toHaveBeenLastCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { stage_mode: 'calibrate_profile', force: true },
+    });
+
+    // Запуск Этапа 3 (ai_review для листа 1 со статусом needs_review)
+    await user.click(screen.getByRole('button', { name: 'Доработать лист 1 (ИИ)' }));
+    await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(3));
+    expect(mocks.createJob).toHaveBeenLastCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: {
+        stage_mode: 'ai_review',
+        run_ai_review: true,
+        page_indexes: [1],
+        force: true,
+        max_iterations: 3,
+      },
     });
   });
 });

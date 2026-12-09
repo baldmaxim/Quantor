@@ -21,6 +21,10 @@ interface IMockContext {
   readonly lineTo: ReturnType<typeof vi.fn>;
   readonly closePath: ReturnType<typeof vi.fn>;
   readonly beginPath: ReturnType<typeof vi.fn>;
+  readonly rect: ReturnType<typeof vi.fn>;
+  readonly setLineDash: ReturnType<typeof vi.fn>;
+  readonly arc: ReturnType<typeof vi.fn>;
+  readonly fillText: ReturnType<typeof vi.fn>;
   readonly fillStyles: string[];
 }
 
@@ -34,6 +38,10 @@ const mockContext = (): IMockContext => {
   const moveTo = vi.fn();
   const lineTo = vi.fn();
   const closePath = vi.fn();
+  const rect = vi.fn();
+  const setLineDash = vi.fn();
+  const arc = vi.fn();
+  const fillText = vi.fn();
   const fill = vi.fn((rule?: CanvasFillRule) => {
     fillCalls.push(rule ?? 'nonzero');
     fillStyles.push(currentFillStyle);
@@ -47,18 +55,24 @@ const mockContext = (): IMockContext => {
     save: vi.fn(),
     restore: vi.fn(),
     beginPath,
-    rect: vi.fn(),
+    rect,
     clip: vi.fn(),
     scale: vi.fn(),
     moveTo,
     lineTo,
     closePath,
+    setLineDash,
+    arc,
+    fillText,
     fill,
     stroke,
     lineWidth: 1,
     lineJoin: 'miter',
     globalAlpha: 1,
     strokeStyle: '',
+    font: '',
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
     get fillStyle() {
       return currentFillStyle;
     },
@@ -80,6 +94,10 @@ const mockContext = (): IMockContext => {
     lineTo,
     closePath,
     beginPath,
+    rect,
+    setLineDash,
+    arc,
+    fillText,
     fillStyles,
   };
 };
@@ -230,6 +248,8 @@ describe('createMonolithPainter', () => {
       {
         masks: sampleMasks(0),
         visibleLayers: {
+          axes: true,
+          plan_roi: true,
           slab: false,
           slab_hole: false,
           wall: true,
@@ -258,5 +278,117 @@ describe('createMonolithPainter', () => {
     expect(painter.touches(PLACEMENT, 1, [{ x: 250, y: 120, width: 60, height: 60 }])).toBe(true);
     // Область далеко за пределами листа
     expect(painter.touches(PLACEMENT, 1, [{ x: 0, y: 0, width: 20, height: 20 }])).toBe(false);
+  });
+
+  it('рисует область плана plan_roi пунктиром без повторного поворота и учитывает её в touches', () => {
+    const mock = mockContext();
+    const masks: CadMonolithSheetMasksRead = {
+      ...sampleMasks(90),
+      elements: [],
+      plan_regions_norm: [[0.1, 0.2, 0.6, 0.8]],
+    };
+    const painter = createMonolithPainter(
+      { masks, visibleLayers: DEFAULT_MONOLITH_VISIBLE_LAYERS },
+      { clear: true },
+    );
+
+    painter.paint(mock.context, PLACEMENT, 1, null);
+
+    expect(mock.setLineDash).toHaveBeenCalledWith([6, 4]);
+    expect(mock.setLineDash).toHaveBeenLastCalledWith([]);
+    // x = 100 + 0.1*800 = 180, y = 50 + 0.2*400 = 130, w = 0.5*800 = 400, h = 0.6*400 = 240
+    expect(mock.rect).toHaveBeenCalledTimes(1);
+    const [rx, ry, rw, rh] = mock.rect.mock.calls[0] as [number, number, number, number];
+    expect(rx).toBeCloseTo(180, 6);
+    expect(ry).toBeCloseTo(130, 6);
+    expect(rw).toBeCloseTo(400, 6);
+    expect(rh).toBeCloseTo(240, 6);
+    expect(mock.strokeCalls).toBe(1);
+    expect(painter.touches(PLACEMENT, 1, [{ x: 200, y: 150, width: 40, height: 40 }])).toBe(true);
+    expect(painter.touches(PLACEMENT, 1, [{ x: 0, y: 0, width: 20, height: 20 }])).toBe(false);
+  });
+
+  it('рисует координатную сетку осей (rotation_deg=0 и 90), сбрасывает пунктир и скрывает подписи на мелких превью', () => {
+    const mock = mockContext();
+    const masksRot0: CadMonolithSheetMasksRead = {
+      ...sampleMasks(0),
+      elements: [],
+      window_pt: [100, 50, 900, 450],
+      axes: {
+        rotation_deg: 0,
+        x_pt: { '1': 200, '2': 800 },
+        y_pt: { А: 100, Б: 400 },
+      },
+    };
+    const painter = createMonolithPainter(
+      { masks: masksRot0, visibleLayers: DEFAULT_MONOLITH_VISIBLE_LAYERS },
+      { clear: false },
+    );
+
+    painter.paint(mock.context, PLACEMENT, 1, null);
+
+    expect(mock.setLineDash).toHaveBeenCalledWith([8, 4, 2, 4]);
+    expect(mock.setLineDash).toHaveBeenLastCalledWith([]);
+    // 4 оси -> 4 кружка и 4 подписи
+    expect(mock.arc).toHaveBeenCalledTimes(4);
+    expect(mock.fillText).toHaveBeenCalledTimes(4);
+    expect(mock.fillText.mock.calls.map((c) => c[0])).toEqual(['1', '2', 'А', 'Б']);
+    expect(painter.touches(PLACEMENT, 1, [{ x: 250, y: 120, width: 40, height: 40 }])).toBe(true);
+
+    // При мелкой ширине (< 200 px) кружки и подписи не рисуются
+    const smallMock = mockContext();
+    painter.paint(smallMock.context, { ...PLACEMENT, width: 150, height: 75 }, 1, null);
+    expect(smallMock.arc).not.toHaveBeenCalled();
+    expect(smallMock.fillText).not.toHaveBeenCalled();
+
+    // При rotation=90 и axes.rotation_deg=90 x_pt идёт вдоль MediaBox y (визуально вертикальная линия)
+    const rot90Mock = mockContext();
+    const masksRot90: CadMonolithSheetMasksRead = {
+      ...sampleMasks(90),
+      page_size_pt: [2000, 1000],
+      elements: [],
+      window_pt: [100, 200, 900, 1800],
+      axes: {
+        rotation_deg: 90,
+        x_pt: { '1': 1000 },
+        y_pt: { А: 500 },
+      },
+    };
+    const rot90Painter = createMonolithPainter(
+      { masks: masksRot90, visibleLayers: DEFAULT_MONOLITH_VISIBLE_LAYERS },
+      { clear: false },
+    );
+    rot90Painter.paint(rot90Mock.context, PLACEMENT, 1, null);
+    // Для оси '1' при y=1000, pageWidth=2000: u = (2000 - 1000)/2000 = 0.5 -> screen x = 100 + 0.5*800 = 500
+    expect(rot90Mock.moveTo).toHaveBeenCalledWith(500, expect.any(Number));
+    expect(rot90Mock.lineTo).toHaveBeenCalledWith(500, expect.any(Number));
+    // Для оси 'А' при x=500, pageHeight=1000: v = 500/1000 = 0.5 -> screen y = 50 + 0.5*400 = 250
+    expect(rot90Mock.moveTo).toHaveBeenCalledWith(expect.any(Number), 250);
+    expect(rot90Mock.lineTo).toHaveBeenCalledWith(expect.any(Number), 250);
+  });
+
+  it('скрывает axes и plan_roi при отключении их в visibleLayers', () => {
+    const mock = mockContext();
+    const masks: CadMonolithSheetMasksRead = {
+      ...sampleMasks(0),
+      elements: [],
+      plan_regions_norm: [[0.1, 0.1, 0.9, 0.9]],
+      axes: { rotation_deg: 0, x_pt: { '1': 200 }, y_pt: { А: 100 } },
+    };
+    const painter = createMonolithPainter(
+      {
+        masks,
+        visibleLayers: {
+          ...DEFAULT_MONOLITH_VISIBLE_LAYERS,
+          axes: false,
+          plan_roi: false,
+        },
+      },
+      { clear: false },
+    );
+
+    painter.paint(mock.context, PLACEMENT, 1, null);
+    expect(mock.strokeCalls).toBe(0);
+    expect(painter.touches(PLACEMENT, 1, [{ x: 100, y: 50, width: 800, height: 400 }])).toBe(false);
   });
 });

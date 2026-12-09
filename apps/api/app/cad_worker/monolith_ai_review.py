@@ -255,6 +255,10 @@ def _build_prompt(*, iteration: int, max_iterations: int) -> str:
         "плиты) и ложно распознанные элементы (штамп, легенда, текст, оси, выноски, мусор).\n\n"
         "Правила ответа:\n"
         "- Не вычисляй физические величины (метры, м², объёмы): их считает только движок.\n"
+        "- В summary.json могут быть переданы axes (координатная сетка осей X/Y), "
+        "plan_regions_norm (рамки планов из распознавания) и legend_notes (легенда/примечания).\n"
+        "- Игнорируй штамп, таблицы и выноски вне plan_regions_norm; ориентируйся по осям "
+        "и легенде.\n"
         "- Для каждой находки укажи bbox_norm = [u0, v0, u1, v1] в долях изображения [0.0, 1.0] "
         "от левого верхнего угла (u слева направо, v сверху вниз, u1 > u0, v1 > v0).\n"
         "- Типы kind: missing_wall, missing_column, missing_core, slab_gap, false_element.\n"
@@ -335,6 +339,16 @@ def _review_model(settings: Settings) -> str:
     return AI_LOOP_MODELS[0]
 
 
+def resolve_monolith_ai_pilot(project_id: uuid.UUID, settings: Settings) -> tuple[str, str] | None:
+    """Вернуть `(ssh_config, model)` для ИИ-вызовов монолита или `None`, если не настроено."""
+    if not is_project_allowed_for_ai_review(project_id, settings):
+        return None
+    ssh_config = settings.cad_review_ssh_config.strip()
+    if not ssh_config:
+        return None
+    return ssh_config, _review_model(settings)
+
+
 async def run_monolith_ai_review(
     clean_png: Path,
     overlay_png: Path,
@@ -349,13 +363,12 @@ async def run_monolith_ai_review(
 
     Возвращает `None` (мягкий пропуск), если `settings.cad_review_ssh_config` не задан.
     """
-    ssh_config = settings.cad_review_ssh_config.strip()
-    if not ssh_config:
+    pilot = resolve_monolith_ai_pilot(project_id, settings)
+    if pilot is None:
         return None
-    _ = project_id
+    ssh_config, model = pilot
 
     timeout = int(settings.cad_ai_timeout_seconds)
-    model = _review_model(settings)
     tar_bytes = build_review_tar(
         clean_png,
         overlay_png,

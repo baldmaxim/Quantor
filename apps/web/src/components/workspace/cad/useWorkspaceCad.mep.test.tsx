@@ -87,26 +87,78 @@ vi.mock('@/lib/cad/zones-queries', () => ({
 }));
 vi.mock('@/lib/cad/sections-queries', () => ({
   useCadSections: () => ({ data: undefined, isError: false, error: null, refetch: vi.fn() }),
-  useStartCadSections: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
-  useDecideCadSectionLevels: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useStartCadSections: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useDecideCadSectionLevels: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/facades-queries', () => ({
   useCadFacades: () => ({ data: undefined, isError: false, error: null, refetch: vi.fn() }),
-  useStartCadFacades: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
-  useDecideCadFacadeViews: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useStartCadFacades: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useDecideCadFacadeViews: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/monolith-queries', () => ({
   useCadMonolithSheets: () => ({ data: undefined, isPending: false, isError: false, error: null }),
-  useCadMonolithSheetMasks: () => ({ data: undefined, isPending: false, isError: false, error: null }),
-  useUpdateCadMonolithSheet: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useCadMonolithSheetMasks: () => ({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useUpdateCadMonolithSheet: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useCreateCadMonolithJob: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/style-profile-queries', () => ({
   useStyleProfile: () => {
     return { data: undefined, isError: false, error: null, refetch: vi.fn() };
   },
-  useCreateStylePreview: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useCreateStylePreview: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useStylePreviewJob: () => ({ data: undefined, isError: false, error: null }),
-  useAcceptStylePreview: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useAcceptStylePreview: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/finishes-queries', () => ({
   useCadFinishTemplates: () => ({ data: undefined }),

@@ -1,0 +1,12 @@
+{
+  "name": "quantor-orchestrator",
+  "displayName": "Quantor Orchestrator",
+  "version": "1.0.0",
+  "description": "Multi-agent orchestration, role-based model routing, verification workflows, safety hooks, and /teamwork bridge for the Quantor monorepo.",
+  "author": "Quantor Team",
+  "suggestedPrompts": [
+    "Запусти многоосевое ревью текущих изменений через workflow review_gate",
+    "Сделай разведку архитектуры нужного модуля через quantor-scout и составь план ТЗ",
+    "Прогони проверки lint, typecheck и test через quantor-checker"
+  ]
+}

@@ -1,7 +1,6 @@
 'use client';
 
 import type { CadMonolithSheetRead } from '@quantor/api-client';
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cadErrorText } from '@/lib/cad/errors';
@@ -12,8 +11,6 @@ import {
   type MonolithLayerKey,
 } from '@/lib/cad/monolith-painter';
 import {
-  cadMonolithSheetMasksKey,
-  isMonolithJobActive,
   useCadMonolithSheetMasks,
   useCadMonolithSheets,
   useCreateCadMonolithJob,
@@ -58,11 +55,10 @@ export const useWorkspaceCadMonolith = ({
     DEFAULT_MONOLITH_VISIBLE_LAYERS,
   );
 
-  const queryClient = useQueryClient();
   const sheetsQuery = useCadMonolithSheets(projectId, revisionId, load);
   const monolithPageIndex = pageIndex !== null ? pageIndex + 1 : null;
   const latestJob = sheetsQuery.data?.latest_job ?? null;
-  const jobActive = isMonolithJobActive(latestJob?.status);
+  const jobActive = latestJob?.status === 'queued' || latestJob?.status === 'running';
 
   const sheetsByPageIndex = useMemo<ReadonlyMap<number, CadMonolithSheetRead>>(() => {
     const map = new Map<number, CadMonolithSheetRead>();
@@ -77,8 +73,12 @@ export const useWorkspaceCadMonolith = ({
     [sheetsByPageIndex, pageIndex],
   );
 
-  const shouldLoadMasks =
-    load && revisionId !== null && currentSheet !== null && currentSheet.has_masks;
+  const hasOverlayData =
+    currentSheet !== null &&
+    (currentSheet.has_masks ||
+      Boolean(currentSheet.has_axes) ||
+      Boolean(currentSheet.has_plan_region));
+  const shouldLoadMasks = load && revisionId !== null && hasOverlayData;
 
   const masksQuery = useCadMonolithSheetMasks(
     projectId,
@@ -115,20 +115,26 @@ export const useWorkspaceCadMonolith = ({
       prevVersion.updatedAt !== currentSheet.updated_at;
 
     if (jobFinished || sheetUpdated) {
-      void queryClient.invalidateQueries({
-        queryKey: cadMonolithSheetMasksKey(projectId, revisionId, currentSheet.page_index),
-      });
+      void masksQuery.refetch();
     }
-  }, [jobActive, projectId, revisionId, currentSheet, queryClient]);
+  }, [jobActive, revisionId, currentSheet, masksQuery.refetch]);
 
   const layerCounts = useMemo<Readonly<Record<MonolithLayerKey, number>>>(() => {
     const counts: Record<MonolithLayerKey, number> = {
+      axes: 0,
+      plan_roi: 0,
       slab: 0,
       slab_hole: 0,
       wall: 0,
       column: 0,
       other: 0,
     };
+    if (masksQuery.data?.axes) {
+      counts.axes =
+        Object.keys(masksQuery.data.axes.x_pt ?? {}).length +
+        Object.keys(masksQuery.data.axes.y_pt ?? {}).length;
+    }
+    counts.plan_roi = masksQuery.data?.plan_regions_norm?.length ?? 0;
     for (const el of masksQuery.data?.elements ?? []) {
       counts[classifyMonolithLayer(el.element_class)] += 1;
     }
@@ -137,7 +143,13 @@ export const useWorkspaceCadMonolith = ({
 
   const paintData = useMemo<IMonolithPaintData | null>(() => {
     if (!visible || currentSheet === null || !masksQuery.data) return null;
-    if (masksQuery.data.elements.length === 0) return null;
+    const axesCount =
+      Object.keys(masksQuery.data.axes?.x_pt ?? {}).length +
+      Object.keys(masksQuery.data.axes?.y_pt ?? {}).length;
+    const planRegionsCount = masksQuery.data.plan_regions_norm?.length ?? 0;
+    if (masksQuery.data.elements.length === 0 && axesCount === 0 && planRegionsCount === 0) {
+      return null;
+    }
     return {
       masks: masksQuery.data,
       visibleLayers: layers,
@@ -158,7 +170,7 @@ export const useWorkspaceCadMonolith = ({
     },
     layerCounts,
     masks: masksQuery.data ?? null,
-    masksLoading: currentSheet.has_masks && masksQuery.isPending,
+    masksLoading: hasOverlayData && masksQuery.isPending,
     masksError: masksQuery.isError ? cadErrorText(masksQuery.error) : null,
     updating: updateMutation.isPending,
     updateError: updateMutation.isError ? cadErrorText(updateMutation.error) : null,
@@ -174,17 +186,19 @@ export const useWorkspaceCadMonolith = ({
     launchError: createJobMutation.isError ? cadErrorText(createJobMutation.error) : null,
     onRefineWithAi: () => {
       createJobMutation.mutate({
+        stage_mode: 'ai_review',
+        run_ai_review: true,
         page_indexes: [currentSheet.page_index],
         force: true,
-        run_ai_review: true,
         max_iterations: 3,
       });
     },
     onRecomputeSheet: () => {
       createJobMutation.mutate({
+        stage_mode: 'apply_profile',
+        run_ai_review: false,
         page_indexes: [currentSheet.page_index],
         force: true,
-        run_ai_review: false,
       });
     },
   };

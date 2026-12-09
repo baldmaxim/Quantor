@@ -17,6 +17,8 @@ import {
 } from '@/lib/cad/monolith-queries';
 import { errorMessage, extractCode, extractMessage } from '@/lib/errors';
 
+import { CadMonolithStagesBar } from './CadMonolithStagesBar';
+
 export interface ICadMonolithSectionProps {
   readonly projectId: string;
   readonly revisionId: string;
@@ -175,9 +177,7 @@ const formatCompactArea = (area: number): string => {
  * например, `плита 1862 м² · 22 кол · 2 ядра`.
  */
 export const monolithCompactSummary = (sheet: CadMonolithSheetRead): string => {
-  const keys = Array.from(
-    new Set([...Object.keys(sheet.areas_m2), ...Object.keys(sheet.counts)]),
-  );
+  const keys = Array.from(new Set([...Object.keys(sheet.areas_m2), ...Object.keys(sheet.counts)]));
   const parts: string[] = [];
 
   for (const key of keys) {
@@ -243,8 +243,7 @@ const ELEMENT_CLASS_LABELS: Readonly<Record<string, string>> = {
   core: 'Ядра',
 };
 
-const formatArea = (area: number): string =>
-  area >= 100 ? area.toFixed(1) : area.toFixed(2);
+const formatArea = (area: number): string => (area >= 100 ? area.toFixed(1) : area.toFixed(2));
 
 const formatElevation = (elevation: number): string => {
   const sign = elevation > 0 ? '+' : '';
@@ -252,9 +251,7 @@ const formatElevation = (elevation: number): string => {
 };
 
 const formatElementsSummary = (sheet: CadMonolithSheetRead): string => {
-  const keys = Array.from(
-    new Set([...Object.keys(sheet.counts), ...Object.keys(sheet.areas_m2)]),
-  );
+  const keys = Array.from(new Set([...Object.keys(sheet.counts), ...Object.keys(sheet.areas_m2)]));
   const parts: string[] = [];
   for (const key of keys) {
     const count = sheet.counts[key];
@@ -516,29 +513,29 @@ export const CadMonolithMaskPreview: FC<ICadMonolithMaskPreviewProps> = ({
       {masksQuery.data && (
         <>
           <div className="mb-[var(--s-3)] flex flex-wrap items-center gap-[var(--s-3)]">
-            {MASK_LAYERS.filter(
-              (layer) => layer.key !== 'other' || layerCounts.other > 0,
-            ).map((layer) => (
-              <label
-                key={layer.key}
-                className="inline-flex cursor-pointer items-center gap-[var(--s-2)] text-xs text-text select-none"
-              >
-                <input
-                  type="checkbox"
-                  checked={visibleLayers[layer.key]}
-                  onChange={() => toggleLayer(layer.key)}
-                  className="accent-accent"
-                />
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-[10px] w-[10px] rounded-[2px]"
-                  style={{ backgroundColor: MASK_LAYER_BY_KEY[layer.key].swatch }}
-                />
-                <span>
-                  {layer.label} ({layerCounts[layer.key]})
-                </span>
-              </label>
-            ))}
+            {MASK_LAYERS.filter((layer) => layer.key !== 'other' || layerCounts.other > 0).map(
+              (layer) => (
+                <label
+                  key={layer.key}
+                  className="inline-flex cursor-pointer items-center gap-[var(--s-2)] text-xs text-text select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={visibleLayers[layer.key]}
+                    onChange={() => toggleLayer(layer.key)}
+                    className="accent-accent"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-[10px] w-[10px] rounded-[2px]"
+                    style={{ backgroundColor: MASK_LAYER_BY_KEY[layer.key].swatch }}
+                  />
+                  <span>
+                    {layer.label} ({layerCounts[layer.key]})
+                  </span>
+                </label>
+              ),
+            )}
           </div>
 
           <canvas
@@ -620,7 +617,10 @@ export const CadMonolithJobControls: FC<ICadMonolithJobControlsProps> = ({
       {createJobMutation.isError && (
         <p role="alert" className="m-0 text-xs text-danger [overflow-wrap:anywhere]">
           Не удалось запустить монолит КР:{' '}
-          {errorMessage(extractCode(createJobMutation.error), extractMessage(createJobMutation.error))}
+          {errorMessage(
+            extractCode(createJobMutation.error),
+            extractMessage(createJobMutation.error),
+          )}
         </p>
       )}
     </div>
@@ -705,6 +705,13 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
         revisionId={revisionId}
         hasSheets={summary.total_sheets > 0}
         latestJob={latestJob}
+        className="mb-[var(--s-3)]"
+      />
+
+      <CadMonolithStagesBar
+        projectId={projectId}
+        revisionId={revisionId}
+        data={summary}
         className={sheets.length > 0 ? 'mb-[var(--s-3)]' : undefined}
       />
 
@@ -734,7 +741,19 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
                     )}
                   >
                     <td className="px-[var(--s-3)] py-[var(--s-2)] align-top">
-                      <div className="font-medium text-text">Лист {sheet.page_index}</div>
+                      <div className="flex flex-wrap items-center gap-[var(--s-1)]">
+                        <span className="font-medium text-text">Лист {sheet.page_index}</span>
+                        {sheet.has_axes && (
+                          <StatusBadge tone="accent" dot={false}>
+                            Оси
+                          </StatusBadge>
+                        )}
+                        {sheet.has_plan_region && (
+                          <StatusBadge tone="neutral" dot={false}>
+                            ROI
+                          </StatusBadge>
+                        )}
+                      </div>
                       {sheet.title && (
                         <div className="text-micro text-muted [overflow-wrap:anywhere]">
                           {sheet.title}
@@ -774,9 +793,7 @@ export const CadMonolithSection: FC<ICadMonolithSectionProps> = ({ projectId, re
                         variant={isSelected ? 'default' : 'ghost'}
                         compact
                         disabled={!sheet.has_masks}
-                        onClick={() =>
-                          setSelectedPageIndex(isSelected ? null : sheet.page_index)
-                        }
+                        onClick={() => setSelectedPageIndex(isSelected ? null : sheet.page_index)}
                       >
                         {isSelected ? 'Скрыть' : 'Предпросмотр'}
                       </Button>

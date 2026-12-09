@@ -28,11 +28,16 @@ const stepsOf = (
     jobId: null,
   }));
 
-const items = () => within(screen.getByRole('list', { name: 'Шаги конвейера' })).getAllByRole('listitem');
+const items = () =>
+  within(screen.getByRole('list', { name: 'Шаги конвейера' })).getAllByRole('listitem');
 
 describe('PipelineStepper', () => {
   it('шесть шагов, 3D DXF в дорожке нет', () => {
-    render(<PipelineStepper steps={stepsOf(['done', 'done', 'running', 'todo', 'blocked', 'blocked', 'todo'])} />);
+    render(
+      <PipelineStepper
+        steps={stepsOf(['done', 'done', 'running', 'todo', 'blocked', 'blocked', 'todo'])}
+      />,
+    );
     expect(items()).toHaveLength(6);
     expect(screen.queryByText('3D DXF')).not.toBeInTheDocument();
   });
@@ -54,12 +59,20 @@ describe('PipelineStepper', () => {
   });
 
   it('все шаги готовы или пропущены: текущего нет', () => {
-    render(<PipelineStepper steps={stepsOf(['done', 'done', 'skipped', 'skipped', 'skipped', 'skipped', 'todo'])} />);
+    render(
+      <PipelineStepper
+        steps={stepsOf(['done', 'done', 'skipped', 'skipped', 'skipped', 'skipped', 'todo'])}
+      />,
+    );
     expect(items().some((item) => item.hasAttribute('aria-current'))).toBe(false);
   });
 
   it('слово состояния для чтения с экрана у каждого шага', () => {
-    render(<PipelineStepper steps={stepsOf(['done', 'failed', 'review', 'todo', 'blocked', 'skipped', 'todo'])} />);
+    render(
+      <PipelineStepper
+        steps={stepsOf(['done', 'failed', 'review', 'todo', 'blocked', 'skipped', 'todo'])}
+      />,
+    );
     const words = items().map((item) => within(item).getByText(/^: /).textContent);
     expect(words).toEqual([
       ': готово',
@@ -72,17 +85,25 @@ describe('PipelineStepper', () => {
   });
 
   it('человеческие шаги помечены для чтения с экрана', () => {
-    render(<PipelineStepper steps={stepsOf(['todo', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'])} />);
+    render(
+      <PipelineStepper
+        steps={stepsOf(['todo', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'])}
+      />,
+    );
     const marked = items().filter((item) => within(item).queryByText(/действие человека/));
     expect(marked.map((item) => item.getAttribute('title')?.split(':')[0])).toEqual([
-      'Калибровка',
-      'Одобрение',
+      'Масштаб / Оси',
+      'Приёмка',
       'Трассы',
     ]);
   });
 
   it('линия перед шагом заполнена, если предыдущий готов', () => {
-    render(<PipelineStepper steps={stepsOf(['done', 'done', 'todo', 'blocked', 'blocked', 'blocked', 'blocked'])} />);
+    render(
+      <PipelineStepper
+        steps={stepsOf(['done', 'done', 'todo', 'blocked', 'blocked', 'blocked', 'blocked'])}
+      />,
+    );
     const connector = (index: number) =>
       items()[index]?.querySelector('span[aria-hidden="true"]') as HTMLElement | null;
     expect(connector(0)).toBeNull();

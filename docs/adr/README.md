@@ -58,4 +58,5 @@ ADR не переписываются задним числом. Если реш
 | [0054](0054-vhod-ii-chatov-v-mcp-po-oauth.md)                                 | Вход ИИ-чатов (Claude, ChatGPT) в MCP портала по OAuth 2.1                                   | принято                |
 | [0055](0055-ii-petlya-obvodki-i-zapolnenie-vor.md)                            | ИИ-петля обводки и автозаполнение ВОР Заказчика в пилоте CAD                                 | черновик               |
 | [0056](0056-zamknutaya-sistema-avtouluchsheniya-obvodki.md)                   | Замкнутая система автоулучшения обводки CAD/AI                                               | принято                |
-| [0057](0057-avtomaticheskaya-obvodka-bez-ruchnyh-shagov.md)                   | Автоматическая обводка стен без ручных шагов: паспорт, планы, масштаб, протокол по id         | принято                |
+| [0057](0057-avtomaticheskaya-obvodka-bez-ruchnyh-shagov.md)                   | Автоматическая обводка стен без ручных шагов: паспорт, планы, масштаб, протокол по id        | принято                |
+| [0058](0058-poetapnaya-baza-i-maskirovanie-monolita.md)                       | Поэтапная координатная база, объектный шаблон и маскирование монолита КР                     | принято                |

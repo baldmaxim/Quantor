@@ -100,3 +100,9 @@ plangeom_example_*.json
 plangeom_fields.txt
 /tools/building_model/out/
 deploy/cad-engine/
+
+# --- Local runtime and private pilot artifacts ---
+/.quantor-run/
+/apps/web/quantor-debug.png
+/apps/api/uv.lock
+/docs/building-model/znaki-outline-review-pilot.md

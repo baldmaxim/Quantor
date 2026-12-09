@@ -1,0 +1,420 @@
+"""Юнит- и интеграционные тесты чтения `Region` и ROI-фильтрации монолита КР (ADR-0008)."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cad_worker import monolith_ai_review
+from app.contracts.cad_monolith import (
+    MonolithDiagnosticsFile,
+    MonolithElementFile,
+    MonolithPageFile,
+    MonolithSheetMeta,
+    MonolithTotalFile,
+)
+from app.core.workspace import DEV_WORKSPACE_ID
+from app.domain import DocumentKind, RegionShape
+from app.models import Document, DocumentRevision, Project, Region, Sheet
+from app.services.cad_monolith_regions import (
+    SheetRegionContext,
+    classify_sheet_regions,
+    filter_page_elements_by_regions,
+    load_revision_region_contexts,
+    normalize_point_from_mediabox,
+)
+
+
+def _rect_poly(x0: float, y0: float, x1: float, y1: float) -> list[list[list[list[float]]]]:
+    return [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]
+
+
+def _make_page(
+    *,
+    elements: list[MonolithElementFile],
+    page_size_pt: list[float] | None = None,
+    rotation: int = 0,
+) -> MonolithPageFile:
+    totals: dict[str, MonolithTotalFile] = {}
+    for el in elements:
+        prev = totals.get(el.element_class)
+        n = (prev.n if prev else 0) + 1
+        area: float | None
+        if el.area_m2 is not None:
+            area = (prev.area_m2 if prev and prev.area_m2 is not None else 0.0) + el.area_m2
+        else:
+            area = prev.area_m2 if prev else None
+        totals[el.element_class] = MonolithTotalFile(n=n, area_m2=area)
+    return MonolithPageFile(
+        page=1,
+        status="ok",
+        sheet=MonolithSheetMeta(kind="vertical", mode="vector_hatch", title="План"),
+        elements=elements,
+        totals=totals,
+        diagnostics=MonolithDiagnosticsFile(
+            page_size_pt=[1000.0, 500.0] if page_size_pt is None else page_size_pt,
+            rotation=rotation,
+        ),
+    )
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_normalize_point_matches_inverse_of_denormalize(rotation: int) -> None:
+    size = [1000.0, 500.0]
+    x0, y0, x1, y1 = 120.0, 80.0, 420.0, 260.0
+    ua, va = normalize_point_from_mediabox(x0, y0, size, rotation)
+    ub, vb = normalize_point_from_mediabox(x1, y1, size, rotation)
+    bbox_norm = [min(ua, ub), min(va, vb), max(ua, ub), max(va, vb)]
+    restored = monolith_ai_review.denormalize_bbox_to_mediabox(bbox_norm, size, rotation)
+    assert restored == pytest.approx([x0, y0, x1, y1])
+
+
+def test_normalize_point_rejects_invalid_inputs() -> None:
+    with pytest.raises(ValueError):
+        normalize_point_from_mediabox(10.0, 10.0, [1000.0], 0)
+    with pytest.raises(ValueError):
+        normalize_point_from_mediabox(10.0, 10.0, [0.0, 500.0], 0)
+    with pytest.raises(ValueError):
+        normalize_point_from_mediabox(float("nan"), 10.0, [1000.0, 500.0], 0)
+    with pytest.raises(ValueError):
+        normalize_point_from_mediabox(10.0, 10.0, [1000.0, 500.0], 45)
+
+
+def test_filter_elements_fallbacks_when_context_or_geometry_missing() -> None:
+    el = MonolithElementFile(
+        id="w1",
+        **{"class": "wall"},
+        area_m2=5.0,
+        polygons_pt=_rect_poly(100, 100, 200, 150),
+    )
+    page = _make_page(elements=[el])
+    same, removed = filter_page_elements_by_regions(page, None)
+    assert same is page and removed == 0
+
+    empty_ctx = SheetRegionContext(1, [], [], [])
+    same2, removed2 = filter_page_elements_by_regions(page, empty_ctx)
+    assert same2 is page and removed2 == 0
+
+    bad_size_page = _make_page(elements=[el], page_size_pt=[0.0, 500.0])
+    ctx = SheetRegionContext(1, [[0.1, 0.1, 0.8, 0.8]], [[0.8, 0.8, 1.0, 1.0]], [])
+    same3, removed3 = filter_page_elements_by_regions(bad_size_page, ctx)
+    assert same3 is bad_size_page and removed3 == 0
+
+
+def test_filter_elements_drops_stamp_and_outside_plan_and_recomputes_totals() -> None:
+    # Page size 1000 x 500, rotation=0 -> u = x/1000, v = y/500.
+    wall_in_plan = MonolithElementFile(
+        id="w_in",
+        **{"class": "wall"},
+        area_m2=10.5,
+        polygons_pt=_rect_poly(200, 100, 400, 200),  # [0.2, 0.2, 0.4, 0.4]
+    )
+    wall_in_pad = MonolithElementFile(
+        id="w_pad",
+        **{"class": "wall"},
+        area_m2=2.25,
+        polygons_pt=_rect_poly(80, 100, 95, 150),  # u in [0.08, 0.095], plan starts at 0.10
+    )
+    col_in_stamp = MonolithElementFile(
+        id="c_stamp",
+        **{"class": "column"},
+        area_m2=0.5,
+        polygons_pt=_rect_poly(850, 420, 950, 480),  # [0.85, 0.84, 0.95, 0.96] -> stamp
+    )
+    col_outside = MonolithElementFile(
+        id="c_out",
+        **{"class": "column"},
+        area_m2=0.4,
+        polygons_pt=_rect_poly(10, 10, 30, 30),  # [0.01, 0.02, 0.03, 0.06] -> outside plan+pad
+    )
+    # Элемент на границе плана и таблицы, >50% внутри плана -> защищён от исключения.
+    protected_wall = MonolithElementFile(
+        id="w_prot",
+        **{"class": "wall"},
+        area_m2=4.0,
+        polygons_pt=_rect_poly(600, 100, 750, 200),  # [0.60, 0.20, 0.75, 0.40]
+    )
+
+    ctx = SheetRegionContext(
+        page_number=1,
+        plan_regions_norm=[[0.10, 0.10, 0.70, 0.80]],
+        exclude_regions_norm=[
+            [0.80, 0.80, 1.00, 1.00],  # stamp
+            # таблица пересекает край protected_wall (перекрытие с планом 0.67 >= 0.3)
+            [0.67, 0.15, 0.80, 0.45],
+        ],
+        legend_notes=[],
+    )
+    page = _make_page(
+        elements=[wall_in_plan, wall_in_pad, col_in_stamp, col_outside, protected_wall]
+    )
+
+    filtered, removed = filter_page_elements_by_regions(page, ctx, plan_pad=0.02)
+    assert removed == 2
+    assert [el.id for el in filtered.elements] == ["w_in", "w_pad", "w_prot"]
+    assert set(filtered.totals) == {"wall"}
+    assert filtered.totals["wall"].n == 3
+    assert filtered.totals["wall"].area_m2 == pytest.approx(16.75)
+
+
+def test_filter_elements_respects_page_rotation() -> None:
+    # Page size [1000, 500], rotation=90: u = (1000 - y)/1000, v = x/500.
+    # Point (100..200, 600..700) -> u in [0.3, 0.4], v in [0.2, 0.4] (inside plan).
+    # Point (400..450, 50..150) -> u in [0.85, 0.95], v in [0.8, 0.9] (inside stamp).
+    in_plan = MonolithElementFile(
+        id="el_ok",
+        **{"class": "wall"},
+        area_m2=8.0,
+        polygons_pt=_rect_poly(100, 600, 200, 700),
+    )
+    in_stamp = MonolithElementFile(
+        id="el_stamp",
+        **{"class": "wall"},
+        area_m2=1.0,
+        polygons_pt=_rect_poly(400, 50, 450, 150),
+    )
+    page = _make_page(elements=[in_plan, in_stamp], page_size_pt=[1000.0, 500.0], rotation=90)
+    ctx = SheetRegionContext(
+        page_number=1,
+        plan_regions_norm=[[0.1, 0.1, 0.7, 0.7]],
+        exclude_regions_norm=[[0.8, 0.75, 1.0, 1.0]],
+        legend_notes=[],
+    )
+    filtered, removed = filter_page_elements_by_regions(page, ctx)
+    assert removed == 1
+    assert [el.id for el in filtered.elements] == ["el_ok"]
+    assert filtered.totals["wall"].n == 1
+    assert filtered.totals["wall"].area_m2 == pytest.approx(8.0)
+
+
+def test_classify_sheet_regions_unit_without_db() -> None:
+    regions = [
+        Region(
+            sheet_id=uuid.uuid4(),
+            external_block_id="img_plan",
+            block_type="image",
+            shape_type=RegionShape.RECTANGLE,
+            coords_norm=[0.05, 0.05, 0.70, 0.80],
+            raw_content_md="Схема расположения плит перекрытия",
+            legacy_metadata={"type": "план"},
+        ),
+        Region(
+            sheet_id=uuid.uuid4(),
+            external_block_id="img_sec",
+            block_type="image",
+            shape_type=RegionShape.RECTANGLE,
+            coords_norm=[0.72, 0.05, 0.95, 0.35],
+            raw_content_md="Узел А (деталь)",
+            legacy_metadata={},
+        ),
+        Region(
+            sheet_id=uuid.uuid4(),
+            external_block_id="stamp",
+            block_type="stamp",
+            shape_type=RegionShape.RECTANGLE,
+            coords_norm=[0.75, 0.82, 0.99, 0.99],
+            raw_content_md="Бетон В25",
+            legacy_metadata={},
+        ),
+        Region(
+            sheet_id=uuid.uuid4(),
+            external_block_id="tbl_leg",
+            block_type="table",
+            shape_type=RegionShape.RECTANGLE,
+            coords_norm=[0.72, 0.40, 0.98, 0.78],
+            raw_content_md="Условные обозначения: стены монолитные t=200\x00",
+            legacy_metadata={},
+        ),
+        Region(
+            sheet_id=uuid.uuid4(),
+            external_block_id="bad_coords",
+            block_type="image",
+            shape_type=RegionShape.RECTANGLE,
+            coords_norm=[0.9, 0.1, 0.2, 0.5],
+            raw_content_md="План",
+            legacy_metadata={},
+        ),
+    ]
+    ctx = classify_sheet_regions(1, regions)
+    assert ctx.plan_regions_norm == [[0.05, 0.05, 0.70, 0.80]]
+    assert len(ctx.exclude_regions_norm) == 3
+    assert len(ctx.legend_notes) == 1
+    assert "\x00" not in ctx.legend_notes[0]
+
+    # Fallback на крупнейший image >= 0.15 при отсутствии явных ключевых слов плана.
+    fallback_ctx = classify_sheet_regions(
+        2,
+        [
+            Region(
+                sheet_id=uuid.uuid4(),
+                external_block_id="small",
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.0, 0.0, 0.2, 0.2],
+                raw_content_md="",
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=uuid.uuid4(),
+                external_block_id="big",
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.1, 0.1, 0.8, 0.8],
+                raw_content_md="",
+                legacy_metadata={},
+            ),
+        ],
+    )
+    assert fallback_ctx.plan_regions_norm == [[0.1, 0.1, 0.8, 0.8]]
+
+
+async def test_load_revision_region_contexts_classifies_regions_read_only(
+    db_session: AsyncSession,
+) -> None:
+    project = Project(workspace_id=DEV_WORKSPACE_ID, name="КР Регионы")
+    db_session.add(project)
+    await db_session.flush()
+    doc = Document(
+        project_id=project.id,
+        display_name="kr.pdf",
+        discipline="КР",
+        document_kind=DocumentKind.PDF,
+    )
+    db_session.add(doc)
+    await db_session.flush()
+    revision = DocumentRevision(
+        document_id=doc.id,
+        source_filename="kr.pdf",
+        source_mime="application/pdf",
+        source_size=1024,
+        source_sha256="b" * 64,
+        storage_key=f"test/{uuid.uuid4()}/kr.pdf",
+    )
+    db_session.add(revision)
+    await db_session.flush()
+
+    # Лист 0 (page=1): явный план, разрез (исключить), штамп, таблица-легенда, невалидный bbox.
+    s0 = Sheet(revision_id=revision.id, page_index=0)
+    # Лист 1 (page_number=2): без ключевых слов плана -> fallback на самый крупный image >= 0.15.
+    s1 = Sheet(revision_id=revision.id, page_index=1)
+    db_session.add_all([s0, s1])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b1",
+                ordinal=1,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.05, 0.05, 0.70, 0.80],
+                raw_content_md="Схема расположения вертикальных конструкций",
+                legacy_metadata={"type": "план"},
+            ),
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b2",
+                ordinal=2,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.72, 0.05, 0.95, 0.40],
+                raw_content_md="Разрез 1-1 по стене",
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b3",
+                ordinal=3,
+                block_type="stamp",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.75, 0.82, 0.99, 0.99],
+                raw_content_md="Примечания: бетон B25",  # stamp не должен попадать в legend_notes
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b4",
+                ordinal=4,
+                block_type="table",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.72, 0.45, 0.98, 0.78],
+                raw_content_md="Условные обозначения: стены монолитные t=200 бетон В25",
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b5",
+                ordinal=5,
+                block_type="text",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.1, 0.85, 0.6, 0.95],
+                raw_content_md="Примечания: плита перекрытия h=220 " + ("X" * 500),
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=s0.id,
+                external_block_id="b_bad",
+                ordinal=6,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.8, 0.2, 0.1, 0.5],  # невалидный x0 > x1
+                raw_content_md="План этажа",
+                legacy_metadata={},
+            ),
+            # Лист 2: маленький и крупный image без явных слов плана.
+            Region(
+                sheet_id=s1.id,
+                external_block_id="s1_small",
+                ordinal=1,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.0, 0.0, 0.2, 0.2],  # area = 0.04 < 0.15
+                raw_content_md="логотип",
+                legacy_metadata={},
+            ),
+            Region(
+                sheet_id=s1.id,
+                external_block_id="s1_big",
+                ordinal=2,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.1, 0.1, 0.8, 0.8],  # area = 0.49 >= 0.15
+                raw_content_md="",
+                legacy_metadata={},
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    before_count = await db_session.scalar(select(func.count()).select_from(Region))
+
+    contexts = await load_revision_region_contexts(db_session, revision_id=revision.id)
+    assert sorted(contexts) == [1, 2]
+
+    c1 = contexts[1]
+    assert c1.page_number == 1
+    assert c1.plan_regions_norm == [[0.05, 0.05, 0.70, 0.80]]
+    assert len(c1.exclude_regions_norm) == 3  # разрез + stamp + table
+    assert [0.72, 0.05, 0.95, 0.40] in c1.exclude_regions_norm
+    assert [0.75, 0.82, 0.99, 0.99] in c1.exclude_regions_norm
+    assert [0.72, 0.45, 0.98, 0.78] in c1.exclude_regions_norm
+    assert len(c1.legend_notes) == 2
+    assert all("\x00" not in note for note in c1.legend_notes)
+    assert all(len(note) <= 400 for note in c1.legend_notes)
+    assert any("Условные обозначения" in note for note in c1.legend_notes)
+
+    c2 = contexts[2]
+    assert c2.plan_regions_norm == [[0.1, 0.1, 0.8, 0.8]]
+    assert c2.exclude_regions_norm == []
+
+    # Фильтр по 1-based pages.
+    only_page2 = await load_revision_region_contexts(db_session, revision_id=revision.id, pages=[2])
+    assert list(only_page2) == [2]
+
+    # Таблица regions не изменялась.
+    after_count = await db_session.scalar(select(func.count()).select_from(Region))
+    assert after_count == before_count

@@ -1,0 +1,16 @@
+{
+  "quantor-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/safety_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

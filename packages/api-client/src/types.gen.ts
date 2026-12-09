@@ -4761,6 +4761,50 @@ export type CadMepRoutesCreate = {
 };
 
 /**
+ * CadMonolithAxesRead
+ *
+ * Координатная сетка осей листа для наложения на Canvas2D.
+ */
+export type CadMonolithAxesRead = {
+    /**
+     * Origin X Axis
+     */
+    origin_x_axis?: string | null;
+    /**
+     * Origin Y Axis
+     */
+    origin_y_axis?: string | null;
+    /**
+     * Rotation Deg
+     */
+    rotation_deg?: number;
+    /**
+     * X Mm
+     */
+    x_mm?: {
+        [key: string]: number;
+    };
+    /**
+     * X Pt
+     */
+    x_pt?: {
+        [key: string]: number;
+    };
+    /**
+     * Y Mm
+     */
+    y_mm?: {
+        [key: string]: number;
+    };
+    /**
+     * Y Pt
+     */
+    y_pt?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * CadMonolithJobCreate
  *
  * Постановка задания `cad_monolith`: подмножество страниц (1-based) и принудительный запуск.
@@ -4783,6 +4827,10 @@ export type CadMonolithJobCreate = {
      * Run Ai Review
      */
     run_ai_review?: boolean;
+    /**
+     * Stage Mode
+     */
+    stage_mode?: 'full' | 'axes_only' | 'calibrate_profile' | 'apply_profile' | 'ai_review' | null;
 };
 
 /**
@@ -4824,6 +4872,10 @@ export type CadMonolithJobRead = {
      */
     revision_id: string;
     /**
+     * Stage Mode
+     */
+    stage_mode?: string | null;
+    /**
      * Status
      */
     status: string;
@@ -4860,11 +4912,88 @@ export type CadMonolithMaskElementRead = {
 };
 
 /**
+ * CadMonolithPipelineStagesRead
+ *
+ * Сводка прогресса 4 этапов конвейера монолита КР по ревизии.
+ */
+export type CadMonolithPipelineStagesRead = {
+    /**
+     * Ai Reviewed Pages
+     */
+    ai_reviewed_pages?: number;
+    /**
+     * Approved Pages
+     */
+    approved_pages?: number;
+    /**
+     * Axes Pages
+     */
+    axes_pages?: number;
+    /**
+     * Masked Pages
+     */
+    masked_pages?: number;
+    /**
+     * Recognition Plan Pages
+     */
+    recognition_plan_pages?: number;
+    /**
+     * Reconciliation Frozen
+     */
+    reconciliation_frozen?: boolean;
+    /**
+     * Reconciliation Unlocked
+     */
+    reconciliation_unlocked?: boolean;
+    /**
+     * Scaled Pages
+     */
+    scaled_pages?: number;
+    /**
+     * Stages
+     */
+    stages?: Array<CadMonolithStageStatusRead>;
+};
+
+/**
+ * CadMonolithProfileSummaryRead
+ *
+ * Сводка активного профиля стиля тома КР (`volume_profile.v1`).
+ */
+export type CadMonolithProfileSummaryRead = {
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Overridden Keys
+     */
+    overridden_keys?: Array<string>;
+    /**
+     * Sample Pages
+     */
+    sample_pages?: Array<number>;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Source
+     */
+    source: string;
+};
+
+/**
  * CadMonolithRevisionRead
  *
  * Сводка и список листов монолита КР по ревизии.
  */
 export type CadMonolithRevisionRead = {
+    active_profile?: CadMonolithProfileSummaryRead | null;
     /**
      * Approved Count
      */
@@ -4874,6 +5003,7 @@ export type CadMonolithRevisionRead = {
      */
     failed_count: number;
     latest_job?: CadMonolithJobRead | null;
+    pipeline_stages?: CadMonolithPipelineStagesRead | null;
     /**
      * Ready Count
      */
@@ -4926,6 +5056,7 @@ export type CadMonolithSheetHints = {
  * Полигоны масок монолита КР для одного листа ревизии.
  */
 export type CadMonolithSheetMasksRead = {
+    axes?: CadMonolithAxesRead | null;
     /**
      * Elements
      */
@@ -4935,6 +5066,10 @@ export type CadMonolithSheetMasksRead = {
      */
     mask_status: string;
     /**
+     * Mm Per Pt
+     */
+    mm_per_pt?: number | null;
+    /**
      * Page Index
      */
     page_index: number;
@@ -4943,6 +5078,10 @@ export type CadMonolithSheetMasksRead = {
      */
     page_size_pt: Array<number>;
     /**
+     * Plan Regions Norm
+     */
+    plan_regions_norm?: Array<Array<number>>;
+    /**
      * Revision Id
      */
     revision_id: string;
@@ -4950,6 +5089,14 @@ export type CadMonolithSheetMasksRead = {
      * Rotation
      */
     rotation: number;
+    /**
+     * Scale Confirmed
+     */
+    scale_confirmed?: boolean;
+    /**
+     * Scale Source
+     */
+    scale_source?: string | null;
     /**
      * Sheet Kind
      */
@@ -4966,6 +5113,10 @@ export type CadMonolithSheetMasksRead = {
  * Статус конструктива и маскирования монолита по одному листу ревизии.
  */
 export type CadMonolithSheetRead = {
+    /**
+     * Ai Reviewed
+     */
+    ai_reviewed?: boolean;
     /**
      * Areas M2
      */
@@ -4991,9 +5142,17 @@ export type CadMonolithSheetRead = {
      */
     extraction_mode: string;
     /**
+     * Has Axes
+     */
+    has_axes?: boolean;
+    /**
      * Has Masks
      */
     has_masks: boolean;
+    /**
+     * Has Plan Region
+     */
+    has_plan_region?: boolean;
     /**
      * Id
      */
@@ -5014,6 +5173,10 @@ export type CadMonolithSheetRead = {
      * Revision Id
      */
     revision_id: string;
+    /**
+     * Scale Confirmed
+     */
+    scale_confirmed?: boolean;
     /**
      * Sheet Kind
      */
@@ -5042,6 +5205,42 @@ export type CadMonolithSheetUpdate = {
      * Qa Notes
      */
     qa_notes?: Array<string> | null;
+};
+
+/**
+ * CadMonolithStageStatusRead
+ *
+ * Состояние одного этапа 4-этапного конвейера подготовки монолита КР.
+ */
+export type CadMonolithStageStatusRead = {
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Stage
+     */
+    stage: number;
+    /**
+     * Status
+     */
+    status: 'not_started' | 'running' | 'ready' | 'needs_review' | 'frozen';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Total
+     */
+    total?: number;
 };
 
 /**

@@ -39,7 +39,9 @@ vi.mock('@/components/cad/mep/CadMepPanel', () => ({
   ),
 }));
 vi.mock('@/components/cad/risers/CadRisersPanel', () => ({
-  CadRisersPanel: (props: { parent: { jobId: string } }) => <p>реестр стояков {props.parent.jobId}</p>,
+  CadRisersPanel: (props: { parent: { jobId: string } }) => (
+    <p>реестр стояков {props.parent.jobId}</p>
+  ),
 }));
 vi.mock('./CadStylePanel', () => ({ CadStylePanel: () => <p>панель профиля</p> }));
 // Отделка читает сервер; её раздел проверяет WorkspaceCadSideFinishes.test.tsx.
@@ -218,9 +220,17 @@ const MONOLITH: IWorkspaceCadMonolith = {
   sheet: MONOLITH_SHEET,
   visible: true,
   onVisibleChange: vi.fn(),
-  layers: { slab: true, slab_hole: true, wall: true, column: true, other: true },
+  layers: {
+    axes: true,
+    plan_roi: true,
+    slab: true,
+    slab_hole: true,
+    wall: true,
+    column: true,
+    other: true,
+  },
   onToggleLayer: vi.fn(),
-  layerCounts: { slab: 1, slab_hole: 3, wall: 0, column: 0, other: 0 },
+  layerCounts: { axes: 0, plan_roi: 0, slab: 1, slab_hole: 3, wall: 0, column: 0, other: 0 },
   masks: null,
   masksLoading: false,
   masksError: null,
@@ -329,6 +339,37 @@ describe('WorkspaceCadSide', () => {
     expect(screen.getByText('Лист размечен (монолит КР)')).toBeInTheDocument();
   });
 
+  it('панель монолита показывает бейджи Масштаб/Оси и слои axes/plan_roi при ненулевых счётчиках', () => {
+    mount({
+      state: 'none',
+      job: null,
+      view: null,
+      monolith: {
+        ...MONOLITH,
+        sheet: {
+          ...MONOLITH_SHEET,
+          has_masks: false,
+          has_axes: true,
+          scale_confirmed: true,
+        },
+        layerCounts: {
+          axes: 6,
+          plan_roi: 1,
+          slab: 0,
+          slab_hole: 0,
+          wall: 0,
+          column: 0,
+          other: 0,
+        },
+      },
+    });
+    expect(screen.getByRole('checkbox', { name: 'Маска КР' })).toBeEnabled();
+    expect(screen.getByText('Масштаб ✓')).toBeInTheDocument();
+    expect(screen.getByText('Оси ✓')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Оси (6)' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Область плана (1)' })).toBeChecked();
+  });
+
   it('прежних вкладок «Масштаб», «Файлы», «Задание», «Задания», «Стояки», «Профиль оформления» нет', () => {
     mount({
       view: { ...VIEW, mep: MEP },
@@ -422,7 +463,10 @@ describe('WorkspaceCadSide', () => {
     expect(screen.getByRole('tab', { name: 'Трассы' })).toHaveAttribute('aria-selected', 'true');
     unmount();
     mount({ constructions: CONSTRUCTIONS, sideTab: 'constructions' });
-    expect(screen.getByRole('tab', { name: 'Конструкции' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Конструкции' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('неизвестный раздел снаружи: у листа с видом открыты «Слои»', () => {

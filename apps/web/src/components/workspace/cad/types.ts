@@ -478,7 +478,7 @@ export interface IWorkspaceCadMonolith {
   /** Отрисовка маски поверх PDF включена. */
   readonly visible: boolean;
   readonly onVisibleChange: (visible: boolean) => void;
-  /** Видимость слоёв маски (`slab`, `slab_hole`, `wall`, `column`, `other`). */
+  /** Видимость слоёв маски (`axes`, `plan_roi`, `slab`, `slab_hole`, `wall`, `column`, `other`). */
   readonly layers: Readonly<Record<MonolithLayerKey, boolean>>;
   readonly onToggleLayer: (key: MonolithLayerKey) => void;
   /** Число распознанных элементов по каждому слою. */

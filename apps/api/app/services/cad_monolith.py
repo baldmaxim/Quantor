@@ -9,33 +9,41 @@ import json
 import math
 import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad_monolith import (
+    CadMonolithAxesRead,
     CadMonolithJobRead,
     CadMonolithMaskElementRead,
+    CadMonolithPipelineStagesRead,
+    CadMonolithProfileSummaryRead,
     CadMonolithRevisionRead,
     CadMonolithSheetHints,
     CadMonolithSheetMasksRead,
     CadMonolithSheetRead,
     CadMonolithSheetUpdate,
+    CadMonolithStageStatusRead,
+    MonolithAxesMeta,
     MonolithPagesFile,
+    MonolithStageMode,
 )
 from app.core.config import Settings
-from app.domain import JobType
+from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode, not_found
 from app.models import DocumentRevision, Job, Project
 from app.models.cad_monolith import CadMonolithSheet
 from app.services import cad as cad_service
 from app.services import cad_pins
 from app.services import jobs as jobs_service
+from app.services.cad_monolith_regions import SheetRegionContext, load_revision_region_contexts
 from app.storage.base import ObjectNotFoundError, ObjectStorage
 
 MONOLITH_PAGES_JSON: Final = "monolith_pages.json"
@@ -46,6 +54,10 @@ _PINS_SCHEMA: Final = "quantor.cad_engine.pins.v1"
 _SHA256_RE: Final = re.compile(r"^[0-9a-f]{64}$")
 _VERSION_RE: Final = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
 _KNOWN_SHEET_KINDS: Final = frozenset({"vertical", "horizontal", "foundation", "combined"})
+_ACCEPTED_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
+_ACCEPTED_SCALE_STATUS: Final = "dimension_checks_passed"
+
+_StageStatus = Literal["not_started", "running", "ready", "needs_review", "frozen"]
 
 
 def normalize_sheet_kind(kind: str | None) -> str:
@@ -83,6 +95,11 @@ class _StoredMasksPayload(BaseModel):
     rotation: int = 0
     window_pt: list[float] | None = None
     elements: list[CadMonolithMaskElementRead] = Field(default_factory=list)
+    axes: CadMonolithAxesRead | None = None
+    scale_confirmed: bool = False
+    scale_source: str | None = None
+    mm_per_pt: float | None = None
+    plan_regions_norm: list[list[float]] = Field(default_factory=list)
 
 
 def runner_path(settings: Settings) -> Path | None:
@@ -197,19 +214,24 @@ async def schedule(
     hints: CadMonolithSheetHints | None = None,
     run_ai_review: bool = False,
     max_iterations: int = 3,
+    stage_mode: MonolithStageMode | None = None,
 ) -> Job:
     """Поставить задание `cad_monolith` по исходному PDF ревизии."""
     if not cad_service.is_pdf(revision):
         raise DomainError(ErrorCode.CAD_INPUT_INVALID, "Источник ревизии не PDF")
     pages = normalized_pages(page_indexes)
-    if run_ai_review and (pages is None or len(pages) != 1):
+    effective_mode: MonolithStageMode = (
+        stage_mode if stage_mode is not None else ("ai_review" if run_ai_review else "full")
+    )
+    effective_ai_review = run_ai_review or effective_mode == "ai_review"
+    if effective_ai_review and (pages is None or len(pages) != 1):
         raise DomainError(
             ErrorCode.CAD_PARAMS_INVALID, "ИИ-доработка запускается строго по одному листу"
         )
     params = load_params(settings)
     key = (
         None
-        if (force or hints is not None or run_ai_review)
+        if (force or hints is not None or effective_ai_review or effective_mode != "full")
         else idempotency_key(
             revision.id,
             params_sha256=params.sha256,
@@ -230,8 +252,9 @@ async def schedule(
             "generator_version": params.generator_version,
             "engine_version": params.generator_version,
             "hints": None if hints is None else hints.model_dump(mode="json", exclude_none=True),
-            "run_ai_review": run_ai_review,
+            "run_ai_review": effective_ai_review,
             "max_iterations": max_iterations,
+            "stage_mode": effective_mode,
         },
     )
 
@@ -262,6 +285,7 @@ async def latest_job(
 def job_to_read(job: Job) -> CadMonolithJobRead:
     """Преобразовать ORM-задание `cad_monolith` в контракт ответа."""
     raw = job.payload.get("page_indexes")
+    raw_stage = job.payload.get("stage_mode")
     return CadMonolithJobRead(
         job_id=job.id,
         revision_id=uuid.UUID(str(job.payload["revision_id"])),
@@ -270,6 +294,7 @@ def job_to_read(job: Job) -> CadMonolithJobRead:
         error_code=job.error_code,
         error_message=job.error_message,
         page_indexes=[int(item) for item in raw] if isinstance(raw, list) else None,
+        stage_mode=raw_stage if isinstance(raw_stage, str) else None,
         created_at=job.created_at,
         finished_at=job.finished_at,
     )
@@ -307,6 +332,24 @@ def _extract_elevation_m(values: list[object]) -> float | None:
     return None
 
 
+def _extract_axes_read(axes: MonolithAxesMeta | None) -> CadMonolithAxesRead | None:
+    """Извлечь координатную сетку осей из `axes` страницы (`None`, если осей нет)."""
+    if axes is None or (not axes.x_pt and not axes.y_pt):
+        return None
+    origin = axes.origin if isinstance(axes.origin, dict) else {}
+    origin_x = origin.get("x_axis") if isinstance(origin.get("x_axis"), str) else None
+    origin_y = origin.get("y_axis") if isinstance(origin.get("y_axis"), str) else None
+    return CadMonolithAxesRead(
+        x_pt=dict(axes.x_pt),
+        y_pt=dict(axes.y_pt),
+        x_mm=dict(axes.x_mm),
+        y_mm=dict(axes.y_mm),
+        origin_x_axis=origin_x,
+        origin_y_axis=origin_y,
+        rotation_deg=axes.rotation_deg,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _PreparedPage:
     page_index: int
@@ -318,8 +361,30 @@ class _PreparedPage:
     elevation_m: float | None
     counts: dict[str, int]
     areas_m2: dict[str, float]
+    has_mask_elements: bool
     mask_key: str | None
     mask_bytes: bytes | None
+
+
+def _has_existing_masks(existing: CadMonolithSheet) -> bool:
+    return bool(
+        existing.counts or existing.areas_m2 or existing.mask_status in ("ready", "approved")
+    )
+
+
+async def _read_stored_payload_or_none(
+    storage: ObjectStorage, key: str | None
+) -> _StoredMasksPayload | None:
+    if not key:
+        return None
+    try:
+        raw = await _read_storage_bytes(storage, key)
+    except (ObjectNotFoundError, DomainError):
+        return None
+    try:
+        return await asyncio.to_thread(_StoredMasksPayload.model_validate_json, raw)
+    except ValidationError:
+        return None
 
 
 async def publish_pages(
@@ -334,6 +399,8 @@ async def publish_pages(
     document: MonolithPagesFile,
     extra_qa_notes: dict[int, list[str]] | None = None,
     force_needs_review: set[int] | None = None,
+    axes_only: bool = False,
+    region_contexts: Mapping[int, SheetRegionContext] | None = None,
 ) -> tuple[int, dict[int, str]]:
     """Сохранить маски листов в MinIO и атомарно сделать upsert строк `cad_monolith_sheets`.
 
@@ -342,32 +409,88 @@ async def publish_pages(
     удаляются, а savepoint откатывается.
     Возвращает `(число опубликованных листов, {page_index: polygons_sha256})`.
     """
+    existing_by_page: dict[int, CadMonolithSheet] = {}
+    if axes_only and document.pages:
+        page_nums = [p.page for p in document.pages]
+        existing_rows = (
+            await session.scalars(
+                select(CadMonolithSheet).where(
+                    CadMonolithSheet.revision_id == revision_id,
+                    CadMonolithSheet.page_index.in_(page_nums),
+                )
+            )
+        ).all()
+        existing_by_page = {row.page_index: row for row in existing_rows}
+
     prepared: list[_PreparedPage] = []
     for page_item in document.pages:
         page_index = page_item.page
-        mask_elements = [
-            CadMonolithMaskElementRead(
-                id=element.id,
-                element_class=element.element_class,
-                area_m2=element.area_m2,
-                polygons_pt=element.polygons_pt,
-                details=dict(element.details),
-            )
-            for element in page_item.elements
-            if element.polygons_pt
-        ]
+        axes_read = _extract_axes_read(page_item.axes)
+        scale_confirmed = bool(page_item.scale.confirmed) if page_item.scale is not None else False
+        scale_source = page_item.scale.source if page_item.scale is not None else None
+        mm_per_pt = page_item.scale.mm_per_pt if page_item.scale is not None else None
+        region_ctx = region_contexts.get(page_index) if region_contexts is not None else None
+        plan_regions_norm = (
+            [list(box) for box in region_ctx.plan_regions_norm] if region_ctx is not None else []
+        )
+
+        page_size_pt = list(page_item.diagnostics.page_size_pt)
+        rotation = page_item.diagnostics.rotation
+        window_pt = (
+            None
+            if page_item.diagnostics.window_pt is None
+            else list(page_item.diagnostics.window_pt)
+        )
+
+        if axes_only:
+            mask_elements: list[CadMonolithMaskElementRead] = []
+            existing_row = existing_by_page.get(page_index)
+            has_overlay_meta = axes_read is not None or bool(plan_regions_norm)
+            if existing_row is not None and _has_existing_masks(existing_row):
+                existing_payload = (
+                    await _read_stored_payload_or_none(storage, existing_row.polygons_storage_key)
+                    if has_overlay_meta
+                    else None
+                )
+                if existing_payload is not None:
+                    mask_elements = list(existing_payload.elements)
+                    if not page_size_pt and existing_payload.page_size_pt:
+                        page_size_pt = list(existing_payload.page_size_pt)
+                        rotation = existing_payload.rotation
+                    if window_pt is None and existing_payload.window_pt is not None:
+                        window_pt = list(existing_payload.window_pt)
+                    should_store_payload = True
+                else:
+                    should_store_payload = False
+            else:
+                should_store_payload = has_overlay_meta
+        else:
+            mask_elements = [
+                CadMonolithMaskElementRead(
+                    id=element.id,
+                    element_class=element.element_class,
+                    area_m2=element.area_m2,
+                    polygons_pt=element.polygons_pt,
+                    details=dict(element.details),
+                )
+                for element in page_item.elements
+                if element.polygons_pt
+            ]
+            should_store_payload = bool(mask_elements) or axes_read is not None
+
         mask_key: str | None = None
         mask_bytes: bytes | None = None
-        if mask_elements:
+        if should_store_payload:
             payload = _StoredMasksPayload(
-                page_size_pt=list(page_item.diagnostics.page_size_pt),
-                rotation=page_item.diagnostics.rotation,
-                window_pt=(
-                    None
-                    if page_item.diagnostics.window_pt is None
-                    else list(page_item.diagnostics.window_pt)
-                ),
+                page_size_pt=page_size_pt,
+                rotation=rotation,
+                window_pt=window_pt,
                 elements=mask_elements,
+                axes=axes_read,
+                scale_confirmed=scale_confirmed,
+                scale_source=scale_source,
+                mm_per_pt=mm_per_pt,
+                plan_regions_norm=plan_regions_norm,
             )
             raw_json = payload.model_dump_json().encode("utf-8")
             if len(raw_json) > cad_service.MAX_JSON_ARTIFACT_BYTES:
@@ -389,12 +512,20 @@ async def publish_pages(
         )
         title = page_item.sheet.title[:500] if page_item.sheet.title is not None else None
         elevation_m = _extract_elevation_m(page_item.sheet.title_elevations)
-        counts = {cls_name: int(total.n) for cls_name, total in page_item.totals.items()}
-        areas_m2 = {
-            cls_name: float(total.area_m2)
-            for cls_name, total in page_item.totals.items()
-            if total.area_m2 is not None
-        }
+        counts = (
+            {}
+            if (axes_only or not mask_elements)
+            else {cls_name: int(total.n) for cls_name, total in page_item.totals.items()}
+        )
+        areas_m2 = (
+            {}
+            if (axes_only or not mask_elements)
+            else {
+                cls_name: float(total.area_m2)
+                for cls_name, total in page_item.totals.items()
+                if total.area_m2 is not None
+            }
+        )
         prepared.append(
             _PreparedPage(
                 page_index=page_index,
@@ -406,6 +537,7 @@ async def publish_pages(
                 elevation_m=elevation_m,
                 counts=counts,
                 areas_m2=areas_m2,
+                has_mask_elements=bool(mask_elements),
                 mask_key=mask_key,
                 mask_bytes=mask_bytes,
             )
@@ -437,11 +569,6 @@ async def publish_pages(
                 page_notes = (
                     extra_qa_notes.get(item.page_index) if extra_qa_notes is not None else None
                 )
-                computed_status = (
-                    "ready"
-                    if (item.status == "ok" and storage_key is not None and not page_force_review)
-                    else "needs_review"
-                )
                 existing = (
                     await session.scalars(
                         select(CadMonolithSheet)
@@ -453,6 +580,66 @@ async def publish_pages(
                         .execution_options(populate_existing=True)
                     )
                 ).one_or_none()
+
+                if axes_only:
+                    if existing is not None:
+                        if _has_existing_masks(existing):
+                            if storage_key is not None:
+                                existing.polygons_storage_key = storage_key
+                            if item.building_keys:
+                                existing.building_keys = item.building_keys
+                            if item.title is not None:
+                                existing.title = item.title
+                            if item.elevation_m is not None:
+                                existing.elevation_m = item.elevation_m
+                            if page_notes is not None:
+                                existing.qa_notes = list(page_notes)
+                            existing.updated_at = now
+                        else:
+                            existing.sheet_kind = item.sheet_kind
+                            existing.extraction_mode = item.extraction_mode
+                            existing.mask_status = "pending"
+                            existing.building_keys = item.building_keys
+                            existing.title = item.title
+                            existing.elevation_m = item.elevation_m
+                            existing.counts = {}
+                            existing.areas_m2 = {}
+                            existing.polygons_storage_key = storage_key
+                            if page_notes is not None:
+                                existing.qa_notes = list(page_notes)
+                            existing.updated_at = now
+                    else:
+                        session.add(
+                            CadMonolithSheet(
+                                workspace_id=workspace_id,
+                                project_id=project_id,
+                                revision_id=revision_id,
+                                page_index=item.page_index,
+                                sheet_kind=item.sheet_kind,
+                                extraction_mode=item.extraction_mode,
+                                mask_status="pending",
+                                building_keys=item.building_keys,
+                                title=item.title,
+                                elevation_m=item.elevation_m,
+                                counts={},
+                                areas_m2={},
+                                polygons_storage_key=storage_key,
+                                qa_notes=list(page_notes) if page_notes else [],
+                                updated_at=now,
+                            )
+                        )
+                    continue
+
+                computed_status = (
+                    "ready"
+                    if (
+                        item.status == "ok"
+                        and storage_key is not None
+                        and item.has_mask_elements
+                        and not page_force_review
+                    )
+                    else "needs_review"
+                )
                 if existing is not None:
                     mask_status = (
                         "approved"
@@ -501,7 +688,21 @@ async def publish_pages(
     return len(prepared), polygons_sha256
 
 
-def sheet_to_read(row: CadMonolithSheet) -> CadMonolithSheetRead:
+def _row_has_masks(row: CadMonolithSheet) -> bool:
+    """Есть ли у листа опубликованные полигоны масок (а не только оси/ROI без элементов)."""
+    if not row.polygons_storage_key or row.mask_status in ("pending", "failed"):
+        return False
+    return any(count > 0 for count in row.counts.values()) or bool(row.areas_m2)
+
+
+def sheet_to_read(
+    row: CadMonolithSheet,
+    *,
+    has_axes: bool = False,
+    scale_confirmed: bool = False,
+    has_plan_region: bool = False,
+    ai_reviewed: bool = False,
+) -> CadMonolithSheetRead:
     """Преобразовать ORM-запись листа монолита в контракт ответа."""
     return CadMonolithSheetRead(
         id=row.id,
@@ -515,10 +716,107 @@ def sheet_to_read(row: CadMonolithSheet) -> CadMonolithSheetRead:
         elevation_m=row.elevation_m,
         counts=dict(row.counts),
         areas_m2=dict(row.areas_m2),
-        has_masks=bool(row.polygons_storage_key),
+        has_masks=_row_has_masks(row),
+        has_axes=has_axes or bool(row.building_keys),
+        scale_confirmed=scale_confirmed,
+        has_plan_region=has_plan_region,
+        ai_reviewed=ai_reviewed,
         qa_notes=list(row.qa_notes),
         updated_at=row.updated_at,
     )
+
+
+def _int_pages(raw: object) -> set[int]:
+    if not isinstance(raw, list):
+        return set()
+    return {int(item) for item in raw if type(item) is int and item >= 1}
+
+
+def _profile_summary_from_job(job: Job) -> CadMonolithProfileSummaryRead | None:
+    result = cad_service.current_result(job)
+    raw = result.get("profile")
+    if not isinstance(raw, dict):
+        return None
+    name = raw.get("name")
+    source = raw.get("source")
+    digest = raw.get("sha256")
+    if not (
+        isinstance(name, str)
+        and name
+        and isinstance(source, str)
+        and source
+        and isinstance(digest, str)
+        and digest
+    ):
+        return None
+    raw_samples = raw.get("sample_pages")
+    sample_pages = (
+        [int(p) for p in raw_samples if type(p) is int and p >= 1]
+        if isinstance(raw_samples, list)
+        else []
+    )
+    raw_keys = raw.get("overridden_keys")
+    overridden_keys = (
+        [str(k) for k in raw_keys if isinstance(k, str)] if isinstance(raw_keys, list) else []
+    )
+    return CadMonolithProfileSummaryRead(
+        name=name,
+        source=source,
+        sha256=digest,
+        sample_pages=sample_pages,
+        overridden_keys=overridden_keys,
+        job_id=job.id,
+    )
+
+
+async def _confirmed_convert_scale_pages(
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+) -> set[int]:
+    """Номера страниц (1-based) с подтверждённым масштабом из последних `cad_pdf_convert`."""
+    stmt = (
+        select(Job)
+        .where(
+            Job.workspace_id == workspace_id,
+            Job.project_id == project_id,
+            Job.job_type == JobType.CAD_PDF_CONVERT,
+            Job.status == JobStatus.SUCCEEDED,
+            Job.payload["revision_id"].astext == str(revision_id),
+        )
+        .order_by(Job.created_at.desc(), Job.id.desc())
+    )
+    convert_jobs = list((await session.scalars(stmt)).all())
+    seen_pages: set[int] = set()
+    confirmed_pages: set[int] = set()
+    for convert_job in convert_jobs:
+        result = cad_service.current_result(convert_job)
+        raw_pages = result.get("pages")
+        if not isinstance(raw_pages, list):
+            continue
+        for page_entry in raw_pages:
+            if not isinstance(page_entry, dict):
+                continue
+            page_index = page_entry.get("index")
+            if type(page_index) is not int or page_index < 0:
+                continue
+            page_num = page_index + 1
+            if page_num in seen_pages:
+                continue
+            seen_pages.add(page_num)
+            views = page_entry.get("views")
+            if not isinstance(views, list):
+                continue
+            if any(
+                isinstance(view, dict)
+                and view.get("scale_status") == _ACCEPTED_SCALE_STATUS
+                and view.get("scale_source") in _ACCEPTED_SCALE_SOURCES
+                for view in views
+            ):
+                confirmed_pages.add(page_num)
+    return confirmed_pages
 
 
 async def list_revision_sheets(
@@ -528,7 +826,7 @@ async def list_revision_sheets(
     project_id: uuid.UUID,
     revision_id: uuid.UUID,
 ) -> CadMonolithRevisionRead:
-    """Вернуть сводку, список листов монолита и последнее задание ревизии."""
+    """Вернуть сводку, список листов монолита, профиль тома и прогресс 4 этапов."""
     stmt = (
         select(CadMonolithSheet)
         .where(
@@ -539,13 +837,189 @@ async def list_revision_sheets(
         .order_by(CadMonolithSheet.page_index.asc())
     )
     rows = list((await session.scalars(stmt)).all())
-    latest = await latest_job(
+
+    region_contexts = await load_revision_region_contexts(session, revision_id=revision_id)
+    plan_region_pages = {p for p, ctx in region_contexts.items() if ctx.plan_regions_norm}
+
+    convert_scaled_pages = await _confirmed_convert_scale_pages(
         session, workspace_id=workspace_id, project_id=project_id, revision_id=revision_id
     )
+
+    jobs_stmt = (
+        select(Job)
+        .where(
+            Job.job_type == JobType.CAD_MONOLITH,
+            Job.workspace_id == workspace_id,
+            Job.project_id == project_id,
+            Job.payload["revision_id"].astext == str(revision_id),
+        )
+        .order_by(Job.created_at.desc(), Job.id.desc())
+        .execution_options(populate_existing=True)
+    )
+    monolith_jobs = list((await session.scalars(jobs_stmt)).all())
+    latest = monolith_jobs[0] if monolith_jobs else None
+
+    running_modes: set[str] = set()
+    axes_pages_set: set[int] = set()
+    monolith_scaled_pages: set[int] = set()
+    ai_reviewed_pages_set: set[int] = set()
+    active_profile: CadMonolithProfileSummaryRead | None = None
+
+    for mjob in monolith_jobs:
+        raw_mode = mjob.payload.get("stage_mode")
+        mode_str = (
+            raw_mode
+            if isinstance(raw_mode, str)
+            else ("ai_review" if mjob.payload.get("run_ai_review") else "full")
+        )
+        if mjob.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            running_modes.add(mode_str)
+            continue
+        if mjob.status is not JobStatus.SUCCEEDED:
+            continue
+        result = cad_service.current_result(mjob)
+        axes_pages_set |= _int_pages(result.get("axes_pages"))
+        monolith_scaled_pages |= _int_pages(result.get("scaled_pages"))
+        ai_reviewed_pages_set |= _int_pages(result.get("ai_reviewed_pages"))
+        if active_profile is None:
+            active_profile = _profile_summary_from_job(mjob)
+
+    scaled_pages_set = convert_scaled_pages | monolith_scaled_pages
+    all_axes_pages = axes_pages_set | {row.page_index for row in rows if row.building_keys}
+
     ready_count = sum(1 for row in rows if row.mask_status == "ready")
     review_count = sum(1 for row in rows if row.mask_status == "needs_review")
     approved_count = sum(1 for row in rows if row.mask_status == "approved")
     failed_count = sum(1 for row in rows if row.mask_status == "failed")
+    masked_pages = sum(1 for row in rows if _row_has_masks(row))
+
+    recognition_plan_pages = len(plan_region_pages)
+    target_pages: set[int] = {row.page_index for row in rows} if rows else set(plan_region_pages)
+    total_target = len(target_pages)
+    scaled_for_target = (scaled_pages_set & target_pages) if target_pages else set()
+    axes_for_target = (all_axes_pages & target_pages) if target_pages else set()
+    scaled_count = len(scaled_for_target) if target_pages else len(scaled_pages_set)
+    axes_count = len(axes_for_target) if target_pages else len(all_axes_pages)
+    stage1_both = (
+        len(axes_for_target & scaled_for_target)
+        if target_pages
+        else len(all_axes_pages & scaled_pages_set)
+    )
+    ai_reviewed_count = (
+        len(ai_reviewed_pages_set & target_pages) if target_pages else len(ai_reviewed_pages_set)
+    )
+    reconciliation_unlocked = (
+        bool(rows) and approved_count == len(rows) and masked_pages == len(rows)
+    )
+    reconciliation_frozen = not reconciliation_unlocked
+
+    # Этап 1: Масштаб и оси (координатная база)
+    stage1_done = (
+        stage1_both if (axes_count > 0 and scaled_count > 0) else max(axes_count, scaled_count)
+    )
+    stage1_status: _StageStatus
+    if "axes_only" in running_modes:
+        stage1_status = "running"
+    elif total_target > 0 and stage1_both == total_target:
+        stage1_status = "ready"
+    elif axes_count > 0 or scaled_count > 0:
+        stage1_status = "needs_review"
+    else:
+        stage1_status = "not_started"
+
+    # Этап 2: Шаблон монолита (ИИ) и прогон
+    stage2_status: _StageStatus
+    if running_modes & {"calibrate_profile", "apply_profile", "full"}:
+        stage2_status = "running"
+    elif (
+        masked_pages > 0
+        and failed_count == 0
+        and review_count == 0
+        and masked_pages >= total_target
+    ):
+        stage2_status = "ready"
+    elif masked_pages > 0 or active_profile is not None:
+        stage2_status = "needs_review"
+    else:
+        stage2_status = "not_started"
+
+    # Этап 3: ИИ-проверка и доработка монолита
+    stage3_status: _StageStatus
+    if "ai_review" in running_modes:
+        stage3_status = "running"
+    elif rows and approved_count == len(rows):
+        stage3_status = "ready"
+    elif ai_reviewed_count > 0 or approved_count > 0 or review_count > 0:
+        stage3_status = "needs_review"
+    else:
+        stage3_status = "not_started"
+
+    stage2_detail = (
+        f"Профиль: {active_profile.name} ({active_profile.source}), "
+        f"масок: {masked_pages}/{total_target}"
+        if active_profile is not None
+        else f"Профиль не откалиброван, масок: {masked_pages}/{total_target}"
+    )
+
+    pipeline_stages = CadMonolithPipelineStagesRead(
+        recognition_plan_pages=recognition_plan_pages,
+        scaled_pages=scaled_count,
+        axes_pages=axes_count,
+        masked_pages=masked_pages,
+        ai_reviewed_pages=ai_reviewed_count,
+        approved_pages=approved_count,
+        reconciliation_frozen=reconciliation_frozen,
+        reconciliation_unlocked=reconciliation_unlocked,
+        stages=[
+            CadMonolithStageStatusRead(
+                stage=1,
+                key="scale_axes",
+                title="Масштаб и оси (координатная база)",
+                status=stage1_status,
+                done=stage1_done,
+                total=total_target,
+                detail=(
+                    f"Масштаб: {scaled_count}, оси: {axes_count}, "
+                    f"планов из распознавания: {recognition_plan_pages}"
+                ),
+            ),
+            CadMonolithStageStatusRead(
+                stage=2,
+                key="template_run",
+                title="Шаблон монолита (ИИ) и прогон",
+                status=stage2_status,
+                done=masked_pages,
+                total=total_target,
+                detail=stage2_detail,
+            ),
+            CadMonolithStageStatusRead(
+                stage=3,
+                key="ai_refine",
+                title="ИИ-проверка и доработка монолита",
+                status=stage3_status,
+                done=approved_count,
+                total=len(rows) if rows else total_target,
+                detail=(
+                    f"Проверено ИИ: {ai_reviewed_count}, "
+                    f"принято инженером: {approved_count}/{len(rows) if rows else total_target}"
+                ),
+            ),
+            CadMonolithStageStatusRead(
+                stage=4,
+                key="reconciliation",
+                title="Сверка разделов",
+                status="ready" if reconciliation_unlocked else "frozen",
+                done=approved_count,
+                total=len(rows) if rows else total_target,
+                detail=(
+                    "Сверка разделов разблокирована после приёмки всех масок монолита"
+                    if reconciliation_unlocked
+                    else "Заморожено до доведения и приёмки масок монолита"
+                ),
+            ),
+        ],
+    )
+
     return CadMonolithRevisionRead(
         revision_id=revision_id,
         total_sheets=len(rows),
@@ -553,8 +1027,19 @@ async def list_revision_sheets(
         review_count=review_count,
         approved_count=approved_count,
         failed_count=failed_count,
-        sheets=[sheet_to_read(row) for row in rows],
+        sheets=[
+            sheet_to_read(
+                row,
+                has_axes=row.page_index in all_axes_pages,
+                scale_confirmed=row.page_index in scaled_pages_set,
+                has_plan_region=row.page_index in plan_region_pages,
+                ai_reviewed=row.page_index in ai_reviewed_pages_set,
+            )
+            for row in rows
+        ],
         latest_job=None if latest is None else job_to_read(latest),
+        active_profile=active_profile,
+        pipeline_stages=pipeline_stages,
     )
 
 
@@ -633,6 +1118,11 @@ async def read_sheet_masks(
         rotation=payload.rotation,
         window_pt=payload.window_pt,
         elements=payload.elements,
+        axes=payload.axes,
+        scale_confirmed=payload.scale_confirmed,
+        scale_source=payload.scale_source,
+        mm_per_pt=payload.mm_per_pt,
+        plan_regions_norm=list(payload.plan_regions_norm),
     )
 
 
@@ -655,9 +1145,7 @@ async def update_sheet(
     )
     if sheet is None:
         raise not_found("Лист монолита")
-    if body.mask_status == "approved" and (
-        not sheet.polygons_storage_key or sheet.mask_status in ("failed", "pending")
-    ):
+    if body.mask_status == "approved" and not _row_has_masks(sheet):
         raise DomainError(
             ErrorCode.VALIDATION_FAILED,
             "Нельзя принять маску листа без готовых полигонов или при ошибке распознавания",

@@ -20,7 +20,8 @@ import type { LayerPainter } from '@/lib/viewer/viewport-layer';
 
 import { beginOverPaint } from './remarks-painter';
 
-export type MonolithLayerKey = 'slab' | 'slab_hole' | 'wall' | 'column' | 'other';
+export type MonolithLayerKey =
+  'axes' | 'plan_roi' | 'slab' | 'slab_hole' | 'wall' | 'column' | 'other';
 
 export interface IMonolithLayerStyle {
   readonly key: MonolithLayerKey;
@@ -31,9 +32,23 @@ export interface IMonolithLayerStyle {
 }
 
 /**
- * Порядок отрисовки слоёв: плиты снизу, затем проёмы, стены и колонны поверх.
+ * Порядок отрисовки слоёв: координатная база и область плана, затем плиты снизу, проёмы, стены и колонны поверх.
  */
 export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
+  {
+    key: 'axes',
+    label: 'Оси',
+    fill: 'rgba(14, 165, 233, 0.14)',
+    stroke: '#0284c7',
+    swatch: '#0284c7',
+  },
+  {
+    key: 'plan_roi',
+    label: 'Область плана',
+    fill: 'rgba(16, 185, 129, 0.06)',
+    stroke: '#0d9488',
+    swatch: '#0d9488',
+  },
   {
     key: 'slab',
     label: 'Плиты',
@@ -72,6 +87,8 @@ export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
 ];
 
 export const DEFAULT_MONOLITH_VISIBLE_LAYERS: Readonly<Record<MonolithLayerKey, boolean>> = {
+  axes: true,
+  plan_roi: true,
   slab: true,
   slab_hole: true,
   wall: true,
@@ -87,6 +104,12 @@ export interface IMonolithPaintData {
 const LINE_WIDTH = 1.5;
 /** Запас отсечения на толщину штриха. */
 const MARGIN = 4;
+/** Вылет линий осей за область окна плана в пунктах MediaBox. */
+const AXIS_EXTEND_PT = 18;
+/** Максимальный радиус кружка подписи оси (px). */
+const AXIS_BUBBLE_MAX_RADIUS = 10;
+/** Минимальная ширина листа на экране для отрисовки кружков подписей осей. */
+const AXIS_LABEL_MIN_WIDTH = 200;
 
 export const classifyMonolithLayer = (elementClass: string): MonolithLayerKey => {
   const normalized = elementClass.trim().toLowerCase();
@@ -129,16 +152,32 @@ export const normalizeMonolithPoint = (
   return [x / pageWidth, y / pageHeight];
 };
 
+type NormBounds = readonly [number, number, number, number];
+
 interface INormalizedPolygon {
   /** Кольца многоугольника в нормализованных координатах: `[u0, v0, u1, v1, ...]`. */
   readonly rings: readonly (readonly number[])[];
   /** Охват `[minU, minV, maxU, maxV]`. */
-  readonly bounds: readonly [number, number, number, number];
+  readonly bounds: NormBounds;
 }
 
 interface IPreparedLayer {
   readonly style: IMonolithLayerStyle;
   readonly polygons: readonly INormalizedPolygon[];
+}
+
+interface IPreparedPlanRoi {
+  /** Прямоугольник области плана в нормализованных координатах повёрнутой страницы `[u0, v0, u1, v1]`. */
+  readonly bounds: NormBounds;
+}
+
+interface IPreparedAxisLine {
+  readonly label: string;
+  readonly u0: number;
+  readonly v0: number;
+  readonly u1: number;
+  readonly v1: number;
+  readonly bounds: NormBounds;
 }
 
 const prepareLayers = (data: IMonolithPaintData): readonly IPreparedLayer[] => {
@@ -148,6 +187,8 @@ const prepareLayers = (data: IMonolithPaintData): readonly IPreparedLayer[] => {
   if (pageWidth <= 0 || pageHeight <= 0) return [];
 
   const buckets: Record<MonolithLayerKey, INormalizedPolygon[]> = {
+    axes: [],
+    plan_roi: [],
     slab: [],
     slab_hole: [],
     wall: [],
@@ -208,13 +249,157 @@ const prepareLayers = (data: IMonolithPaintData): readonly IPreparedLayer[] => {
   return prepared;
 };
 
+const preparePlanRois = (data: IMonolithPaintData): readonly IPreparedPlanRoi[] => {
+  const { masks, visibleLayers } = data;
+  if (!visibleLayers.plan_roi) return [];
+  const regions = masks.plan_regions_norm;
+  if (!regions || regions.length === 0) return [];
+
+  const result: IPreparedPlanRoi[] = [];
+  for (const region of regions) {
+    if (region.length < 4) continue;
+    const rawU0 = region[0];
+    const rawV0 = region[1];
+    const rawU1 = region[2];
+    const rawV1 = region[3];
+    if (
+      rawU0 === undefined ||
+      rawV0 === undefined ||
+      rawU1 === undefined ||
+      rawV1 === undefined ||
+      !Number.isFinite(rawU0) ||
+      !Number.isFinite(rawV0) ||
+      !Number.isFinite(rawU1) ||
+      !Number.isFinite(rawV1)
+    ) {
+      continue;
+    }
+    const minU = Math.min(rawU0, rawU1);
+    const maxU = Math.max(rawU0, rawU1);
+    const minV = Math.min(rawV0, rawV1);
+    const maxV = Math.max(rawV0, rawV1);
+    if (maxU <= minU || maxV <= minV) continue;
+    result.push({ bounds: [minU, minV, maxU, maxV] });
+  }
+  return result;
+};
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+const finiteValues = (record: Readonly<Record<string, number>> | undefined): readonly number[] => {
+  if (!record) return [];
+  return Object.values(record).filter((value) => Number.isFinite(value));
+};
+
+const prepareAxesLines = (data: IMonolithPaintData): readonly IPreparedAxisLine[] => {
+  const { masks, visibleLayers } = data;
+  if (!visibleLayers.axes || !masks.axes) return [];
+
+  const pageWidth = masks.page_size_pt[0] ?? 0;
+  const pageHeight = masks.page_size_pt[1] ?? 0;
+  if (pageWidth <= 0 || pageHeight <= 0) return [];
+
+  const xEntries = Object.entries(masks.axes.x_pt ?? {}).filter(([, val]) => Number.isFinite(val));
+  const yEntries = Object.entries(masks.axes.y_pt ?? {}).filter(([, val]) => Number.isFinite(val));
+  if (xEntries.length === 0 && yEntries.length === 0) return [];
+
+  const normalizedRot = ((masks.rotation % 360) + 360) % 360;
+  const mediaW = normalizedRot === 90 || normalizedRot === 270 ? pageHeight : pageWidth;
+  const mediaH = normalizedRot === 90 || normalizedRot === 270 ? pageWidth : pageHeight;
+
+  const axesRot = (((masks.axes.rotation_deg ?? 0) % 360) + 360) % 360;
+  const isAxesRot90 = axesRot === 90;
+
+  let wx0 = 0;
+  let wy0 = 0;
+  let wx1 = mediaW;
+  let wy1 = mediaH;
+
+  const win = masks.window_pt;
+  const hasValidWindow =
+    win !== null &&
+    win.length === 4 &&
+    win[0] !== undefined &&
+    win[1] !== undefined &&
+    win[2] !== undefined &&
+    win[3] !== undefined &&
+    Number.isFinite(win[0]) &&
+    Number.isFinite(win[1]) &&
+    Number.isFinite(win[2]) &&
+    Number.isFinite(win[3]) &&
+    win[2] > win[0] &&
+    win[3] > win[1];
+
+  if (hasValidWindow && win) {
+    wx0 = clamp((win[0] ?? 0) - AXIS_EXTEND_PT, 0, mediaW);
+    wy0 = clamp((win[1] ?? 0) - AXIS_EXTEND_PT, 0, mediaH);
+    wx1 = clamp((win[2] ?? mediaW) + AXIS_EXTEND_PT, 0, mediaW);
+    wy1 = clamp((win[3] ?? mediaH) + AXIS_EXTEND_PT, 0, mediaH);
+  } else {
+    const mediaXValues = isAxesRot90
+      ? finiteValues(masks.axes.y_pt)
+      : finiteValues(masks.axes.x_pt);
+    const mediaYValues = isAxesRot90
+      ? finiteValues(masks.axes.x_pt)
+      : finiteValues(masks.axes.y_pt);
+
+    if (mediaXValues.length >= 2) {
+      const minX = Math.min(...mediaXValues);
+      const maxX = Math.max(...mediaXValues);
+      if (maxX > minX) {
+        wx0 = clamp(minX - AXIS_EXTEND_PT, 0, mediaW);
+        wx1 = clamp(maxX + AXIS_EXTEND_PT, 0, mediaW);
+      }
+    }
+    if (mediaYValues.length >= 2) {
+      const minY = Math.min(...mediaYValues);
+      const maxY = Math.max(...mediaYValues);
+      if (maxY > minY) {
+        wy0 = clamp(minY - AXIS_EXTEND_PT, 0, mediaH);
+        wy1 = clamp(maxY + AXIS_EXTEND_PT, 0, mediaH);
+      }
+    }
+  }
+
+  const lines: IPreparedAxisLine[] = [];
+  const pushSegment = (label: string, x0: number, y0: number, x1: number, y1: number): void => {
+    const [u0, v0] = normalizeMonolithPoint(x0, y0, pageWidth, pageHeight, masks.rotation);
+    const [u1, v1] = normalizeMonolithPoint(x1, y1, pageWidth, pageHeight, masks.rotation);
+    lines.push({
+      label,
+      u0,
+      v0,
+      u1,
+      v1,
+      bounds: [Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1)],
+    });
+  };
+
+  // Ориентация осей по cad_monolith/axes.py:
+  // при rotation_deg=90 x_pt — горизонтальные линии MediaBox (y = val), y_pt — вертикальные (x = val);
+  // при rotation_deg=0 x_pt — вертикальные линии MediaBox (x = val), y_pt — горизонтальные (y = val).
+  for (const [label, val] of xEntries) {
+    if (isAxesRot90) {
+      pushSegment(label, wx0, val, wx1, val);
+    } else {
+      pushSegment(label, val, wy0, val, wy1);
+    }
+  }
+  for (const [label, val] of yEntries) {
+    if (isAxesRot90) {
+      pushSegment(label, val, wy0, val, wy1);
+    } else {
+      pushSegment(label, wx0, val, wx1, val);
+    }
+  }
+
+  return lines;
+};
+
 type ScreenRects = readonly { x: number; y: number; width: number; height: number }[];
 
-const polygonHits = (
-  bounds: readonly [number, number, number, number],
-  placement: SheetPlacement,
-  rects: ScreenRects,
-): boolean =>
+const polygonHits = (bounds: NormBounds, placement: SheetPlacement, rects: ScreenRects): boolean =>
   boundsIntersectAny(
     placement.x + bounds[0] * placement.width,
     placement.y + bounds[1] * placement.height,
@@ -224,7 +409,7 @@ const polygonHits = (
   );
 
 /**
- * Создаёт Canvas2D-рисовальщик масок монолита КР.
+ * Создаёт Canvas2D-рисовальщик масок монолита КР (полигоны, область плана `plan_roi` и оси `axes`).
  * `clear: true` — слой рисует первым (сам очищает холст); `false` — поверх предыдущих слоёв.
  */
 export const createMonolithPainter = (
@@ -232,40 +417,109 @@ export const createMonolithPainter = (
   options: { readonly clear: boolean },
 ): LayerPainter => {
   const layers = prepareLayers(data);
+  const planRois = preparePlanRois(data);
+  const axesLines = prepareAxesLines(data);
+  const hasAnything = layers.length > 0 || planRois.length > 0 || axesLines.length > 0;
+  const effectiveMargin =
+    axesLines.length > 0 ? Math.max(MARGIN, AXIS_BUBBLE_MAX_RADIUS + 2) : MARGIN;
 
   return {
     paint: (context, placement, ratio, area) => {
       const rects = options.clear
-        ? beginLayerPaint(context, ratio, area, MARGIN)
+        ? beginLayerPaint(context, ratio, area, effectiveMargin)
         : beginOverPaint(context, ratio, area);
 
-      if (layers.length > 0 && placement.width > 0 && placement.height > 0) {
-        context.lineWidth = LINE_WIDTH;
+      if (hasAnything && placement.width > 0 && placement.height > 0) {
         context.lineJoin = 'round';
         context.globalAlpha = 1;
 
-        for (const layer of layers) {
-          context.fillStyle = layer.style.fill;
-          context.strokeStyle = layer.style.stroke;
+        if (planRois.length > 0) {
+          context.fillStyle = 'rgba(16, 185, 129, 0.05)';
+          context.strokeStyle = '#0d9488';
+          context.lineWidth = LINE_WIDTH;
+          context.setLineDash([6, 4]);
 
-          for (const polygon of layer.polygons) {
-            if (!polygonHits(polygon.bounds, placement, rects)) continue;
+          for (const roi of planRois) {
+            if (!polygonHits(roi.bounds, placement, rects)) continue;
+            const x = placement.x + roi.bounds[0] * placement.width;
+            const y = placement.y + roi.bounds[1] * placement.height;
+            const width = (roi.bounds[2] - roi.bounds[0]) * placement.width;
+            const height = (roi.bounds[3] - roi.bounds[1]) * placement.height;
             context.beginPath();
-            for (const ring of polygon.rings) {
-              const x0 = placement.x + (ring[0] ?? 0) * placement.width;
-              const y0 = placement.y + (ring[1] ?? 0) * placement.height;
-              context.moveTo(x0, y0);
-              for (let idx = 2; idx + 1 < ring.length; idx += 2) {
-                context.lineTo(
-                  placement.x + (ring[idx] ?? 0) * placement.width,
-                  placement.y + (ring[idx + 1] ?? 0) * placement.height,
-                );
-              }
-              context.closePath();
-            }
-            context.fill('evenodd');
+            context.rect(x, y, width, height);
+            context.fill();
             context.stroke();
           }
+
+          context.setLineDash([]);
+        }
+
+        if (layers.length > 0) {
+          context.lineWidth = LINE_WIDTH;
+
+          for (const layer of layers) {
+            context.fillStyle = layer.style.fill;
+            context.strokeStyle = layer.style.stroke;
+
+            for (const polygon of layer.polygons) {
+              if (!polygonHits(polygon.bounds, placement, rects)) continue;
+              context.beginPath();
+              for (const ring of polygon.rings) {
+                const x0 = placement.x + (ring[0] ?? 0) * placement.width;
+                const y0 = placement.y + (ring[1] ?? 0) * placement.height;
+                context.moveTo(x0, y0);
+                for (let idx = 2; idx + 1 < ring.length; idx += 2) {
+                  context.lineTo(
+                    placement.x + (ring[idx] ?? 0) * placement.width,
+                    placement.y + (ring[idx + 1] ?? 0) * placement.height,
+                  );
+                }
+                context.closePath();
+              }
+              context.fill('evenodd');
+              context.stroke();
+            }
+          }
+        }
+
+        if (axesLines.length > 0) {
+          const drawLabels = placement.width >= AXIS_LABEL_MIN_WIDTH;
+
+          for (const axis of axesLines) {
+            if (!polygonHits(axis.bounds, placement, rects)) continue;
+            const x0 = placement.x + axis.u0 * placement.width;
+            const y0 = placement.y + axis.v0 * placement.height;
+            const x1 = placement.x + axis.u1 * placement.width;
+            const y1 = placement.y + axis.v1 * placement.height;
+
+            context.strokeStyle = 'rgba(2, 132, 199, 0.75)';
+            context.lineWidth = 1;
+            context.setLineDash([8, 4, 2, 4]);
+            context.beginPath();
+            context.moveTo(x0, y0);
+            context.lineTo(x1, y1);
+            context.stroke();
+            context.setLineDash([]);
+
+            if (drawLabels) {
+              const radius = axis.label.length > 2 ? AXIS_BUBBLE_MAX_RADIUS : 8;
+              context.beginPath();
+              context.arc(x0, y0, radius, 0, Math.PI * 2);
+              context.fillStyle = '#ffffff';
+              context.fill();
+              context.strokeStyle = '#0284c7';
+              context.lineWidth = 1;
+              context.stroke();
+
+              context.fillStyle = '#0284c7';
+              context.font = '10px sans-serif';
+              context.textAlign = 'center';
+              context.textBaseline = 'middle';
+              context.fillText(axis.label, x0, y0);
+            }
+          }
+
+          context.setLineDash([]);
         }
       }
 
@@ -273,8 +527,14 @@ export const createMonolithPainter = (
     },
 
     touches: (placement, ratio, area: readonly PixelRect[]) => {
-      if (layers.length === 0 || placement.width <= 0 || placement.height <= 0) return false;
-      const rects = visibleRects(area, ratio, MARGIN);
+      if (!hasAnything || placement.width <= 0 || placement.height <= 0) return false;
+      const rects = visibleRects(area, ratio, effectiveMargin);
+      if (
+        planRois.some((roi) => polygonHits(roi.bounds, placement, rects)) ||
+        axesLines.some((axis) => polygonHits(axis.bounds, placement, rects))
+      ) {
+        return true;
+      }
       return layers.some((layer) =>
         layer.polygons.some((polygon) => polygonHits(polygon.bounds, placement, rects)),
       );

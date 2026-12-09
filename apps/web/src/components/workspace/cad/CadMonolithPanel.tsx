@@ -7,7 +7,15 @@ import { MONOLITH_LAYERS, type MonolithLayerKey } from '@/lib/cad/monolith-paint
 
 import type { IWorkspaceCadMonolith } from './types';
 
-const LAYER_ORDER: readonly MonolithLayerKey[] = ['slab', 'slab_hole', 'column', 'wall', 'other'];
+const LAYER_ORDER: readonly MonolithLayerKey[] = [
+  'axes',
+  'plan_roi',
+  'slab',
+  'slab_hole',
+  'column',
+  'wall',
+  'other',
+];
 
 const LAYER_STYLE_BY_KEY = Object.fromEntries(
   MONOLITH_LAYERS.map((layer) => [layer.key, layer]),
@@ -54,7 +62,14 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
   onRecomputeSheet,
 }) => {
   const badge = statusBadgeOf(sheet.mask_status);
-  const shownLayerKeys = LAYER_ORDER.filter((key) => key !== 'other' || layerCounts.other > 0);
+  const canShowOverlay =
+    sheet.has_masks || Boolean(sheet.has_axes) || Boolean(sheet.has_plan_region);
+  const shownLayerKeys = LAYER_ORDER.filter((key) => {
+    if (key === 'other') return layerCounts.other > 0;
+    if (key === 'axes') return layerCounts.axes > 0;
+    if (key === 'plan_roi') return layerCounts.plan_roi > 0;
+    return sheet.has_masks;
+  });
   const latestJobForSheet =
     latestJob !== null &&
     (latestJob.page_indexes === null || latestJob.page_indexes.includes(sheet.page_index));
@@ -62,8 +77,7 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
     !jobActive && latestJobForSheet && latestJob.status === 'failed'
       ? (latestJob.error_message ?? latestJob.error_code ?? 'Задание завершилось с ошибкой')
       : null;
-  const activeJobLabel =
-    latestJob?.status === 'queued' ? 'В очереди…' : 'Идёт обработка листа…';
+  const activeJobLabel = latestJob?.status === 'queued' ? 'В очереди…' : 'Идёт обработка листа…';
 
   return (
     <section
@@ -75,16 +89,28 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
           <input
             type="checkbox"
             checked={visible}
-            disabled={!sheet.has_masks}
+            disabled={!canShowOverlay}
             onChange={(event) => onVisibleChange(event.target.checked)}
             className="accent-accent"
           />
           <span>Маска КР</span>
         </label>
-        <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+        <div className="flex flex-wrap items-center gap-[var(--s-1)]">
+          {sheet.scale_confirmed && (
+            <StatusBadge tone="success" dot={false}>
+              Масштаб ✓
+            </StatusBadge>
+          )}
+          {sheet.has_axes && (
+            <StatusBadge tone="accent" dot={false}>
+              Оси ✓
+            </StatusBadge>
+          )}
+          <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+        </div>
       </div>
 
-      {sheet.has_masks && visible && (
+      {canShowOverlay && visible && shownLayerKeys.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-[var(--s-3)] gap-y-[var(--s-1)]">
           {shownLayerKeys.map((key) => {
             const style = LAYER_STYLE_BY_KEY[key];
@@ -142,7 +168,13 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
           type="button"
           variant="primary"
           compact
-          disabled={updating || sheet.mask_status === 'approved'}
+          disabled={
+            updating ||
+            !sheet.has_masks ||
+            sheet.mask_status === 'approved' ||
+            sheet.mask_status === 'pending' ||
+            sheet.mask_status === 'failed'
+          }
           onClick={() => onSetStatus('approved')}
         >
           Принять маску
@@ -151,7 +183,12 @@ export const CadMonolithPanel: FC<IWorkspaceCadMonolith> = ({
           type="button"
           variant="default"
           compact
-          disabled={updating || sheet.mask_status === 'needs_review'}
+          disabled={
+            updating ||
+            !sheet.has_masks ||
+            sheet.mask_status === 'needs_review' ||
+            sheet.mask_status === 'pending'
+          }
           onClick={() => onSetStatus('needs_review')}
         >
           На проверку

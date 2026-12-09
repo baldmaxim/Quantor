@@ -47,28 +47,85 @@ vi.mock('@/lib/cad/zones-queries', () => ({
   useDeleteCadZone: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('@/lib/cad/sections-queries', () => ({
-  useCadSections: () => ({ data: mocks.sectionsData.current, isError: false, error: null, refetch: vi.fn() }),
-  useStartCadSections: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
-  useDecideCadSectionLevels: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useCadSections: () => ({
+    data: mocks.sectionsData.current,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useStartCadSections: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useDecideCadSectionLevels: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/facades-queries', () => ({
   useCadFacades: () => ({ data: undefined, isError: false, error: null, refetch: vi.fn() }),
-  useStartCadFacades: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
-  useDecideCadFacadeViews: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useStartCadFacades: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useDecideCadFacadeViews: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/monolith-queries', () => ({
   useCadMonolithSheets: () => ({ data: undefined, isPending: false, isError: false, error: null }),
-  useCadMonolithSheetMasks: () => ({ data: undefined, isPending: false, isError: false, error: null }),
-  useUpdateCadMonolithSheet: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useCadMonolithSheetMasks: () => ({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useUpdateCadMonolithSheet: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useCreateCadMonolithJob: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/style-profile-queries', () => ({
   useStyleProfile: (...args: unknown[]) => {
     mocks.styleProfile(...args);
     return { data: undefined, isError: false, error: null, refetch: vi.fn() };
   },
-  useCreateStylePreview: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useCreateStylePreview: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useStylePreviewJob: () => ({ data: undefined, isError: false, error: null }),
-  useAcceptStylePreview: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null }),
+  useAcceptStylePreview: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 vi.mock('@/lib/cad/finishes-queries', () => ({
   useCadFinishTemplates: () => ({ data: undefined }),
@@ -546,7 +603,15 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
       levels: [],
       issues: [],
       pages: [
-        { page_index: 0, title: 'Разрез 1-1', corps: null, section: null, cuts: ['1-1'], page_size_pt: [842, 595], rotation: 0 },
+        {
+          page_index: 0,
+          title: 'Разрез 1-1',
+          corps: null,
+          section: null,
+          cuts: ['1-1'],
+          page_size_pt: [842, 595],
+          rotation: 0,
+        },
       ],
     };
     try {
@@ -554,7 +619,9 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
       expect(result.current.bar?.floor3d).toBeNull();
       expect(result.current.floor3d).toBeNull();
       expect(result.current.floor3dPending).toBeNull();
-      expect(result.current.bar?.notices.map((n) => n.text).join(' ')).toContain('Лист — разрез: 3D не строится');
+      expect(result.current.bar?.notices.map((n) => n.text).join(' ')).toContain(
+        'Лист — разрез: 3D не строится',
+      );
     } finally {
       mocks.sectionsData.current = undefined;
     }

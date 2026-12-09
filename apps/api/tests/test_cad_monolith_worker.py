@@ -19,23 +19,37 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cad_worker import HANDLERS
+from app.cad_worker import HANDLERS, monolith_ai_calibrate
 from app.cad_worker.handler import CadError
 from app.cad_worker.monolith_handler import (
+    _apply_region_filters,
     _argv,
     _confirmed_scale_factor,
+    _requested_stage_mode,
+    _sheet_summary,
     _verified_output,
     execute_cad_monolith,
 )
+from app.contracts.cad_monolith import (
+    CadMonolithSheetHints,
+    MonolithAxesMeta,
+    MonolithDiagnosticsFile,
+    MonolithElementFile,
+    MonolithPageFile,
+    MonolithPagesFile,
+    MonolithScaleMeta,
+    MonolithSheetMeta,
+)
 from app.core.config import Settings
-from app.domain import URGENT_JOB_TYPES, JobStatus, JobType
+from app.domain import URGENT_JOB_TYPES, JobStatus, JobType, RegionShape
 from app.errors import DomainError
 from app.main import create_app
-from app.models import Job
+from app.models import Job, Region, Sheet, Workspace
 from app.models.cad_monolith import CadMonolithSheet
 from app.services import cad as cad_service
 from app.services import cad_monolith
 from app.services import jobs as jobs_service
+from app.services.cad_monolith_regions import SheetRegionContext
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 from tests.test_cad_qa import BROKEN_PDF, _upload
 
@@ -49,7 +63,9 @@ parser.add_argument("--pdf")
 parser.add_argument("--pages", nargs="*")
 parser.add_argument("--scale", action="append", default=[])
 parser.add_argument("--params")
-parser.add_argument("--out")
+parser.add_argument("--profile", default=None)
+parser.add_argument("--calibrate", default=None)
+parser.add_argument("--out", default=None)
 args = parser.parse_args()
 here = pathlib.Path(__file__).parent
 mode = (here / "mode").read_text().strip() if (here / "mode").exists() else ""
@@ -57,6 +73,35 @@ for name in ("pdf", "params"):
     if not pathlib.Path(getattr(args, name)).is_file():
         print(json.dumps({"code": "input_missing", "message": name}), file=sys.stderr)
         sys.exit(2)
+if args.calibrate:
+    cal_dir = pathlib.Path(args.calibrate)
+    cal_dir.mkdir(parents=True, exist_ok=True)
+    sample_pages = [int(p) for p in args.pages] if args.pages else [1]
+    (cal_dir / "volume_probe.json").write_text(
+        json.dumps(
+            {
+                "schema": "cad_monolith.volume_probe.v1",
+                "sample_pages": sample_pages,
+                "pages": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (cal_dir / "volume_profile.draft.json").write_text(
+        json.dumps({
+            "schema": "cad_monolith.volume_profile.v1",
+            "name": "kr_draft",
+            "source": "auto_probe",
+            "overrides": {"axis_letters": "АБВ"},
+            "hints": {"hatch_target_angle_deg": 45.0},
+        }),
+        encoding="utf-8",
+    )
+    (cal_dir / "ai_calibrate_prompt.txt").write_text("calibrate prompt", encoding="utf-8")
+    for p in sample_pages[:3]:
+        (cal_dir / f"preview_p{p}.png").write_bytes(b"\\x89PNG\\r\\n\\x1a\\npreview")
+    (here / "calibrate_args.json").write_text(json.dumps({"pages": args.pages}), encoding="utf-8")
+    sys.exit(0)
 scales_seen = {}
 for item in args.scale:
     page_str, sep, scale_path = item.partition("=")
@@ -64,11 +109,15 @@ for item in args.scale:
         print(json.dumps({"code": "scale_missing", "message": item}), file=sys.stderr)
         sys.exit(2)
     scales_seen[int(page_str)] = json.loads(pathlib.Path(scale_path).read_text(encoding="utf-8"))
+profile_seen = None
+if args.profile:
+    profile_seen = json.loads(pathlib.Path(args.profile).read_text(encoding="utf-8"))
 out_dir = pathlib.Path(args.out)
 out_dir.mkdir(parents=True, exist_ok=True)
 (here / "args.json").write_text(json.dumps({
     "pages": args.pages,
     "scales": scales_seen,
+    "profile": profile_seen,
     "out_is_dir": out_dir.is_dir(),
     "params_name": pathlib.Path(args.params).name,
 }))
@@ -88,7 +137,19 @@ pages = [
             "title": "Схема расположения стен на отм. +3.300",
             "title_elevations": [3.3],
         },
-        "axes": {"coord_base": {"buildings": {"k2": {}, "k1": {}}}},
+        "axes": {
+            "x_pt": {"1": 100.0, "2": 400.0},
+            "y_pt": {"А": 120.0, "Б": 360.0},
+            "origin": {"x_axis": "1", "y_axis": "А"},
+            "rotation_deg": 0,
+            "coord_base": {"buildings": {"k2": {}, "k1": {}}},
+        },
+        "scale": {
+            "status": "confirmed" if 1 in scales_seen else "unconfirmed",
+            "mm_per_pt": scales_seen[1]["mm_per_pdf_point_fitted"] if 1 in scales_seen else None,
+            "source": scales_seen[1]["source"] if 1 in scales_seen else None,
+            "engine_status": scales_seen[1]["status"] if 1 in scales_seen else None,
+        },
         "elements": [
             {
                 "id": "p1_w1",
@@ -481,11 +542,12 @@ async def test_feature_flag_and_tenant_isolation(
     build_api: Callable[..., AsyncClient],
     monolith_tools: Path,
     tmp_path: Path,
+    second_workspace: Workspace,
 ) -> None:
     settings_on = monolith_settings(monolith_tools, tmp_path, flag=True)
     settings_off = monolith_settings(monolith_tools, tmp_path, flag=False)
     owner = make_context()
-    other = make_context()
+    other = make_context(workspace_id=second_workspace.id)
     async with build_api(owner, settings=settings_on) as api:
         project_id, revision_id = await _upload(api, BROKEN_PDF)
     base = _base_url(project_id, revision_id)
@@ -729,3 +791,267 @@ async def test_worker_skips_unconfirmed_and_diverging_scales(
 
         captured = json.loads((monolith_tools / "args.json").read_text(encoding="utf-8"))
         assert captured["scales"] == {}
+
+
+def test_argv_supports_profile_and_calibrate_mode(monolith_tools: Path, tmp_path: Path) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    pdf = tmp_path / "source.pdf"
+    params = monolith_tools / "params" / "v1.json"
+    profile = tmp_path / "volume_profile.json"
+    cal_dir = tmp_path / "cal"
+
+    cmd_cal = _argv(
+        settings,
+        source=pdf,
+        params=params,
+        pages=[1, 2],
+        scale_files={1: tmp_path / "s.json"},
+        hints_file=tmp_path / "h.json",
+        render_overlay_dir=tmp_path / "ov",
+        calibrate_dir=cal_dir,
+    )
+    assert "--calibrate" in cmd_cal and str(cal_dir) in cmd_cal
+    assert "--out" not in cmd_cal
+    assert "--scale" not in cmd_cal
+    assert "--hints" not in cmd_cal
+    assert "--render-overlay" not in cmd_cal
+
+    cmd_prof = _argv(
+        settings,
+        source=pdf,
+        params=params,
+        out_dir=tmp_path / "out",
+        pages=[1],
+        profile_file=profile,
+    )
+    assert "--profile" in cmd_prof and str(profile) in cmd_prof
+    assert "--calibrate" not in cmd_prof
+
+
+def test_stage_mode_scale_axes_and_region_filter_helpers() -> None:
+    assert _requested_stage_mode(Job(job_type=JobType.CAD_MONOLITH, payload={})) == "full"
+    assert (
+        _requested_stage_mode(Job(job_type=JobType.CAD_MONOLITH, payload={"run_ai_review": True}))
+        == "ai_review"
+    )
+    assert (
+        _requested_stage_mode(
+            Job(job_type=JobType.CAD_MONOLITH, payload={"stage_mode": "calibrate_profile"})
+        )
+        == "calibrate_profile"
+    )
+    with pytest.raises(CadError):
+        _requested_stage_mode(
+            Job(job_type=JobType.CAD_MONOLITH, payload={"stage_mode": "unknown_stage"})
+        )
+
+    # MonolithScaleMeta понимает status="confirmed" + mm_per_pt и явный confirmed=True.
+    from_engine = MonolithScaleMeta.model_validate(
+        {
+            "status": "confirmed",
+            "mm_per_pt": 35.3,
+            "source": "dimension_chains",
+            "engine_status": "dimension_checks_passed",
+        }
+    )
+    assert from_engine.confirmed is True
+    assert from_engine.mm_per_pt == pytest.approx(35.3)
+    unconf = MonolithScaleMeta.model_validate({"status": "unconfirmed", "mm_per_pt": None})
+    assert unconf.confirmed is False
+
+    axes_meta = MonolithAxesMeta(
+        x_pt={"1": 100.0, "2": 300.0},
+        y_pt={"А": 50.0},
+        origin={"x_axis": "1", "y_axis": "А"},
+        rotation_deg=90,
+    )
+    axes_read = cad_monolith._extract_axes_read(axes_meta)
+    assert axes_read is not None
+    assert axes_read.origin_x_axis == "1"
+    assert axes_read.origin_y_axis == "А"
+    assert axes_read.rotation_deg == 90
+
+    page = MonolithPageFile(
+        page=1,
+        status="ok",
+        sheet=MonolithSheetMeta(kind="vertical", mode="vector_hatch", title="План"),
+        scale=from_engine,
+        axes=axes_meta,
+        elements=[
+            MonolithElementFile(
+                id="in_plan",
+                **{"class": "wall"},
+                area_m2=5.0,
+                polygons_pt=[[[[200.0, 100.0], [300.0, 100.0], [300.0, 200.0], [200.0, 200.0]]]],
+            ),
+            MonolithElementFile(
+                id="in_stamp",
+                **{"class": "column"},
+                area_m2=0.5,
+                polygons_pt=[[[[850.0, 420.0], [950.0, 420.0], [950.0, 480.0], [850.0, 480.0]]]],
+            ),
+        ],
+        diagnostics=MonolithDiagnosticsFile(page_size_pt=[1000.0, 500.0], rotation=0),
+    )
+    region_ctx = SheetRegionContext(
+        page_number=1,
+        plan_regions_norm=[[0.1, 0.1, 0.7, 0.8]],
+        exclude_regions_norm=[[0.8, 0.8, 1.0, 1.0]],
+        legend_notes=["Бетон В25"],
+    )
+    summary = _sheet_summary(page, CadMonolithSheetHints(), region_ctx=region_ctx)
+    assert summary["scale_confirmed"] is True
+    assert summary["axes"] == {"x": ["1", "2"], "y": ["А"]}
+    assert summary["plan_regions_norm"] == [[0.1, 0.1, 0.7, 0.8]]
+    assert summary["legend_notes"] == ["Бетон В25"]
+
+    doc = MonolithPagesFile(generator_version="cad_monolith.v0.2", pages=[page])
+    filtered_doc, notes = _apply_region_filters(doc, {1: region_ctx}, None)
+    assert len(filtered_doc.pages[0].elements) == 1
+    assert filtered_doc.pages[0].elements[0].id == "in_plan"
+    assert notes is not None and any("отсечено" in n for n in notes[1])
+
+
+async def test_four_stage_pipeline_axes_calibrate_apply_and_region_filter(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    ctx = make_context()
+    async with build_api(ctx, settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        rev_uuid = uuid.UUID(revision_id)
+        proj_uuid = uuid.UUID(project_id)
+        base = _base_url(project_id, revision_id)
+
+        # Этап 0: распознанный лист 1 с рамкой плана (страница 1) и штампом.
+        sheet0 = Sheet(revision_id=rev_uuid, page_index=0)
+        db_session.add(sheet0)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                Region(
+                    sheet_id=sheet0.id,
+                    external_block_id="plan_1",
+                    ordinal=1,
+                    block_type="image",
+                    shape_type=RegionShape.RECTANGLE,
+                    coords_norm=[0.0, 0.0, 0.70, 0.75],
+                    raw_content_md="План вертикальных конструкций",
+                    legacy_metadata={"type": "план"},
+                ),
+                Region(
+                    sheet_id=sheet0.id,
+                    external_block_id="stamp_1",
+                    ordinal=2,
+                    block_type="stamp",
+                    shape_type=RegionShape.RECTANGLE,
+                    coords_norm=[0.75, 0.80, 1.0, 1.0],
+                    raw_content_md="Штамп",
+                    legacy_metadata={},
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        await _seed_convert_scales(
+            db_session,
+            fake_storage,
+            workspace_id=ctx.tenant,
+            project_id=proj_uuid,
+            revision_id=rev_uuid,
+            pages_views={0: [(1, "dimension_checks_passed", "dimension_chains", 35.3096)]},
+        )
+
+        # Этап 1: axes_only (pages=None -> распознавание сужает до [1]).
+        r1 = await api.post(f"{base}/jobs", json={"stage_mode": "axes_only"})
+        assert r1.status_code == 202, r1.text
+        assert r1.json()["stage_mode"] == "axes_only"
+        job1 = await _run_worker(db_session, fake_storage, settings, r1.json()["job_id"])
+        assert job1.status is JobStatus.SUCCEEDED, (job1.error_code, job1.error_message)
+        assert json.loads((monolith_tools / "args.json").read_text())["pages"] == ["1"]
+
+        after_axes = (await api.get(f"{base}/sheets")).json()
+        assert after_axes["total_sheets"] == 1
+        s1 = after_axes["sheets"][0]
+        assert s1["mask_status"] == "pending"
+        assert s1["has_masks"] is False
+        assert s1["has_axes"] is True
+        assert s1["scale_confirmed"] is True
+        assert s1["has_plan_region"] is True
+
+        masks_axes = (await api.get(f"{base}/sheets/1/masks")).json()
+        assert masks_axes["elements"] == []
+        assert masks_axes["axes"]["x_pt"] == {"1": 100.0, "2": 400.0}
+        assert masks_axes["axes"]["origin_x_axis"] == "1"
+        assert masks_axes["scale_confirmed"] is True
+        assert masks_axes["plan_regions_norm"] == [[0.0, 0.0, 0.70, 0.75]]
+
+        # Этап 2: calibrate_profile с моком ИИ-калибровщика -> ai_calibrated профиль + маски.
+        async def fake_calibrate(*args: object, **kwargs: object) -> dict[str, Any]:
+            _ = (args, kwargs)
+            return {
+                "schema": monolith_ai_calibrate.VOLUME_PROFILE_SCHEMA,
+                "name": "kr_ai_vol",
+                "source": "ai_calibrated",
+                "overrides": {"axis_letters": "АБВГ", "hatch_pen_max": 0.3},
+                "hints": {"hatch_target_angle_deg": 45.0},
+            }
+
+        monkeypatch.setattr(monolith_ai_calibrate, "run_monolith_ai_calibrate", fake_calibrate)
+        r2 = await api.post(f"{base}/jobs", json={"stage_mode": "calibrate_profile"})
+        assert r2.status_code == 202, r2.text
+        job2 = await _run_worker(db_session, fake_storage, settings, r2.json()["job_id"])
+        assert job2.status is JobStatus.SUCCEEDED, (job2.error_code, job2.error_message)
+
+        captured2 = json.loads((monolith_tools / "args.json").read_text())
+        assert captured2["profile"]["source"] == "ai_calibrated"
+        assert captured2["profile"]["name"] == "kr_ai_vol"
+
+        after_cal = (await api.get(f"{base}/sheets")).json()
+        assert after_cal["active_profile"] is not None
+        assert after_cal["active_profile"]["name"] == "kr_ai_vol"
+        assert after_cal["active_profile"]["source"] == "ai_calibrated"
+        assert after_cal["active_profile"]["overridden_keys"] == ["axis_letters", "hatch_pen_max"]
+        assert after_cal["sheets"][0]["mask_status"] == "ready"
+        assert after_cal["sheets"][0]["has_masks"] is True
+
+        # Повторный axes_only НЕ затирает готовые маски, но обогащает JSON осями и ROI!
+        r_axes_again = await api.post(f"{base}/jobs", json={"stage_mode": "axes_only"})
+        assert r_axes_again.status_code == 202
+        job_axes2 = await _run_worker(
+            db_session, fake_storage, settings, r_axes_again.json()["job_id"]
+        )
+        assert job_axes2.status is JobStatus.SUCCEEDED
+        still_ready = (await api.get(f"{base}/sheets")).json()
+        assert still_ready["sheets"][0]["mask_status"] == "ready"
+        assert still_ready["sheets"][0]["counts"] == {"wall": 1}
+        enriched_masks = (await api.get(f"{base}/sheets/1/masks")).json()
+        assert len(enriched_masks["elements"]) == 1
+        assert enriched_masks["axes"]["x_pt"] == {"1": 100.0, "2": 400.0}
+        assert enriched_masks["plan_regions_norm"] == [[0.0, 0.0, 0.70, 0.75]]
+
+        # apply_profile подхватывает сохранённый volume_profile.json из MinIO.
+        r3 = await api.post(f"{base}/jobs", json={"stage_mode": "apply_profile"})
+        assert r3.status_code == 202
+        job3 = await _run_worker(db_session, fake_storage, settings, r3.json()["job_id"])
+        assert job3.status is JobStatus.SUCCEEDED
+        captured3 = json.loads((monolith_tools / "args.json").read_text())
+        assert captured3["profile"]["name"] == "kr_ai_vol"
+
+        # До приёмки всех листов этап 4 заморожен.
+        assert still_ready["pipeline_stages"]["reconciliation_frozen"] is True
+        assert still_ready["pipeline_stages"]["stages"][3]["status"] == "frozen"
+
+        # Приёмка всех листов разблокирует reconciliation_unlocked (этап 4 переходит в ready).
+        patched = await api.patch(f"{base}/sheets/1", json={"mask_status": "approved"})
+        assert patched.status_code == 200
+        after_approve = (await api.get(f"{base}/sheets")).json()
+        ps = after_approve["pipeline_stages"]
+        assert ps["reconciliation_unlocked"] is True
+        assert ps["reconciliation_frozen"] is False
+        assert ps["stages"][3]["status"] == "ready"

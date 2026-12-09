@@ -37,7 +37,7 @@ async def _seed_revision(
         project_id=project.id,
         display_name=f"{name}.pdf",
         discipline="КР",
-        document_kind=DocumentKind.DRAWING_PDF,
+        document_kind=DocumentKind.PDF,
     )
     session.add(doc)
     await session.flush()
@@ -95,16 +95,27 @@ async def test_list_sheets_counts_and_ordering(
     async with build_api(make_context(), settings=FLAG_ON) as api:
         empty = await api.get(_url(project.id, revision.id, "/sheets"))
         assert empty.status_code == 200
-        assert empty.json() == {
-            "revision_id": str(revision.id),
-            "total_sheets": 0,
-            "ready_count": 0,
-            "review_count": 0,
-            "approved_count": 0,
-            "failed_count": 0,
-            "sheets": [],
-            "latest_job": None,
-        }
+        empty_body = empty.json()
+        assert empty_body["revision_id"] == str(revision.id)
+        assert empty_body["total_sheets"] == 0
+        assert empty_body["ready_count"] == 0
+        assert empty_body["review_count"] == 0
+        assert empty_body["approved_count"] == 0
+        assert empty_body["failed_count"] == 0
+        assert empty_body["sheets"] == []
+        assert empty_body["latest_job"] is None
+        assert empty_body["active_profile"] is None
+        stages = empty_body["pipeline_stages"]
+        assert stages is not None
+        assert stages["reconciliation_frozen"] is True
+        assert stages["reconciliation_unlocked"] is False
+        assert [s["key"] for s in stages["stages"]] == [
+            "scale_axes",
+            "template_run",
+            "ai_refine",
+            "reconciliation",
+        ]
+        assert stages["stages"][3]["status"] == "frozen"
 
     db_session.add_all(
         [
@@ -268,6 +279,9 @@ async def test_read_masks_from_storage_and_404_cases(
         assert body["elements"][0]["id"] == "el_1"
         assert body["elements"][0]["element_class"] == "column"
         assert body["elements"][0]["details"] == {"mark": "К-1", "thickness_mm": 600}
+        assert body["axes"] is None
+        assert body["scale_confirmed"] is False
+        assert body["plan_regions_norm"] == []
 
         # Ключ указан, но объекта в MinIO нет -> 404.
         assert (await api.get(_url(project.id, revision.id, "/sheets/2/masks"))).status_code == 404
@@ -290,6 +304,8 @@ async def test_patch_sheet_status_and_qa_notes(
             sheet_kind="combined",
             extraction_mode="vector_hatch",
             mask_status="ready",
+            counts={"wall": 2},
+            polygons_storage_key=f"cad/monolith/{revision.id}/p1.json",
             qa_notes=["исходная заметка"],
         )
     )

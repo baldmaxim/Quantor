@@ -1,0 +1,425 @@
+"""Чтение контекста распознанных областей (`Region`) для фильтрации монолита КР (ADR-0008).
+
+Модуль работает строго в режиме чтения таблиц `sheets` и `regions` (никогда не пишет в
+`regions` и не смешивает их с `cad_monolith_sheets`). Координаты `Region.coords_norm` уже
+нормализованы от левого верхнего угла визуальной страницы `[0, 1] x [0, 1]` — повторный
+поворот к ним не применяется.
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contracts.cad_monolith import MonolithElementFile, MonolithPageFile, MonolithTotalFile
+from app.models.sheet import Region, Sheet
+
+_EXCLUDE_BLOCK_TYPES: Final = frozenset({"stamp", "table"})
+_LEGEND_BLOCK_TYPES: Final = frozenset({"text", "table"})
+
+_NON_PLAN_KEYWORDS: Final[tuple[str, ...]] = (
+    "разрез",
+    "узел",
+    "деталь",
+    "фасад",
+    "сечение",
+    "спецификац",
+)
+_PLAN_GUARD_KEYWORDS: Final[tuple[str, ...]] = (
+    "план",
+    "схема расположения",
+)
+_PLAN_KEYWORDS: Final[tuple[str, ...]] = (
+    "type: план",
+    "план",
+    "схема расположения",
+    "перекрыт",
+    "вертикальн",
+    "фундамент",
+)
+_LEGEND_KEYWORDS: Final[tuple[str, ...]] = (
+    "условн",
+    "обозначен",
+    "примечан",
+    "монолит",
+    "бетон",
+    "плит",
+    "колон",
+    "стен",
+    "толщин",
+    "t=",
+    "h=",
+    "в25",
+    "b25",
+    "в30",
+    "b30",
+)
+
+_FALLBACK_IMAGE_MIN_AREA: Final = 0.15
+_MAX_LEGEND_NOTES_PER_SHEET: Final = 6
+_MAX_LEGEND_NOTE_LEN: Final = 400
+_EXCLUDE_OVERLAP_THRESHOLD: Final = 0.5
+_PLAN_PROTECT_OVERLAP_THRESHOLD: Final = 0.3
+
+
+@dataclass(frozen=True, slots=True)
+class SheetRegionContext:
+    """Распознанные области листа для отсечения штампа/таблиц и подсказки ИИ."""
+
+    page_number: int
+    plan_regions_norm: list[list[float]]
+    exclude_regions_norm: list[list[float]]
+    legend_notes: list[str]
+
+
+def _validate_coords_norm(raw: object) -> list[float] | None:
+    """Проверить нормализованную рамку `[x0, y0, x1, y1]` в `[0, 1]`."""
+    if not isinstance(raw, list | tuple) or len(raw) != 4:
+        return None
+    values: list[float] = []
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, int | float) or not math.isfinite(item):
+            return None
+        values.append(float(item))
+    x0, y0, x1, y1 = values
+    if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+        return None
+    return [x0, y0, x1, y1]
+
+
+def _collect_metadata_strings(value: object, out: list[str]) -> None:
+    """Собрать строковые поля из `legacy_metadata` (включая пары `key: value`)."""
+    if isinstance(value, str):
+        stripped = value.replace("\x00", "").strip()
+        if stripped:
+            out.append(stripped)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str) and isinstance(item, str):
+                cleaned = item.replace("\x00", "").strip()
+                if cleaned:
+                    out.append(f"{key}: {cleaned}")
+                    out.append(cleaned)
+            else:
+                _collect_metadata_strings(item, out)
+        return
+    if isinstance(value, list):
+        for item in value:
+            _collect_metadata_strings(item, out)
+
+
+def _region_searchable_text(region: Region) -> str:
+    parts: list[str] = []
+    if isinstance(region.raw_content_md, str):
+        cleaned = region.raw_content_md.replace("\x00", "").strip()
+        if cleaned:
+            parts.append(cleaned)
+    if region.legacy_metadata:
+        _collect_metadata_strings(region.legacy_metadata, parts)
+    return "\n".join(parts).lower()
+
+
+def _clean_legend_snippet(raw: str) -> str:
+    cleaned = " ".join(raw.replace("\x00", " ").split())
+    return cleaned[:_MAX_LEGEND_NOTE_LEN].strip()
+
+
+def _box_area(box: Sequence[float]) -> float:
+    return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+
+
+def _intersection_area(a: Sequence[float], b: Sequence[float]) -> float:
+    inter_w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    inter_h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return inter_w * inter_h
+
+
+def _boxes_intersect(a: Sequence[float], b: Sequence[float]) -> bool:
+    return min(a[2], b[2]) >= max(a[0], b[0]) and min(a[3], b[3]) >= max(a[1], b[1])
+
+
+def classify_sheet_regions(page_number: int, regions: Sequence[Region]) -> SheetRegionContext:
+    """Классифицировать распознанные `Region` одного листа в рамки плана, исключения и легенду."""
+    plan_regions: list[list[float]] = []
+    exclude_regions: list[list[float]] = []
+    legend_notes: list[str] = []
+    seen_notes: set[str] = set()
+    fallback_images: list[tuple[float, list[float]]] = []
+
+    for region in regions:
+        block_type = (region.block_type or "").strip().lower()
+        coords = _validate_coords_norm(region.coords_norm)
+
+        if block_type in _EXCLUDE_BLOCK_TYPES and coords is not None:
+            exclude_regions.append(coords)
+
+        if block_type == "image" and coords is not None:
+            text = _region_searchable_text(region)
+            has_plan_guard = any(word in text for word in _PLAN_GUARD_KEYWORDS)
+            has_non_plan = any(word in text for word in _NON_PLAN_KEYWORDS)
+            has_plan = any(word in text for word in _PLAN_KEYWORDS)
+            if has_non_plan and not has_plan_guard:
+                exclude_regions.append(coords)
+            elif has_plan:
+                plan_regions.append(coords)
+            else:
+                area = _box_area(coords)
+                if area >= _FALLBACK_IMAGE_MIN_AREA:
+                    fallback_images.append((area, coords))
+
+        if (
+            block_type in _LEGEND_BLOCK_TYPES
+            and block_type != "stamp"
+            and isinstance(region.raw_content_md, str)
+            and len(legend_notes) < _MAX_LEGEND_NOTES_PER_SHEET
+        ):
+            lowered_md = region.raw_content_md.replace("\x00", " ").lower()
+            if any(word in lowered_md for word in _LEGEND_KEYWORDS):
+                snippet = _clean_legend_snippet(region.raw_content_md)
+                if snippet and snippet not in seen_notes:
+                    seen_notes.add(snippet)
+                    legend_notes.append(snippet)
+
+    if not plan_regions and fallback_images:
+        _, largest_coords = max(fallback_images, key=lambda item: item[0])
+        plan_regions.append(largest_coords)
+
+    return SheetRegionContext(
+        page_number=page_number,
+        plan_regions_norm=plan_regions,
+        exclude_regions_norm=exclude_regions,
+        legend_notes=legend_notes,
+    )
+
+
+async def load_revision_region_contexts(
+    session: AsyncSession,
+    *,
+    revision_id: uuid.UUID,
+    pages: Sequence[int] | None = None,
+) -> dict[int, SheetRegionContext]:
+    """Загрузить контекст распознанных `Region` по ревизии (read-only).
+
+    Номера страниц в аргументе `pages` и ключах возвращаемого словаря — 1-based
+    (`Sheet.page_index + 1`), как в `cad_monolith`.
+    """
+    sheet_stmt = select(Sheet).where(Sheet.revision_id == revision_id)
+    if pages is not None:
+        zero_based = sorted({int(p) - 1 for p in pages if int(p) >= 1})
+        if not zero_based:
+            return {}
+        sheet_stmt = sheet_stmt.where(Sheet.page_index.in_(zero_based))
+    sheet_stmt = sheet_stmt.order_by(Sheet.page_index.asc())
+    sheets = list((await session.scalars(sheet_stmt)).all())
+    if not sheets:
+        return {}
+
+    sheet_ids = [sheet.id for sheet in sheets]
+    region_stmt = (
+        select(Region)
+        .where(Region.sheet_id.in_(sheet_ids))
+        .order_by(Region.ordinal.asc().nullslast(), Region.id.asc())
+    )
+    regions = list((await session.scalars(region_stmt)).all())
+    by_sheet: dict[uuid.UUID, list[Region]] = {sheet.id: [] for sheet in sheets}
+    for region in regions:
+        by_sheet.setdefault(region.sheet_id, []).append(region)
+
+    contexts: dict[int, SheetRegionContext] = {}
+    for sheet in sheets:
+        page_number = int(sheet.page_index) + 1
+        contexts[page_number] = classify_sheet_regions(page_number, by_sheet.get(sheet.id, ()))
+
+    return contexts
+
+
+def normalize_point_from_mediabox(
+    x: float,
+    y: float,
+    page_size_pt: Sequence[float],
+    rotation: int,
+) -> tuple[float, float]:
+    """Перевести точку `(x, y)` из MediaBox (`polygons_pt`) в `[0, 1] x [0, 1]`.
+
+    Строго согласовано с `normalizeMonolithPoint` (`apps/web/src/lib/cad/monolith-painter.ts`)
+    и обратно к `denormalize_bbox_to_mediabox` (`monolith_ai_review.py`):
+    - `rot == 0`: `(x / W, y / H)`
+    - `rot == 90`: `((W - y) / W, x / H)`
+    - `rot == 180`: `((W - x) / W, (H - y) / H)`
+    - `rot == 270`: `(y / W, (H - x) / H)`
+    """
+    if len(page_size_pt) != 2:
+        raise ValueError("page_size_pt должен содержать 2 числа [W, H]")
+    width, height = float(page_size_pt[0]), float(page_size_pt[1])
+    px, py = float(x), float(y)
+    if not all(math.isfinite(val) for val in (px, py, width, height)):
+        raise ValueError("координаты и размеры страницы должны быть конечными числами")
+    if width <= 0.0 or height <= 0.0:
+        raise ValueError("размеры страницы должны быть положительными")
+    rot = int(rotation) % 360
+    if rot == 0:
+        return px / width, py / height
+    if rot == 90:
+        return (width - py) / width, px / height
+    if rot == 180:
+        return (width - px) / width, (height - py) / height
+    if rot == 270:
+        return py / width, (height - px) / height
+    raise ValueError(f"неподдерживаемый поворот страницы: {rotation}")
+
+
+def _element_bbox_norm(
+    element: MonolithElementFile,
+    page_size_pt: Sequence[float],
+    rotation: int,
+) -> list[float] | None:
+    min_u = math.inf
+    min_v = math.inf
+    max_u = -math.inf
+    max_v = -math.inf
+    found = False
+    for polygon in element.polygons_pt:
+        for ring in polygon:
+            for pt in ring:
+                if len(pt) < 2:
+                    continue
+                x_val, y_val = pt[0], pt[1]
+                if not (math.isfinite(x_val) and math.isfinite(y_val)):
+                    continue
+                u, v = normalize_point_from_mediabox(x_val, y_val, page_size_pt, rotation)
+                if u < min_u:
+                    min_u = u
+                if v < min_v:
+                    min_v = v
+                if u > max_u:
+                    max_u = u
+                if v > max_v:
+                    max_v = v
+                found = True
+    if not found:
+        return None
+    return [min_u, min_v, max_u, max_v]
+
+
+def _recompute_totals(elements: Sequence[MonolithElementFile]) -> dict[str, MonolithTotalFile]:
+    counts: dict[str, int] = {}
+    areas: dict[str, float] = {}
+    has_area: set[str] = set()
+    for el in elements:
+        cls = el.element_class
+        counts[cls] = counts.get(cls, 0) + 1
+        if el.area_m2 is not None and math.isfinite(el.area_m2):
+            areas[cls] = areas.get(cls, 0.0) + float(el.area_m2)
+            has_area.add(cls)
+    return {
+        cls: MonolithTotalFile(
+            n=counts[cls],
+            area_m2=round(areas[cls], 3) if cls in has_area else None,
+        )
+        for cls in sorted(counts)
+    }
+
+
+def filter_page_elements_by_regions(
+    page_item: MonolithPageFile,
+    ctx: SheetRegionContext | None,
+    *,
+    plan_pad: float = 0.02,
+) -> tuple[MonolithPageFile, int]:
+    """Отфильтровать элементы страницы по распознанным рамкам плана и исключений.
+
+    Возвращает `(страница, число отброшенных элементов)`. При отсутствии контекста или
+    невалидной геометрии страницы работает как безопасный fallback `(page_item, 0)`.
+    """
+    if ctx is None or (not ctx.plan_regions_norm and not ctx.exclude_regions_norm):
+        return page_item, 0
+    size = page_item.diagnostics.page_size_pt
+    if len(size) != 2:
+        return page_item, 0
+    width, height = float(size[0]), float(size[1])
+    if not (math.isfinite(width) and math.isfinite(height)) or width <= 0.0 or height <= 0.0:
+        return page_item, 0
+    rot = int(page_item.diagnostics.rotation) % 360
+    if rot not in (0, 90, 180, 270):
+        return page_item, 0
+
+    pad = max(0.0, float(plan_pad))
+    padded_plans = [
+        [
+            max(0.0, box[0] - pad),
+            max(0.0, box[1] - pad),
+            min(1.0, box[2] + pad),
+            min(1.0, box[3] + pad),
+        ]
+        for box in ctx.plan_regions_norm
+    ]
+
+    kept: list[MonolithElementFile] = []
+    removed = 0
+    for element in page_item.elements:
+        if not element.polygons_pt:
+            kept.append(element)
+            continue
+        el_box = _element_bbox_norm(element, size, rot)
+        if el_box is None:
+            kept.append(element)
+            continue
+
+        center_u = (el_box[0] + el_box[2]) / 2.0
+        center_v = (el_box[1] + el_box[3]) / 2.0
+        el_area = _box_area(el_box)
+
+        if ctx.plan_regions_norm:
+            if el_area > 0.0:
+                plan_overlap_ratio = min(
+                    1.0,
+                    sum(_intersection_area(el_box, pbox) for pbox in ctx.plan_regions_norm)
+                    / el_area,
+                )
+            else:
+                plan_overlap_ratio = (
+                    1.0
+                    if any(
+                        pbox[0] <= center_u <= pbox[2] and pbox[1] <= center_v <= pbox[3]
+                        for pbox in ctx.plan_regions_norm
+                    )
+                    else 0.0
+                )
+        else:
+            plan_overlap_ratio = 0.0
+
+        excluded = False
+        for ex_box in ctx.exclude_regions_norm:
+            center_in_ex = ex_box[0] <= center_u <= ex_box[2] and ex_box[1] <= center_v <= ex_box[3]
+            area_in_ex = (_intersection_area(el_box, ex_box) / el_area) if el_area > 0.0 else 0.0
+            if center_in_ex or area_in_ex > _EXCLUDE_OVERLAP_THRESHOLD:
+                excluded = True
+                break
+
+        if excluded and plan_overlap_ratio < _PLAN_PROTECT_OVERLAP_THRESHOLD:
+            removed += 1
+            continue
+
+        if padded_plans and not any(_boxes_intersect(el_box, pbox) for pbox in padded_plans):
+            removed += 1
+            continue
+
+        kept.append(element)
+
+    if removed == 0:
+        return page_item, 0
+
+    updated = page_item.model_copy(
+        update={
+            "elements": kept,
+            "totals": _recompute_totals(kept),
+        }
+    )
+    return updated, removed

@@ -20,9 +20,11 @@ import asyncio
 import hashlib
 import json
 import math
+import re
 import shutil
 import tempfile
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
 
@@ -30,7 +32,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cad_worker import monolith_ai_review
+from app.cad_worker import monolith_ai_calibrate, monolith_ai_review
 from app.cad_worker.handler import (
     CadError,
     _discard,
@@ -47,6 +49,7 @@ from app.contracts.cad_monolith import (
     CadMonolithSheetHints,
     MonolithPageFile,
     MonolithPagesFile,
+    MonolithStageMode,
 )
 from app.core.config import Settings
 from app.core.logging import get_logger
@@ -54,8 +57,13 @@ from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode
 from app.models import DocumentRevision, Job
 from app.services import cad as cad_service
-from app.services import cad_monolith, cad_progress
+from app.services import cad_monolith, cad_pins, cad_progress
 from app.services import jobs as jobs_service
+from app.services.cad_monolith_regions import (
+    SheetRegionContext,
+    filter_page_elements_by_regions,
+    load_revision_region_contexts,
+)
 from app.storage.base import ObjectNotFoundError, ObjectStorage, StorageUnavailableError
 
 log = get_logger(__name__)
@@ -63,6 +71,7 @@ log = get_logger(__name__)
 _ACCEPTED_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
 _ACCEPTED_SCALE_STATUS: Final = "dimension_checks_passed"
 _SCALE_REL_TOLERANCE: Final = 1e-3
+_VOLUME_PROFILE_ARTIFACT: Final = "volume_profile.json"
 
 
 def _requested_pages(job: Job) -> list[int] | None:
@@ -98,6 +107,23 @@ def _requested_max_iterations(job: Job) -> int:
     return raw
 
 
+def _requested_stage_mode(job: Job) -> MonolithStageMode:
+    raw = job.payload.get("stage_mode")
+    if raw is None:
+        return "ai_review" if bool(job.payload.get("run_ai_review", False)) else "full"
+    if raw == "full":
+        return "full"
+    if raw == "axes_only":
+        return "axes_only"
+    if raw == "calibrate_profile":
+        return "calibrate_profile"
+    if raw == "apply_profile":
+        return "apply_profile"
+    if raw == "ai_review":
+        return "ai_review"
+    raise CadError(ErrorCode.CAD_PARAMS_INVALID, "stage_mode монолита задан неверно")
+
+
 def _hints_non_empty(hints: CadMonolithSheetHints | None) -> bool:
     return hints is not None and bool(
         hints.exclude_bboxes_pt
@@ -129,14 +155,20 @@ def _clear_dir(directory: Path) -> None:
 
 
 def _sheet_summary(
-    page_item: MonolithPageFile, current_hints: CadMonolithSheetHints
+    page_item: MonolithPageFile,
+    current_hints: CadMonolithSheetHints,
+    *,
+    region_ctx: SheetRegionContext | None = None,
 ) -> dict[str, object]:
-    return {
+    summary: dict[str, object] = {
         "page": page_item.page,
         "status": page_item.status,
         "sheet_kind": page_item.sheet.kind,
         "extraction_mode": page_item.sheet.mode,
         "title": page_item.sheet.title,
+        "scale_confirmed": (
+            bool(page_item.scale.confirmed) if page_item.scale is not None else False
+        ),
         "totals": {
             key: {"n": total.n, "area_m2": total.area_m2} for key, total in page_item.totals.items()
         },
@@ -145,6 +177,17 @@ def _sheet_summary(
         "rotation": page_item.diagnostics.rotation,
         "current_hints": current_hints.model_dump(mode="json", exclude_none=True),
     }
+    if page_item.axes is not None and (page_item.axes.x_pt or page_item.axes.y_pt):
+        summary["axes"] = {
+            "x": sorted(page_item.axes.x_pt),
+            "y": sorted(page_item.axes.y_pt),
+        }
+    if region_ctx is not None:
+        if region_ctx.plan_regions_norm:
+            summary["plan_regions_norm"] = [list(box) for box in region_ctx.plan_regions_norm]
+        if region_ctx.legend_notes:
+            summary["legend_notes"] = list(region_ctx.legend_notes)
+    return summary
 
 
 async def _read_scale_artifact_bytes(
@@ -307,20 +350,266 @@ async def _download_page_scales(
     return scale_files
 
 
+def _axis_scale_script_path() -> Path | None:
+    """Путь к легковесному экстрактору масштаба по сетке осей (`monolith_axis_scale.py`)."""
+    candidate = (
+        Path(__file__).resolve().parents[4] / "tools" / "cad_engine" / "monolith_axis_scale.py"
+    )
+    return candidate if candidate.is_file() else None
+
+
+_SCALE_FILE_NAME_RE: Final = re.compile(r"^p(\d+)_scale$")
+
+
+def _prepare_axis_scale_argv(
+    settings: Settings,
+    *,
+    pdf: Path,
+    params_file: Path,
+    missing_pages: list[int] | None,
+    target_dir: Path,
+) -> list[str] | None:
+    python = settings.cad_engine_python.strip()
+    script = _axis_scale_script_path()
+    gen_root = cad_pins.generators_root(settings)
+    if gen_root is None:
+        runner = cad_monolith.runner_path(settings)
+        if runner is not None and runner.parent.name == "cad_monolith":
+            gen_root = runner.parent.parent
+    if (
+        not python
+        or not Path(python).is_file()
+        or script is None
+        or gen_root is None
+        or not (gen_root / "cad_monolith").is_dir()
+    ):
+        return None
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return [
+        python,
+        "-I",
+        str(script),
+        "--pdf",
+        str(pdf),
+        "--generators-root",
+        str(gen_root),
+        *(["--pages", *(str(p) for p in missing_pages)] if missing_pages else []),
+        "--params",
+        str(params_file),
+        "--out-dir",
+        str(target_dir),
+    ]
+
+
+def _collect_axis_scale_files(target_dir: Path, existing_pages: set[int]) -> dict[int, Path]:
+    found: dict[int, Path] = {}
+    for path in sorted(target_dir.glob("p*_scale.json")):
+        match = _SCALE_FILE_NAME_RE.fullmatch(path.stem)
+        if not match:
+            continue
+        page_num = int(match.group(1))
+        if page_num in existing_pages:
+            continue
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if _confirmed_scale_factor(raw) is not None:
+            found[page_num] = path
+    return found
+
+
+async def _compute_missing_axis_scales(
+    session: AsyncSession,
+    job: Job,
+    *,
+    owner: str | None,
+    attempt: int,
+    settings: Settings,
+    pdf: Path,
+    params_file: Path,
+    pages: list[int] | None,
+    scale_files: dict[int, Path],
+    target_dir: Path,
+) -> list[int] | None:
+    """Добрать `scale.json` по сетке осей для страниц без масштаба от `cad_pdf_convert`.
+
+    Работает в изолированном подпроцессе `CAD_ENGINE_PYTHON`; при отсутствии окружения или сбое
+    безопасно возвращает пустой список (без падения задания). При потере аренды возвращает `None`.
+    """
+    missing_pages: list[int] | None = None
+    if pages is not None:
+        missing_pages = [p for p in pages if p not in scale_files]
+        if not missing_pages:
+            return []
+
+    argv = await asyncio.to_thread(
+        _prepare_axis_scale_argv,
+        settings,
+        pdf=pdf,
+        params_file=params_file,
+        missing_pages=missing_pages,
+        target_dir=target_dir,
+    )
+    if argv is None:
+        return []
+
+    outcome = await _run_while_owned(
+        session,
+        job,
+        owner,
+        attempt,
+        argv,
+        limit_seconds=min(300.0, float(settings.cad_total_timeout_seconds)),
+        poll_interval=settings.worker_heartbeat_interval_seconds,
+        memory_limit_mb=settings.cad_max_memory_mb,
+    )
+    if outcome is None:
+        return None
+    code, output = outcome
+    if code != 0:
+        detail = output.decode("utf-8", errors="replace")
+        log.warning(
+            "cad_monolith_axis_scale_failed",
+            job_id=str(job.id),
+            exit_code=code,
+            detail=_sanitize_note(detail[:300]),
+        )
+        return []
+
+    found = await asyncio.to_thread(_collect_axis_scale_files, target_dir, set(scale_files))
+    scale_files.update(found)
+    return sorted(found)
+
+
+def _write_bytes_file(target_path: Path, data: bytes) -> Path:
+    target_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    target_path.write_bytes(data)
+    return target_path
+
+
+async def _download_latest_profile(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    target_path: Path,
+) -> tuple[Path, dict[str, Any]] | None:
+    """Найти последний успешный `cad_monolith` с профилем тома и скачать `volume_profile.json`."""
+    monolith_jobs = (
+        (
+            await session.execute(
+                select(Job)
+                .where(
+                    Job.workspace_id == workspace_id,
+                    Job.project_id == project_id,
+                    Job.job_type == JobType.CAD_MONOLITH,
+                    Job.status == JobStatus.SUCCEEDED,
+                    Job.payload["revision_id"].astext == str(revision_id),
+                )
+                .order_by(Job.created_at.desc(), Job.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for mjob in monolith_jobs:
+        result = cad_service.current_result(mjob)
+        attempt = result.get("attempt")
+        raw_profile = result.get("profile")
+        if type(attempt) is not int or not isinstance(raw_profile, dict):
+            continue
+        artifact_name = raw_profile.get("artifact_name")
+        if not isinstance(artifact_name, str) or not artifact_name:
+            artifact_name = _VOLUME_PROFILE_ARTIFACT
+        artifact = cad_service.find_artifact(mjob, artifact_name, attempt)
+        if artifact is None:
+            continue
+        key = cad_service.artifact_storage_key(revision_id, mjob.id, attempt, artifact_name)
+        if artifact.get("key") != key:
+            continue
+        raw_bytes = await _read_scale_artifact_bytes(
+            storage, key=key, expected_sha256=artifact.get("sha256")
+        )
+        if raw_bytes is None:
+            continue
+        try:
+            parsed = json.loads(raw_bytes)
+        except ValueError:
+            continue
+        if (
+            not isinstance(parsed, dict)
+            or parsed.get("schema") != monolith_ai_calibrate.VOLUME_PROFILE_SCHEMA
+        ):
+            continue
+        saved = await asyncio.to_thread(_write_bytes_file, target_path, raw_bytes)
+        return saved, dict(raw_profile)
+    return None
+
+
+def _apply_region_filters(
+    document: MonolithPagesFile,
+    region_contexts: Mapping[int, SheetRegionContext],
+    extra_qa_notes: dict[int, list[str]] | None,
+) -> tuple[MonolithPagesFile, dict[int, list[str]] | None]:
+    """Применить фильтр `Region` (штамп/таблицы/ROI плана) ко всем страницам результата."""
+    if not region_contexts or not document.pages:
+        return document, extra_qa_notes
+    updated_pages: list[MonolithPageFile] = []
+    any_changed = False
+    notes_map: dict[int, list[str]] = (
+        {page: list(items) for page, items in extra_qa_notes.items()}
+        if extra_qa_notes is not None
+        else {}
+    )
+    for page_item in document.pages:
+        filtered, removed = filter_page_elements_by_regions(
+            page_item, region_contexts.get(page_item.page)
+        )
+        updated_pages.append(filtered)
+        if removed > 0:
+            any_changed = True
+            notes_map.setdefault(page_item.page, []).append(
+                f"Фильтр ROI распознавания: отсечено элементов вне плана/в штампе — {removed}"
+            )
+    if not any_changed:
+        return document, extra_qa_notes
+    return document.model_copy(update={"pages": updated_pages}), notes_map
+
+
 def _argv(
     settings: Settings,
     *,
     source: Path,
     params: Path,
-    out_dir: Path,
+    out_dir: Path | None = None,
     pages: list[int] | None,
     scale_files: dict[int, Path] | None = None,
     hints_file: Path | None = None,
     render_overlay_dir: Path | None = None,
+    profile_file: Path | None = None,
+    calibrate_dir: Path | None = None,
 ) -> list[str]:
     python, runner = settings.cad_engine_python.strip(), cad_monolith.runner_path(settings)
     if not python or runner is None or not (Path(python).is_file() and runner.is_file()):
         raise CadError(ErrorCode.CAD_ENGINE_UNAVAILABLE, "генератор монолита не настроен")
+    if calibrate_dir is not None:
+        return [
+            python,
+            "-I",
+            str(runner),
+            "--pdf",
+            str(source),
+            *(["--pages", *(str(index) for index in pages)] if pages else []),
+            "--params",
+            str(params),
+            "--calibrate",
+            str(calibrate_dir),
+        ]
+    if out_dir is None:
+        raise CadError(ErrorCode.CAD_PARAMS_INVALID, "требуется out_dir для запуска генератора")
     scale_args: list[str] = []
     for page_num, scale_path in sorted((scale_files or {}).items()):
         scale_args.extend(("--scale", f"{page_num}={scale_path}"))
@@ -334,6 +623,7 @@ def _argv(
         *scale_args,
         "--params",
         str(params),
+        *(["--profile", str(profile_file)] if profile_file is not None else []),
         "--out",
         str(out_dir),
         *(["--hints", str(hints_file)] if hints_file is not None else []),
@@ -414,12 +704,27 @@ async def execute_cad_monolith(
     try:
         pages = _requested_pages(job)
         hints = _requested_hints(job)
-        run_ai_review = bool(job.payload.get("run_ai_review", False))
+        stage_mode = _requested_stage_mode(job)
+        run_ai_review = bool(job.payload.get("run_ai_review", False)) or stage_mode == "ai_review"
         max_iterations = _requested_max_iterations(job)
         if run_ai_review and (pages is None or len(pages) != 1):
             raise CadError(
                 ErrorCode.CAD_PARAMS_INVALID, "ИИ-доработка запускается строго по одному листу"
             )
+
+        region_contexts = await load_revision_region_contexts(
+            session, revision_id=revision.id, pages=pages
+        )
+        effective_pages = pages
+        if effective_pages is None and stage_mode in (
+            "axes_only",
+            "calibrate_profile",
+            "apply_profile",
+        ):
+            plan_pages = sorted(p for p, ctx in region_contexts.items() if ctx.plan_regions_norm)
+            if plan_pages:
+                effective_pages = plan_pages
+
         work_root = Path(settings.cad_work_root or Path(tempfile.gettempdir()) / "quantor-cad")
         await asyncio.to_thread(work_root.mkdir, parents=True, exist_ok=True, mode=0o700)
         attempt_dir = Path(tempfile.mkdtemp(prefix=f"{job.id}-attempt-{attempt}-", dir=work_root))
@@ -466,7 +771,7 @@ async def execute_cad_monolith(
             workspace_id=workspace_id,
             project_id=project_id,
             revision_id=revision.id,
-            pages=pages,
+            pages=effective_pages,
             target_dir=attempt_dir / "in" / "scales",
         )
         if scale_files:
@@ -475,21 +780,229 @@ async def execute_cad_monolith(
                 job_id=str(job.id),
                 scale_pages=sorted(scale_files),
             )
+        axis_added = await _compute_missing_axis_scales(
+            session,
+            job,
+            owner=owner,
+            attempt=attempt,
+            settings=settings,
+            pdf=pdf,
+            params_file=params_file,
+            pages=effective_pages,
+            scale_files=scale_files,
+            target_dir=attempt_dir / "in" / "axis_scales",
+        )
+        if axis_added is None:
+            log.warning("cad_lease_lost", job_id=str(job.id))
+            return job
+        if axis_added:
+            log.info(
+                "cad_monolith_axis_scales_computed",
+                job_id=str(job.id),
+                scale_pages=axis_added,
+            )
 
         out_dir = attempt_dir / "out"
         hints_path = attempt_dir / "in" / "hints.json"
+        in_profile_path = attempt_dir / "in" / _VOLUME_PROFILE_ARTIFACT
         extra_qa_notes: dict[int, list[str]] | None = None
         force_needs_review: set[int] | None = None
+        profile_meta: dict[str, Any] | None = None
+        ai_reviewed_pages: list[int] = []
+        files: list[dict[str, Any]] = []
+        document: MonolithPagesFile | None = None
 
-        if run_ai_review and pages is not None and len(pages) == 1:
+        if stage_mode == "calibrate_profile":
+            cal_dir = attempt_dir / "calibrate"
+            cal_dir.mkdir(parents=True, mode=0o700)
+            sample_pages = effective_pages[:3] if effective_pages else None
+            job.payload = cad_progress.phase_event(
+                job.payload,
+                attempt,
+                "calibrate_probe",
+                "Векторный зонд опорных листов для калибровки шаблона тома КР",
+                cad_progress.now(),
+            )
+            await session.commit()
+            outcome = await _run_while_owned(
+                session,
+                job,
+                owner,
+                attempt,
+                _argv(
+                    settings,
+                    source=pdf,
+                    params=params_file,
+                    pages=sample_pages,
+                    calibrate_dir=cal_dir,
+                ),
+                limit_seconds=float(settings.cad_total_timeout_seconds),
+                poll_interval=settings.worker_heartbeat_interval_seconds,
+                memory_limit_mb=settings.cad_max_memory_mb,
+            )
+            if outcome is None:
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+            code, output = outcome
+            if code != 0:
+                raise _generator_failure(code, output)
+            if not await _still_owned(session, job, owner, attempt):
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+
+            probe_path = cal_dir / "volume_probe.json"
+            draft_path = cal_dir / "volume_profile.draft.json"
+            prompt_path = cal_dir / "ai_calibrate_prompt.txt"
+            if (
+                probe_path.is_symlink()
+                or not probe_path.is_file()
+                or draft_path.is_symlink()
+                or not draft_path.is_file()
+            ):
+                raise CadError(
+                    ErrorCode.CAD_ENGINE_FAILED,
+                    "калибровка не создала volume_probe.json и volume_profile.draft.json",
+                )
+            probe_data = _read_json_file(probe_path)
+            draft_raw = _read_json_file(draft_path)
+            fallback_name = Path(revision.source_filename).stem or "volume_profile"
+            try:
+                draft_profile = monolith_ai_calibrate.validate_volume_profile_candidate(
+                    draft_raw, fallback_name=fallback_name
+                )
+            except ValueError as error:
+                raise CadError(
+                    ErrorCode.CAD_ENGINE_FAILED,
+                    f"черновик профиля тома вне контракта: {error}",
+                ) from error
+
+            raw_probe_samples = probe_data.get("sample_pages")
+            probe_sample_pages = (
+                [int(p) for p in raw_probe_samples if type(p) is int and p >= 1]
+                if isinstance(raw_probe_samples, list)
+                else list(sample_pages or [])
+            )
+            preview_paths = sorted(cal_dir.glob("preview_p*.png"))[:3]
+            cal_region_context: dict[str, object] = {
+                "pages": {
+                    str(p): {
+                        "plan_regions_norm": ctx.plan_regions_norm,
+                        "exclude_regions_norm": ctx.exclude_regions_norm,
+                        "legend_notes": ctx.legend_notes,
+                    }
+                    for p, ctx in sorted(region_contexts.items())
+                    if not probe_sample_pages or p in probe_sample_pages
+                }
+            }
+
+            job.payload = cad_progress.phase_event(
+                job.payload,
+                attempt,
+                "calibrate_ai",
+                "ИИ-калибровка шаблона тома КР (volume_profile.v1)",
+                cad_progress.now(),
+            )
+            await session.commit()
+            ai_profile = await monolith_ai_calibrate.run_monolith_ai_calibrate(
+                probe_path,
+                draft_path,
+                prompt_path,
+                preview_paths,
+                cal_region_context,
+                project_id=project_id,
+                settings=settings,
+            )
+            if not await _still_owned(session, job, owner, attempt):
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+
+            final_profile = ai_profile if ai_profile is not None else draft_profile
+            profile_bytes = (json.dumps(final_profile, ensure_ascii=False, indent=2) + "\n").encode(
+                "utf-8"
+            )
+            profile_out_path = out_dir / _VOLUME_PROFILE_ARTIFACT
+            profile_out_path.write_bytes(profile_bytes)
+            in_profile_path.write_bytes(profile_bytes)
+            profile_sha256 = _sha256(profile_out_path)
+
+            job.payload = cad_progress.phase_event(
+                job.payload,
+                attempt,
+                "worker",
+                "Прогон распознавания монолита по профилю тома КР",
+                cad_progress.now(),
+            )
+            await session.commit()
+            outcome = await _run_while_owned(
+                session,
+                job,
+                owner,
+                attempt,
+                _argv(
+                    settings,
+                    source=pdf,
+                    params=params_file,
+                    out_dir=out_dir,
+                    pages=effective_pages,
+                    scale_files=scale_files,
+                    profile_file=in_profile_path,
+                ),
+                limit_seconds=float(settings.cad_total_timeout_seconds),
+                poll_interval=settings.worker_heartbeat_interval_seconds,
+                memory_limit_mb=settings.cad_max_memory_mb,
+            )
+            if outcome is None:
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+            code, output = outcome
+            if code != 0:
+                raise _generator_failure(code, output)
+            files, document = _verified_output(
+                out_dir, effective_pages, job.payload.get("generator_version")
+            )
+            if not await _still_owned(session, job, owner, attempt):
+                log.warning("cad_lease_lost", job_id=str(job.id))
+                return job
+
+            files.append(
+                {
+                    "name": _VOLUME_PROFILE_ARTIFACT,
+                    "sha256": profile_sha256,
+                    "size": profile_out_path.stat().st_size,
+                }
+            )
+            document, extra_qa_notes = _apply_region_filters(
+                document, region_contexts, extra_qa_notes
+            )
+            overrides_obj = final_profile.get("overrides")
+            overridden_keys = (
+                sorted(str(k) for k in overrides_obj) if isinstance(overrides_obj, dict) else []
+            )
+            profile_meta = {
+                "name": str(final_profile["name"]),
+                "source": str(final_profile["source"]),
+                "sha256": profile_sha256,
+                "sample_pages": probe_sample_pages,
+                "overridden_keys": overridden_keys,
+                "artifact_name": _VOLUME_PROFILE_ARTIFACT,
+            }
+        elif run_ai_review and pages is not None and len(pages) == 1:
             target_page = pages[0]
+            profile_entry = await _download_latest_profile(
+                session,
+                storage,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                revision_id=revision.id,
+                target_path=in_profile_path,
+            )
+            active_profile_file = profile_entry[0] if profile_entry is not None else None
             current_hints = hints if hints is not None else CadMonolithSheetHints()
             overlays_dir = attempt_dir / "overlays"
             overlays_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             page_notes: list[str] = []
             needs_review_pages: set[int] = set()
-            files: list[dict[str, Any]] = []
-            document: MonolithPagesFile | None = None
+            ai_review_ran = False
 
             for iteration in range(1, max_iterations + 1):
                 if iteration > 1:
@@ -522,6 +1035,7 @@ async def execute_cad_monolith(
                         scale_files=scale_files,
                         hints_file=active_hints_file,
                         render_overlay_dir=overlays_dir,
+                        profile_file=active_profile_file,
                     ),
                     limit_seconds=float(settings.cad_total_timeout_seconds),
                     poll_interval=settings.worker_heartbeat_interval_seconds,
@@ -552,7 +1066,11 @@ async def execute_cad_monolith(
                 report = await monolith_ai_review.run_monolith_ai_review(
                     clean_png,
                     overlay_png,
-                    _sheet_summary(page_item, current_hints),
+                    _sheet_summary(
+                        page_item,
+                        current_hints,
+                        region_ctx=region_contexts.get(page_item.page),
+                    ),
                     project_id=project_id,
                     iteration=iteration,
                     max_iterations=max_iterations,
@@ -565,6 +1083,7 @@ async def execute_cad_monolith(
                     page_notes.append("ИИ-проверка не настроена в окружении")
                     break
 
+                ai_review_ran = True
                 clean_summary = _sanitize_note(report.summary)
                 if report.verdict == "clean":
                     page_notes.append(f"ИИ-петля ({iteration} кр.): clean — {clean_summary}")
@@ -612,18 +1131,37 @@ async def execute_cad_monolith(
                 extra_qa_notes = {target_page: page_notes}
             if needs_review_pages:
                 force_needs_review = needs_review_pages
+            document, extra_qa_notes = _apply_region_filters(
+                document, region_contexts, extra_qa_notes
+            )
+            if ai_review_ran:
+                ai_reviewed_pages = [target_page]
         else:
+            profile_entry = await _download_latest_profile(
+                session,
+                storage,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                revision_id=revision.id,
+                target_path=in_profile_path,
+            )
+            active_profile_file = profile_entry[0] if profile_entry is not None else None
+            phase_label = (
+                "Извлечение координатной сетки осей и привязка масштаба листов КР"
+                if stage_mode == "axes_only"
+                else "Распознавание конструктива и масок монолита КР по PDF"
+            )
             job.payload = cad_progress.phase_event(
                 job.payload,
                 attempt,
                 "worker",
-                "Распознавание конструктива и масок монолита КР по PDF",
+                phase_label,
                 cad_progress.now(),
             )
             await session.commit()
             active_hints_file = (
                 _write_hints_file(hints_path, hints)
-                if hints is not None and _hints_non_empty(hints)
+                if stage_mode != "axes_only" and hints is not None and _hints_non_empty(hints)
                 else None
             )
             outcome = await _run_while_owned(
@@ -636,9 +1174,10 @@ async def execute_cad_monolith(
                     source=pdf,
                     params=params_file,
                     out_dir=out_dir,
-                    pages=pages,
+                    pages=effective_pages,
                     scale_files=scale_files,
                     hints_file=active_hints_file,
+                    profile_file=active_profile_file,
                 ),
                 limit_seconds=float(settings.cad_total_timeout_seconds),
                 poll_interval=settings.worker_heartbeat_interval_seconds,
@@ -650,10 +1189,16 @@ async def execute_cad_monolith(
             code, output = outcome
             if code != 0:
                 raise _generator_failure(code, output)
-            files, document = _verified_output(out_dir, pages, job.payload.get("generator_version"))
+            files, document = _verified_output(
+                out_dir, effective_pages, job.payload.get("generator_version")
+            )
             if not await _still_owned(session, job, owner, attempt):
                 log.warning("cad_lease_lost", job_id=str(job.id))
                 return job
+            if stage_mode != "axes_only":
+                document, extra_qa_notes = _apply_region_filters(
+                    document, region_contexts, extra_qa_notes
+                )
 
         job.payload = cad_progress.phase_event(
             job.payload,
@@ -680,6 +1225,8 @@ async def execute_cad_monolith(
                 document=document,
                 extra_qa_notes=extra_qa_notes,
                 force_needs_review=force_needs_review,
+                axes_only=(stage_mode == "axes_only"),
+                region_contexts=region_contexts,
             )
         except DomainError as error:
             await _discard(storage, artifacts)
@@ -704,14 +1251,26 @@ async def execute_cad_monolith(
             shutil.rmtree(attempt_dir, ignore_errors=True)
 
     elements_count = sum(len(page.elements) for page in document.pages)
-    result = {
+    axes_pages = sorted(
+        page.page
+        for page in document.pages
+        if page.axes is not None and (bool(page.axes.x_pt) or bool(page.axes.y_pt))
+    )
+    scaled_pages = sorted(
+        {page.page for page in document.pages if page.scale is not None and page.scale.confirmed}
+        | set(scale_files)
+    )
+    result: dict[str, Any] = {
         "result_status": cad_monolith.RESULT_READY,
         "attempt": attempt,
+        "stage_mode": stage_mode,
         "generator_version": job.payload.get("generator_version"),
         "params_sha256": job.payload.get("params_sha256"),
         "input_sha256": revision.source_sha256,
         "monolith_pages_sha256": files[0]["sha256"],
-        "page_indexes": pages,
+        "page_indexes": effective_pages,
+        "axes_pages": axes_pages,
+        "scaled_pages": scaled_pages,
         "counts": {
             "pages": published_pages,
             "with_masks": len(polygons_sha256),
@@ -720,6 +1279,10 @@ async def execute_cad_monolith(
         "polygons_sha256": {str(k): v for k, v in polygons_sha256.items()},
         "artifacts": artifacts,
     }
+    if profile_meta is not None:
+        result["profile"] = profile_meta
+    if ai_reviewed_pages:
+        result["ai_reviewed_pages"] = ai_reviewed_pages
     log.info(
         "cad_monolith_finished",
         job_id=str(job.id),

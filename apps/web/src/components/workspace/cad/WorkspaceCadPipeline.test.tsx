@@ -11,7 +11,11 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
 }));
 
 vi.mock('./WorkspaceCadConvert', () => ({
-  WorkspaceCadConvert: (props: { pageIndex: number; again?: boolean; currentJobId?: string | null }) => (
+  WorkspaceCadConvert: (props: {
+    pageIndex: number;
+    again?: boolean;
+    currentJobId?: string | null;
+  }) => (
     <div data-testid="convert-stub">
       {props.again ? `заново ${props.currentJobId ?? ''}` : `запуск листа ${props.pageIndex}`}
     </div>
@@ -36,7 +40,9 @@ const mount = (
   extra: { openablePanels?: string[]; onOpenPanel?: (id: string) => void } = {},
 ) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
+    >
       <WorkspaceCadPipeline
         pipeline={pipeline}
         convert={CONVERT}
@@ -56,9 +62,9 @@ describe('WorkspaceCadPipeline', () => {
     mount(pipelineOfSheet(pipelineSheet()));
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(7);
-    expect(items[0]).toHaveTextContent('Калибровкаготово');
+    expect(items[0]).toHaveTextContent('Масштаб / Осиготово');
     expect(items[3]).toHaveTextContent('Зоныготово');
-    expect(items[4]).toHaveTextContent('Одобрениенужно решение');
+    expect(items[4]).toHaveTextContent('Приёмканужно решение');
     expect(
       screen.getByText(/Конструкции и зоны считаются сами после преобразования/),
     ).toBeInTheDocument();
@@ -89,7 +95,7 @@ describe('WorkspaceCadPipeline', () => {
     );
   });
 
-  it('нет калибровки: запуск и калибровка из WorkspaceCadConvert под шагом «Калибровка»', () => {
+  it('нет калибровки: запуск и калибровка из WorkspaceCadConvert под шагом «Масштаб / Оси»', () => {
     mount(pipelineOfSheet(null));
     const stub = screen.getByTestId('convert-stub');
     expect(screen.getAllByTestId('convert-stub')).toHaveLength(1);
@@ -149,7 +155,10 @@ describe('WorkspaceCadPipeline', () => {
   it('преобразование упало: запуск заново под шагом «CAD»', () => {
     mount(
       pipelineOfSheet(
-        pipelineSheet({ convert: stage({ status: 'failed', error_code: 'CAD_ENGINE_FAILED' }), views: [] }),
+        pipelineSheet({
+          convert: stage({ status: 'failed', error_code: 'CAD_ENGINE_FAILED' }),
+          views: [],
+        }),
       ),
     );
     const item = screen.getAllByRole('listitem')[1];
@@ -159,7 +168,9 @@ describe('WorkspaceCadPipeline', () => {
 
   it('конструкции упали: «Открыть Конструкции» открывает раздел', () => {
     const onOpenPanel = vi.fn();
-    const view = pipelineView({ walls: stage({ job_id: 'w1', status: 'failed', error_code: 'CAD_ENGINE_FAILED' }) });
+    const view = pipelineView({
+      walls: stage({ job_id: 'w1', status: 'failed', error_code: 'CAD_ENGINE_FAILED' }),
+    });
     mount(pipelineOfSheet(pipelineSheet({ views: [view] })), { onOpenPanel });
     fireEvent.click(screen.getByRole('button', { name: 'Открыть Конструкции' }));
     expect(onOpenPanel).toHaveBeenCalledWith('constructions');
@@ -168,7 +179,12 @@ describe('WorkspaceCadPipeline', () => {
   it('конструкции упали: «Повторить» пересчитывает упавший вид', async () => {
     const view = pipelineView({
       view: 1,
-      walls: stage({ job_id: 'w1', job_type: 'cad_walls', status: 'failed', error_code: 'CAD_ENGINE_FAILED' }),
+      walls: stage({
+        job_id: 'w1',
+        job_type: 'cad_walls',
+        status: 'failed',
+        error_code: 'CAD_ENGINE_FAILED',
+      }),
     });
     mount(pipelineOfSheet(pipelineSheet({ convert: stage({ job_id: 'conv-7' }), views: [view] })));
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
@@ -189,7 +205,9 @@ describe('WorkspaceCadPipeline', () => {
     mount(pipelineOfSheet(pipelineSheet({ views })));
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
-    const sent = api.recompute.mock.calls.map((call) => (call[0] as { path: { view: number } }).path.view);
+    const sent = api.recompute.mock.calls.map(
+      (call) => (call[0] as { path: { view: number } }).path.view,
+    );
     expect(sent.sort()).toEqual([0, 2]);
   });
 
@@ -213,7 +231,9 @@ describe('WorkspaceCadPipeline', () => {
         zonesError: 'На виде уже есть зоны — автоматическая разметка не запускается.',
       }),
     );
-    expect(screen.getByRole('button', { name: 'Разметить зоны автоматически' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Разметить зоны автоматически' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('На виде уже есть зоны');
   });
 
@@ -291,15 +311,23 @@ describe('WorkspaceCadPipeline', () => {
       mount(pipelineOfSheet(queuedSheet(), { queueAhead: new Map([['job-q', 5]]) }));
       const convert = screen.getAllByRole('listitem')[1];
       expect(convert).toHaveTextContent('CADв очереди');
-      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent('Перед ним 5 заданий');
+      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent(
+        'Перед ним 5 заданий',
+      );
     });
 
     it('склонение: 1 задание, 3 задания', () => {
-      const { unmount } = mount(pipelineOfSheet(queuedSheet(), { queueAhead: new Map([['job-q', 1]]) }));
-      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent('Перед ним 1 задание');
+      const { unmount } = mount(
+        pipelineOfSheet(queuedSheet(), { queueAhead: new Map([['job-q', 1]]) }),
+      );
+      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent(
+        'Перед ним 1 задание',
+      );
       unmount();
       mount(pipelineOfSheet(queuedSheet(), { queueAhead: new Map([['job-q', 3]]) }));
-      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent('Перед ним 3 задания');
+      expect(screen.getByTestId('pipeline-queue-position')).toHaveTextContent(
+        'Перед ним 3 задания',
+      );
     });
 
     it('впереди никого: «Следующее на исполнение»', () => {

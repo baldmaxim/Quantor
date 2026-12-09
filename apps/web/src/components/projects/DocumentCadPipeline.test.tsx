@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   monolithSheets: vi.fn(),
   monolithMasks: vi.fn(),
   updateMonolithSheet: vi.fn(),
+  createMonolithJob: vi.fn(),
 }));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
@@ -29,6 +30,7 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   readCadMonolithSheets: mocks.monolithSheets,
   readCadMonolithSheetMasks: mocks.monolithMasks,
   updateCadMonolithSheet: mocks.updateMonolithSheet,
+  createCadMonolithJob: mocks.createMonolithJob,
 }));
 
 import { DocumentCadPipeline } from './DocumentCadPipeline';
@@ -106,7 +108,10 @@ const makeMonolithSheet = (
   ...overrides,
 });
 
-const respondMonolith = (sheets: CadMonolithSheetRead[]) => {
+const respondMonolith = (
+  sheets: CadMonolithSheetRead[],
+  overrides: Partial<CadMonolithRevisionRead> = {},
+) => {
   const data: CadMonolithRevisionRead = {
     revision_id: 'rev-1',
     total_sheets: sheets.length,
@@ -115,6 +120,7 @@ const respondMonolith = (sheets: CadMonolithSheetRead[]) => {
     approved_count: sheets.filter((s) => s.mask_status === 'approved').length,
     failed_count: sheets.filter((s) => s.mask_status === 'failed').length,
     sheets,
+    ...overrides,
   };
   mocks.monolithSheets.mockResolvedValue({ data });
 };
@@ -170,6 +176,7 @@ describe('конвейер CAD документа: массовый запуск
     mocks.monolithSheets.mockReset();
     mocks.monolithMasks.mockReset();
     mocks.updateMonolithSheet.mockReset();
+    mocks.createMonolithJob.mockReset();
     mocks.sheets.mockResolvedValue({ data: { items: [], total: 0 } });
     respondMonolith([]);
   });
@@ -401,10 +408,8 @@ describe('конвейер CAD документа: массовый запуск
       lineWidth: 1,
     } as unknown as CanvasRenderingContext2D;
 
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-      ((contextId: string) =>
-        contextId === '2d' ? fakeContext : null) as HTMLCanvasElement['getContext'],
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((contextId: string) =>
+      contextId === '2d' ? fakeContext : null) as HTMLCanvasElement['getContext']);
 
     renderList();
 
@@ -451,10 +456,7 @@ describe('конвейер CAD документа: массовый запуск
   });
 
   it('индикаторы отрисовки для совмещённого CAD + маска КР и растрового КР; лист с маской не требует запуска', async () => {
-    respond([
-      sheet(0, { convert: stage(), calibrated: true }),
-      sheet(1),
-    ]);
+    respond([sheet(0, { convert: stage(), calibrated: true }), sheet(1)]);
     respondMonolith([
       makeMonolithSheet({
         id: 'm-both',
@@ -487,5 +489,70 @@ describe('конвейер CAD документа: массовый запуск
 
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
     expect(within(filters).getByRole('button', { name: /Требуют запуска/ })).toHaveTextContent('0');
+  });
+
+  it('показывает 4-этапную панель маскирования монолита КР над списком листов и запускает этапы', async () => {
+    const user = userEvent.setup();
+    respond([sheet(0)]);
+    respondMonolith(
+      [
+        makeMonolithSheet({
+          id: 'm-1',
+          page_index: 1,
+          mask_status: 'ready',
+          has_axes: true,
+          scale_confirmed: true,
+        }),
+      ],
+      {
+        active_profile: {
+          name: 'probe',
+          source: 'auto_probe',
+          sha256: 'deadbeef',
+          overridden_keys: [],
+          sample_pages: [1],
+        },
+        pipeline_stages: {
+          axes_pages: 1,
+          scaled_pages: 1,
+          masked_pages: 1,
+          ai_reviewed_pages: 0,
+          approved_pages: 0,
+          recognition_plan_pages: 2,
+          reconciliation_frozen: true,
+          reconciliation_unlocked: false,
+        },
+      },
+    );
+    mocks.createMonolithJob.mockResolvedValue({
+      data: {
+        job_id: 'job-stage-1',
+        revision_id: 'rev-1',
+        status: 'queued',
+        attempt: 1,
+        page_indexes: null,
+        error_code: null,
+        error_message: null,
+        created_at: '2026-12-08T00:00:00Z',
+        finished_at: null,
+      },
+    });
+
+    renderList();
+
+    const stagesSection = await screen.findByRole('region', {
+      name: 'Этапность маскирования монолита КР',
+    });
+    expect(within(stagesSection).getByText('ROI планов: 2')).toBeInTheDocument();
+    expect(within(stagesSection).getByText('Черновик зонда (0)')).toBeInTheDocument();
+    expect(within(stagesSection).getByText('Заморожен')).toBeInTheDocument();
+
+    await user.click(within(stagesSection).getByRole('button', { name: 'Построить оси и базу' }));
+    await waitFor(() => expect(mocks.createMonolithJob).toHaveBeenCalledTimes(1));
+    expect(mocks.createMonolithJob).toHaveBeenLastCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { stage_mode: 'axes_only', force: true },
+    });
   });
 });

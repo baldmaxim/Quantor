@@ -9917,6 +9917,68 @@
         "title": "CadMepRoutesCreate",
         "type": "object"
       },
+      "CadMonolithAxesRead": {
+        "description": "Координатная сетка осей листа для наложения на Canvas2D.",
+        "properties": {
+          "origin_x_axis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin X Axis"
+          },
+          "origin_y_axis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Y Axis"
+          },
+          "rotation_deg": {
+            "default": 0,
+            "title": "Rotation Deg",
+            "type": "integer"
+          },
+          "x_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "X Mm",
+            "type": "object"
+          },
+          "x_pt": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "X Pt",
+            "type": "object"
+          },
+          "y_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Y Mm",
+            "type": "object"
+          },
+          "y_pt": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Y Pt",
+            "type": "object"
+          }
+        },
+        "title": "CadMonolithAxesRead",
+        "type": "object"
+      },
       "CadMonolithJobCreate": {
         "additionalProperties": false,
         "description": "Постановка задания `cad_monolith`: подмножество страниц (1-based) и принудительный запуск.",
@@ -9964,6 +10026,24 @@
             "default": false,
             "title": "Run Ai Review",
             "type": "boolean"
+          },
+          "stage_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "axes_only",
+                  "calibrate_profile",
+                  "apply_profile",
+                  "ai_review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Mode"
           }
         },
         "title": "CadMonolithJobCreate",
@@ -10039,6 +10119,17 @@
             "title": "Revision Id",
             "type": "string"
           },
+          "stage_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Mode"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -10110,9 +10201,123 @@
         "title": "CadMonolithMaskElementRead",
         "type": "object"
       },
+      "CadMonolithPipelineStagesRead": {
+        "description": "Сводка прогресса 4 этапов конвейера монолита КР по ревизии.",
+        "properties": {
+          "ai_reviewed_pages": {
+            "default": 0,
+            "title": "Ai Reviewed Pages",
+            "type": "integer"
+          },
+          "approved_pages": {
+            "default": 0,
+            "title": "Approved Pages",
+            "type": "integer"
+          },
+          "axes_pages": {
+            "default": 0,
+            "title": "Axes Pages",
+            "type": "integer"
+          },
+          "masked_pages": {
+            "default": 0,
+            "title": "Masked Pages",
+            "type": "integer"
+          },
+          "recognition_plan_pages": {
+            "default": 0,
+            "title": "Recognition Plan Pages",
+            "type": "integer"
+          },
+          "reconciliation_frozen": {
+            "default": true,
+            "title": "Reconciliation Frozen",
+            "type": "boolean"
+          },
+          "reconciliation_unlocked": {
+            "default": false,
+            "title": "Reconciliation Unlocked",
+            "type": "boolean"
+          },
+          "scaled_pages": {
+            "default": 0,
+            "title": "Scaled Pages",
+            "type": "integer"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/CadMonolithStageStatusRead"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "title": "CadMonolithPipelineStagesRead",
+        "type": "object"
+      },
+      "CadMonolithProfileSummaryRead": {
+        "description": "Сводка активного профиля стиля тома КР (`volume_profile.v1`).",
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overridden_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Overridden Keys",
+            "type": "array"
+          },
+          "sample_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Sample Pages",
+            "type": "array"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "sha256"
+        ],
+        "title": "CadMonolithProfileSummaryRead",
+        "type": "object"
+      },
       "CadMonolithRevisionRead": {
         "description": "Сводка и список листов монолита КР по ревизии.",
         "properties": {
+          "active_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithProfileSummaryRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "approved_count": {
             "title": "Approved Count",
             "type": "integer"
@@ -10125,6 +10330,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CadMonolithJobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pipeline_stages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithPipelineStagesRead"
               },
               {
                 "type": "null"
@@ -10227,6 +10442,16 @@
       "CadMonolithSheetMasksRead": {
         "description": "Полигоны масок монолита КР для одного листа ревизии.",
         "properties": {
+          "axes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithAxesRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "elements": {
             "items": {
               "$ref": "#/components/schemas/CadMonolithMaskElementRead"
@@ -10237,6 +10462,17 @@
           "mask_status": {
             "title": "Mask Status",
             "type": "string"
+          },
+          "mm_per_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mm Per Pt"
           },
           "page_index": {
             "title": "Page Index",
@@ -10249,6 +10485,16 @@
             "title": "Page Size Pt",
             "type": "array"
           },
+          "plan_regions_norm": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Plan Regions Norm",
+            "type": "array"
+          },
           "revision_id": {
             "format": "uuid",
             "title": "Revision Id",
@@ -10257,6 +10503,22 @@
           "rotation": {
             "title": "Rotation",
             "type": "integer"
+          },
+          "scale_confirmed": {
+            "default": false,
+            "title": "Scale Confirmed",
+            "type": "boolean"
+          },
+          "scale_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Source"
           },
           "sheet_kind": {
             "title": "Sheet Kind",
@@ -10293,6 +10555,11 @@
       "CadMonolithSheetRead": {
         "description": "Статус конструктива и маскирования монолита по одному листу ревизии.",
         "properties": {
+          "ai_reviewed": {
+            "default": false,
+            "title": "Ai Reviewed",
+            "type": "boolean"
+          },
           "areas_m2": {
             "additionalProperties": {
               "type": "number"
@@ -10329,8 +10596,18 @@
             "title": "Extraction Mode",
             "type": "string"
           },
+          "has_axes": {
+            "default": false,
+            "title": "Has Axes",
+            "type": "boolean"
+          },
           "has_masks": {
             "title": "Has Masks",
+            "type": "boolean"
+          },
+          "has_plan_region": {
+            "default": false,
+            "title": "Has Plan Region",
             "type": "boolean"
           },
           "id": {
@@ -10357,6 +10634,11 @@
             "format": "uuid",
             "title": "Revision Id",
             "type": "string"
+          },
+          "scale_confirmed": {
+            "default": false,
+            "title": "Scale Confirmed",
+            "type": "boolean"
           },
           "sheet_kind": {
             "title": "Sheet Kind",
@@ -10429,6 +10711,63 @@
           "mask_status"
         ],
         "title": "CadMonolithSheetUpdate",
+        "type": "object"
+      },
+      "CadMonolithStageStatusRead": {
+        "description": "Состояние одного этапа 4-этапного конвейера подготовки монолита КР.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "not_started",
+              "running",
+              "ready",
+              "needs_review",
+              "frozen"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "key",
+          "title",
+          "status"
+        ],
+        "title": "CadMonolithStageStatusRead",
         "type": "object"
       },
       "CadOpeningRead": {
