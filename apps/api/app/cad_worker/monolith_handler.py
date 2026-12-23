@@ -1888,6 +1888,7 @@ async def execute_cad_monolith(
                 protected_masks = await cad_monolith.check_auto_publication(
                     session, job, revision, document, model_pages, extra_qa_notes
                 )
+            retained_masks: dict[str, dict[str, object]] = {}
             published_pages, polygons_sha256 = await cad_monolith.publish_pages(
                 session,
                 storage,
@@ -1903,6 +1904,7 @@ async def execute_cad_monolith(
                 region_contexts=region_contexts,
                 region_document=roi_document,
                 protected_masks=protected_masks,
+                retained_masks=retained_masks,
             )
             finish_phase("publish")
         except DomainError as error:
@@ -1990,6 +1992,8 @@ async def execute_cad_monolith(
         result["legacy_view_pages"] = job.payload.get("legacy_view_pages", [])
     if axes_execution is not None:
         result["axes_execution"] = axes_execution
+        if retained_masks:
+            result["retained_masks"] = retained_masks
     if region_pages:
         result["region_axis_pages"] = sorted(region_pages)
         result["region_supported_pages"] = supported_pages
@@ -2000,6 +2004,7 @@ async def execute_cad_monolith(
         result["profile"] = profile_meta
     if ai_reviewed_pages:
         result["ai_reviewed_pages"] = ai_reviewed_pages
+    result["mask_layer_index_sha256"] = cad_monolith.mask_layer_index_sha256(result)
     log.info(
         "cad_monolith_finished",
         job_id=str(job.id),

@@ -228,3 +228,82 @@ def test_non_axis_ticks_do_not_corrupt_axis_fit_and_still_check_conflicts(
     ]
     with pytest.raises(ScaleError, match="ambiguous_scale"):
         fit(AXES, AXES, rotation, ambiguous_labels, [100], [local_tick])
+
+
+def test_local_printed_ignores_section_captions_but_keeps_mixed_plan_scales() -> None:
+    rx = load_params(None).text("printed_scale_regex")
+
+    def blk(text: str) -> dict[str, object]:
+        return {
+            "type": 0,
+            "lines": [{"spans": [{"text": line}]} for line in text.splitlines()],
+        }
+
+    blocks_plan_and_section = [
+        blk("М 1 : 100\nПлан плиты"),
+        blk("М 1 : 50\nСечение 3.10-3.10"),
+    ]
+    assert engine._printed_from_blocks(blocks_plan_and_section, rx) == [100]
+
+    blocks_mixed_plans = [
+        blk("М 1 : 100"),
+        blk("М 1 : 50\nПлан узла"),
+    ]
+    assert engine._printed_from_blocks(blocks_mixed_plans, rx) == [50, 100]
+
+    # Фрагмент и ссылки внутри описания плиты не подавляются; «плана» и «схемы» тоже сохраняются.
+    assert engine._printed_from_blocks(
+        [blk("М 1 : 100\nПлан"), blk("М 1 : 50\nФрагмент 1")], rx
+    ) == [50, 100]
+    assert engine._printed_from_blocks(
+        [blk("М 1 : 100\nПлан"), blk("М 1 : 50\nФундаментная плита (см. сечение 1-1)")],
+        rx,
+    ) == [50, 100]
+    assert engine._printed_from_blocks(
+        [blk("М 1 : 100\nПлан"), blk("М 1 : 50\nСечение 1-1\nФрагмент плана")], rx
+    ) == [50, 100]
+
+
+def test_short_tick_rounding_tolerance_and_real_conflict() -> None:
+    k = 6000 / S
+    short_span = 1115 / k - 0.16
+    ticks = [Control(v, 20, a, a + S, 6000) for v in (False, True) for a in AXES[:2]]
+    short_ok = Control(False, 60, 0, short_span, 1115)
+    labels_ok = chain(20, 6000) + [(short_span / 2, 60, 1115)]
+    check_ok = engine.check_ticks([*ticks, short_ok], labels_ok, "1", "A", k)
+    assert check_ok["confirmed"]
+
+    short_bad = Control(False, 60, 0, short_span, 1200)
+    labels_bad = chain(20, 6000) + [(short_span / 2, 60, 1200)]
+    check_bad = engine.check_ticks([*ticks, short_bad], labels_bad, "1", "A", k)
+    assert not check_bad["confirmed"] and check_bad["reason"] == "scale_conflict"
+
+
+def test_single_span_axis_outlier_recovers_via_dimension_chains() -> None:
+    k = 6000 / S
+    ticks = [Control(v, 20, a, a + S, 6000) for v in (False, True) for a in AXES[:2]]
+    labels = chain(20, 6000)
+    # Случайные неподвязанные цифры в одном пролёте (несколько параллельных треков) -> подтверждение по засечкам.
+    stray = [(S / 2, -10, 900), (S / 2, -15, 900), (S / 2, -20, 1500)]
+    scale, _ = fit(AXES, AXES, 0, [*labels, *stray], [100], ticks)
+    assert scale.confirmed and scale.source == "dimension_chains"
+    assert scale.mm_per_pt == pytest.approx(k, rel=1e-4)
+
+    # Два РАЗНЫХ пролёта с согласованным чужим масштабом по-прежнему запрещены.
+    two_spans = [(S / 2, -10, 12000), (1.5 * S, -10, 12000)]
+    with pytest.raises(ScaleError, match="ambiguous_scale"):
+        fit(
+            AXES,
+            AXES,
+            0,
+            [*labels, *chain(-30, 6000), *two_spans],
+            [100],
+            ticks,
+        )
+    with pytest.raises(ScaleError, match="scale_conflict"):
+        fit(AXES, AXES, 0, [*labels, *two_spans], [100], ticks)
+
+    # Согласованный конфликт 1 пролёт X + 1 пролёт Y (недостаточно контролей для axis_fit) тоже блокируется.
+    cross_pair = [(S / 2, -10, 12000), (-10, S / 2, 12000)]
+    with pytest.raises(ScaleError, match="scale_conflict"):
+        fit(AXES, AXES, 0, [*labels, *cross_pair], [100], ticks)

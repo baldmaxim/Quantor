@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Callable
@@ -10,9 +11,10 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.workspace import DEV_WORKSPACE_ID
-from app.domain import DocumentKind, Role
+from app.domain import DocumentKind, JobStatus, JobType, Role
 from app.main import create_app
-from app.models import CadMonolithSheet, Document, DocumentRevision, Project, Workspace
+from app.models import CadMonolithSheet, Document, DocumentRevision, Job, Project, Workspace
+from app.services.cad_monolith import masks_storage_key
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 
 FLAG_ON = clean_settings(environment="test", feature_flags="cad.export=true")
@@ -199,14 +201,37 @@ async def test_list_sheets_counts_and_ordering(
         assert body["sheets"][2]["elevation_m"] == 3.6
 
 
+def _mask_source(
+    session: AsyncSession, project: Project, revision: DocumentRevision, data: bytes
+) -> tuple[str, str]:
+    job = Job(
+        id=uuid.uuid4(),
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+        job_type=JobType.CAD_MONOLITH,
+        status=JobStatus.SUCCEEDED,
+        attempt=1,
+        payload={
+            "revision_id": str(revision.id),
+            "stage_mode": "full",
+            "cad_result": {
+                "attempt": 1,
+                "processed_pages": [1, 2],
+                "polygons_sha256": {"1": hashlib.sha256(data).hexdigest(), "2": "b" * 64},
+            },
+        },
+    )
+    session.add(job)
+    scope = (project.workspace_id, project.id, revision.id, job.id, job.attempt)
+    return masks_storage_key(*scope, 1), masks_storage_key(*scope, 2)
+
+
 async def test_read_masks_from_storage_and_404_cases(
     db_session: AsyncSession,
     fake_storage: FakeObjectStorage,
     build_api: Callable[..., AsyncClient],
 ) -> None:
     project, revision = await _seed_revision(db_session)
-    storage_key = f"cad/monolith/{revision.id}/page_1.json"
-    missing_key = f"cad/monolith/{revision.id}/page_2_missing.json"
 
     payload = {
         "page_size_pt": [1190.55, 841.89],
@@ -222,11 +247,9 @@ async def test_read_masks_from_storage_and_404_cases(
             }
         ],
     }
-    await fake_storage.put_bytes(
-        storage_key,
-        json.dumps(payload).encode("utf-8"),
-        content_type="application/json",
-    )
+    data = json.dumps(payload).encode("utf-8")
+    storage_key, missing_key = _mask_source(db_session, project, revision, data)
+    await fake_storage.put_bytes(storage_key, data, content_type="application/json")
 
     db_session.add_all(
         [
@@ -404,12 +427,9 @@ async def test_viewer_reads_but_cannot_patch_and_foreign_workspace_is_404(
 ) -> None:
     project, revision = await _seed_revision(db_session)
     other_project, _other_revision = await _seed_revision(db_session, name="Другой проект")
-    storage_key = f"cad/monolith/{revision.id}/p1.json"
-    await fake_storage.put_bytes(
-        storage_key,
-        json.dumps({"page_size_pt": [841.89, 595.28], "rotation": 0, "elements": []}).encode(),
-        content_type="application/json",
-    )
+    data = json.dumps({"page_size_pt": [841.89, 595.28], "rotation": 0, "elements": []}).encode()
+    storage_key, _ = _mask_source(db_session, project, revision, data)
+    await fake_storage.put_bytes(storage_key, data, content_type="application/json")
     db_session.add(
         CadMonolithSheet(
             workspace_id=DEV_WORKSPACE_ID,

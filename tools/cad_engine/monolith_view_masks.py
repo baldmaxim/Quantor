@@ -110,24 +110,30 @@ def fit(
     k = result.get("mm_per_pdf_point_fitted")
     check = engine.check_ticks(selected, labels, view, grid, k)
     evidence: dict[str, object] = {"axis_fit": result, "tick_check": check}
-    for diagnostic in (result, check):
-        if (
-            not diagnostic["confirmed"]
-            and diagnostic["reason"] not in engine.MISSING_EVIDENCE
-        ):
-            raise ScaleError(diagnostic["reason"], evidence)
+    check_match: bool | None = None
+    ratio: float | None = None
     if check["confirmed"]:
-        ratio = check["mm_per_pdf_point_fitted"]
-        evidence["dimensions"] = [asdict(c) for c in selected]
+        ratio = float(check["mm_per_pdf_point_fitted"])
         denom = ratio * engine.PT_PER_INCH / engine.MM_PER_INCH
-        match = engine._matches_printed(denom, printed)
-        if match is False:
+        check_match = engine._matches_printed(denom, printed)
+    if not result["confirmed"] and result["reason"] not in engine.MISSING_EVIDENCE:
+        can_recover = (
+            result["reason"] == "ambiguous_scale"
+            and check["confirmed"]
+            and check_match is True
+            and ratio is not None
+            and not engine.has_multi_span_conflict(result["observations"], ratio)
+        )
+        if not can_recover:
+            raise ScaleError(result["reason"], evidence)
+    if not check["confirmed"] and check["reason"] not in engine.MISSING_EVIDENCE:
+        raise ScaleError(check["reason"], evidence)
+    if check["confirmed"] and ratio is not None:
+        evidence["dimensions"] = [asdict(c) for c in selected]
+        if check_match is False:
             raise ScaleError("scale_conflict", evidence)
-        if k is None and match is True:
-            if any(
-                not engine._agree(ratio, item["mm_per_pt"])
-                for item in result["observations"]
-            ):
+        if k is None and check_match is True:
+            if engine.has_multi_span_conflict(result["observations"], ratio):
                 raise ScaleError("scale_conflict", evidence)
             source = "dimension_chains"
             k = round(ratio, 6)

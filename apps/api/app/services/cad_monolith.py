@@ -14,10 +14,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path, PurePosixPath
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
-from sqlalchemy import select
+from sqlalchemy import Select, func, select
+from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad_monolith import (
@@ -69,6 +70,11 @@ _KNOWN_SHEET_KINDS: Final = frozenset({"vertical", "horizontal", "foundation", "
 _ACCEPTED_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
 _ACCEPTED_SCALE_STATUS: Final = "dimension_checks_passed"
 _OPENINGS = TypeAdapter(list[MonolithOpeningReview])
+_MASK_LAYERS: Final = {
+    "binding_sha256": ".binding.json",
+    "plan_reviews_sha256": ".review.json",
+    "opening_reviews_sha256": ".openings.json",
+}
 
 _StageStatus = Literal["not_started", "running", "ready", "needs_review", "frozen"]
 
@@ -231,11 +237,17 @@ async def published_masks(session: AsyncSession, latest: Job | None) -> Job | No
     if latest.status == JobStatus.SUCCEEDED:
         return latest
     previous = latest.payload.get("previous_job_id")
-    if not previous:
+    if previous is None:
         return None
+    try:
+        if not isinstance(previous, str):
+            raise ValueError
+        previous_id = uuid.UUID(previous)
+    except ValueError as exc:
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Неверная прежняя публикация") from exc
     result = await session.scalars(
         select(Job).where(
-            Job.id == uuid.UUID(previous),
+            Job.id == previous_id,
             Job.job_type == JobType.CAD_MONOLITH,
             Job.status == JobStatus.SUCCEEDED,
             Job.workspace_id == latest.workspace_id,
@@ -392,6 +404,23 @@ async def schedule(
     )
 
 
+def _revision_jobs(
+    workspace_id: uuid.UUID, project_id: uuid.UUID, revision_id: uuid.UUID
+) -> Select[tuple[Job]]:
+    """Единый порядок заданий для сводки и чтения маски. UUID не задаёт время."""
+    return (
+        select(Job)
+        .where(
+            Job.job_type == JobType.CAD_MONOLITH,
+            Job.workspace_id == workspace_id,
+            Job.project_id == project_id,
+            Job.payload["revision_id"].astext == str(revision_id),
+        )
+        .order_by(Job.created_at.desc(), Job.finished_at.desc())
+        .execution_options(populate_existing=True)
+    )
+
+
 async def latest_job(
     session: AsyncSession,
     *,
@@ -400,19 +429,11 @@ async def latest_job(
     revision_id: uuid.UUID,
 ) -> Job | None:
     """Последнее задание `cad_monolith` ревизии в рамках пространства и проекта."""
-    stmt = (
-        select(Job)
-        .where(
-            Job.job_type == JobType.CAD_MONOLITH,
-            Job.workspace_id == workspace_id,
-            Job.project_id == project_id,
-            Job.payload["revision_id"].astext == str(revision_id),
-        )
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .limit(1)
-        .execution_options(populate_existing=True)
-    )
-    return (await session.scalars(stmt)).one_or_none()
+    stmt = _revision_jobs(workspace_id, project_id, revision_id).fetch(1, with_ties=True)
+    try:
+        return (await session.scalars(stmt)).one_or_none()
+    except MultipleResultsFound as exc:
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Неоднозначный порядок заданий") from exc
 
 
 def job_to_read(job: Job) -> CadMonolithJobRead:
@@ -536,21 +557,6 @@ def _has_existing_masks(existing: CadMonolithSheet) -> bool:
     )
 
 
-async def _read_stored_payload_or_none(
-    storage: ObjectStorage, key: str | None
-) -> _StoredMasksPayload | None:
-    if not key:
-        return None
-    try:
-        raw = await _read_storage_bytes(storage, key)
-    except (ObjectNotFoundError, DomainError):
-        return None
-    try:
-        return await asyncio.to_thread(_StoredMasksPayload.model_validate_json, raw)
-    except ValidationError:
-        return None
-
-
 @dataclass
 class MaskProtection:
     original: dict[int, str]
@@ -560,6 +566,7 @@ class MaskProtection:
     previous_openings: dict[str, str] = field(default_factory=dict)
     plan_reviews: dict[str, str] = field(default_factory=dict)
     previous_plan_reviews: dict[str, str] = field(default_factory=dict)
+    previous: Job | None = None
 
 
 def _previous_layout(
@@ -630,7 +637,8 @@ async def check_auto_publication(
     previous_openings = result.get("opening_reviews_sha256", {})
     previous_reviews = result.get("plan_reviews_sha256", {})
     if (
-        result.get("input_sha256") != revision.source_sha256
+        not _valid_page_scope(previous, result)
+        or result.get("input_sha256") != revision.source_sha256
         or result.get("processed_pages") != [row.page_index for row in rows]
         or not {row.page_index for row in rows} <= {p.page for p in document.pages}
         or not protected
@@ -664,6 +672,7 @@ async def check_auto_publication(
         dict(bindings),
         previous_openings=previous_openings,
         previous_plan_reviews=previous_reviews,
+        previous=previous,
     )
 
 
@@ -735,6 +744,7 @@ async def publish_pages(
     region_contexts: Mapping[int, SheetRegionContext] | None = None,
     region_document: MonolithPagesFile | None = None,
     protected_masks: MaskProtection | None = None,
+    retained_masks: dict[str, dict[str, object]] | None = None,
 ) -> tuple[int, dict[int, str]]:
     """Сохранить маски листов в MinIO и атомарно сделать upsert строк `cad_monolith_sheets`.
 
@@ -746,22 +756,49 @@ async def publish_pages(
     existing_by_page: dict[int, CadMonolithSheet] = {}
     local_pages = {p.page: p for p in region_document.pages} if region_document else {}
     protected = protected_masks.original if protected_masks else {}
-    if document.pages and (axes_only or region_contexts or protected):
+    if document.pages:
         page_nums = [p.page for p in document.pages]
         existing_rows = (
             await session.scalars(
-                select(CadMonolithSheet).where(
+                select(CadMonolithSheet)
+                .where(
                     CadMonolithSheet.revision_id == revision_id,
                     CadMonolithSheet.page_index.in_(page_nums),
                 )
+                .execution_options(populate_existing=True)
             )
         ).all()
         existing_by_page = {row.page_index: row for row in existing_rows}
 
     initial_keys = {n: row.polygons_storage_key for n, row in existing_by_page.items()}
+
+    async def prior_bytes(row: CadMonolithSheet) -> tuple[bytes, dict[str, object]]:
+        if protected_masks is not None:
+            source = protected_masks.previous
+        else:
+            current = await session.get(Job, job_id)
+            source = (
+                await _partial_sheet_source(session, current, row.page_index) if current else None
+            )
+        if not source or not row.polygons_storage_key:
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет источника прежней маски")
+        digest = _mask_digest(source, row)
+        try:
+            data = await _read_storage_bytes(storage, row.polygons_storage_key)
+        except ObjectNotFoundError as exc:
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет исходной маски") from exc
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Повреждён исходный лист")
+        await _check_layer_inventory(storage, source, row)
+        return data, _mask_reference(source, digest)
+
     prepared: list[_PreparedPage] = []
     for page_item in document.pages:
         page_index = page_item.page
+        previous_row = existing_by_page.get(page_index)
+        if previous_row and previous_row.mask_status == "approved" and not axes_only:
+            # Весь пакет проверяется до первого put_bytes, даже без Region.
+            await prior_bytes(previous_row)
         axes_read = _extract_axes_read(page_item.axes)
         scale_confirmed = bool(page_item.scale.confirmed) if page_item.scale is not None else False
         scale_source = page_item.scale.source if page_item.scale is not None else None
@@ -805,11 +842,11 @@ async def publish_pages(
                 if scale is not None:
                     grid.mm_per_pt = scale.mm_per_pt
                     grid.scale_source = scale.source
-        elif not axes_only and plan_regions_norm and page_index in initial_keys:
-            prior = await _read_stored_payload_or_none(storage, initial_keys[page_index])
+        elif not axes_only and plan_regions_norm and initial_keys.get(page_index):
+            data, _ = await prior_bytes(existing_by_page[page_index])
+            prior = await _parse_mask(data)
             if (
-                prior is not None
-                and prior.page_size_pt == page_size_pt
+                prior.page_size_pt == page_size_pt
                 and prior.rotation == rotation
                 and prior.plan_regions_norm == plan_regions_norm
             ):
@@ -825,12 +862,9 @@ async def publish_pages(
             existing_row = existing_by_page.get(page_index)
             has_overlay_meta = axes_read is not None or bool(plan_regions_norm)
             if existing_row is not None and _has_existing_masks(existing_row):
-                existing_payload = (
-                    await _read_stored_payload_or_none(storage, existing_row.polygons_storage_key)
-                    if has_overlay_meta
-                    else None
-                )
-                if existing_payload is not None:
+                data, reference = await prior_bytes(existing_row)
+                if has_overlay_meta:
+                    existing_payload = await _parse_mask(data)
                     if (
                         page_size_pt
                         and existing_payload.page_size_pt
@@ -848,6 +882,11 @@ async def publish_pages(
                         window_pt = list(existing_payload.window_pt)
                     should_store_payload = True
                 else:
+                    if retained_masks is None:
+                        raise DomainError(
+                            ErrorCode.CAD_RESULT_NOT_READY, "Нет реестра пропусков осей"
+                        )
+                    retained_masks[str(page_index)] = reference
                     should_store_payload = False
             else:
                 should_store_payload = has_overlay_meta
@@ -914,10 +953,10 @@ async def publish_pages(
                 )
             previous_key = initial_keys.get(page_index)
             try:
-                if (
-                    not previous_key
-                    or await _read_storage_bytes(storage, previous_key) != mask_bytes
-                ):
+                if not previous_key:
+                    raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет исходной маски")
+                previous_data, _ = await prior_bytes(existing_by_page[page_index])
+                if previous_data != mask_bytes:
                     raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Повреждён исходный лист")
                 if (
                     binding
@@ -1096,12 +1135,9 @@ async def publish_pages(
                     )
                 ).one_or_none()
 
-                if (axes_only or region_contexts or protected) and (
-                    (existing is None) != (item.page_index not in initial_keys)
-                    or (
-                        existing is not None
-                        and initial_keys.get(item.page_index) != existing.polygons_storage_key
-                    )
+                if (existing is None) != (item.page_index not in initial_keys) or (
+                    existing is not None
+                    and initial_keys.get(item.page_index) != existing.polygons_storage_key
                 ):
                     raise DomainError(
                         ErrorCode.CAD_ENGINE_FAILED, "Маски изменились во время обновления осей"
@@ -1113,12 +1149,8 @@ async def publish_pages(
                     existing is not None
                     and existing.mask_status == "approved"
                     and item.mask_bytes is not None
-                    and existing.polygons_storage_key
                 ):
-                    try:
-                        previous = await _read_storage_bytes(storage, existing.polygons_storage_key)
-                    except (ObjectNotFoundError, DomainError):
-                        previous = None
+                    previous, _ = await prior_bytes(existing)
                     same_approved = previous == item.mask_bytes and (
                         axes_only
                         or (
@@ -1131,10 +1163,13 @@ async def publish_pages(
                 if axes_only:
                     if existing is not None:
                         if _has_existing_masks(existing):
-                            if storage_key is not None:
-                                if existing.mask_status == "approved" and not same_approved:
-                                    existing.mask_status = "needs_review"
-                                existing.polygons_storage_key = storage_key
+                            if storage_key is None:
+                                # Пустой этап не является новой редакцией листа.
+                                await prior_bytes(existing)
+                                continue
+                            if existing.mask_status == "approved" and not same_approved:
+                                existing.mask_status = "needs_review"
+                            existing.polygons_storage_key = storage_key
                             if item.building_keys:
                                 existing.building_keys = item.building_keys
                             if item.title is not None:
@@ -1403,19 +1438,13 @@ async def list_revision_sheets(
     )
     rows = list((await session.scalars(stmt)).all())
 
-    jobs_stmt = (
-        select(Job)
-        .where(
-            Job.job_type == JobType.CAD_MONOLITH,
-            Job.workspace_id == workspace_id,
-            Job.project_id == project_id,
-            Job.payload["revision_id"].astext == str(revision_id),
-        )
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .execution_options(populate_existing=True)
-    )
+    jobs_stmt = _revision_jobs(workspace_id, project_id, revision_id)
     monolith_jobs = list((await session.scalars(jobs_stmt)).all())
     latest = monolith_jobs[0] if monolith_jobs else None
+    if latest and len(monolith_jobs) > 1:
+        second = monolith_jobs[1]
+        if latest.created_at == second.created_at and latest.finished_at == second.finished_at:
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Неоднозначный порядок заданий")
     snapshot = latest is not None and latest.payload.get("stage_mode") == "mask_snapshot"
     auto = latest is not None and latest.payload.get("stage_mode") == "auto_masks"
     published = await published_masks(session, latest)
@@ -1762,6 +1791,283 @@ async def _read_sheet_depth_groups(
     return _validated_depth_groups(page_index, rotation, page_size_pt, page)
 
 
+def _mask_reference(source: Job, digest: str) -> dict[str, object]:
+    return {"job_id": str(source.id), "attempt": source.attempt, "sha256": digest}
+
+
+def _valid_page_scope(job: Job, result: Mapping[str, object]) -> bool:
+    """Запрошенные, выбранные worker и фактически обработанные страницы — разные списки."""
+    mode = job.payload.get("stage_mode")
+    requested = job.payload.get("page_indexes")
+    effective = result.get("page_indexes")
+    if mode == "auto_masks" and requested is not None:
+        return False
+    for selection in (requested, effective):
+        if selection is not None and (
+            not isinstance(selection, list)
+            or not selection
+            or len(_int_pages(selection)) != len(selection)
+        ):
+            return False
+    if (
+        requested is not None
+        and "page_indexes" in result
+        and (_int_pages(effective) != _int_pages(requested))
+    ):
+        return False
+    scope = _int_pages(effective) or _int_pages(requested)
+    processed = _int_pages(result.get("processed_pages"))
+    if "processed_pages" in result:
+        if not processed or (scope and not processed <= scope):
+            return False
+        if mode in ("mask_snapshot", "auto_masks") and scope and processed != scope:
+            return False
+    lists: dict[str, set[int]] = {}
+    for name in (
+        "processed_pages",
+        "axes_pages",
+        "region_axis_pages",
+        "region_supported_pages",
+        "region_multi_grid_pages",
+        "model_pages",
+        "line_view_pages",
+        "scaled_pages",
+        "ai_reviewed_pages",
+        "legacy_view_pages",
+    ):
+        if name not in result:
+            continue
+        raw = result[name]
+        pages = _int_pages(raw)
+        if not isinstance(raw, list) or len(raw) != len(pages):
+            return False
+        if (
+            pages
+            and name in ("model_pages", "line_view_pages", "legacy_view_pages")
+            and mode not in (None, "auto_masks")
+        ):
+            return False
+        lists[name] = pages
+        # Масштабы конвертации могут покрывать больше листов, чем вернул генератор.
+        # legacy_view_pages переносится из запроса, а не вычисляется по документу.
+        if name == "legacy_view_pages":
+            if name in job.payload and (
+                raw != job.payload[name] or pages != _int_pages(job.payload[name])
+            ):
+                return False
+            continue
+        allowed = processed or scope
+        if name == "scaled_pages" and mode not in ("auto_masks", "mask_snapshot"):
+            allowed = scope
+        if allowed and not pages <= allowed:
+            return False
+    # Старые форматы могут не содержать одну из сторон связи.
+    for child, parent in (
+        ("region_supported_pages", "region_axis_pages"),
+        ("region_multi_grid_pages", "region_axis_pages"),
+        ("line_view_pages", "model_pages"),
+    ):
+        if child in lists and parent in lists and not lists[child] <= lists[parent]:
+            return False
+    if "region_supported_pages" in lists and "axes_pages" in lists:
+        supported = lists["region_supported_pages"]
+        if mode == "auto_masks" and not supported <= lists["axes_pages"]:
+            return False
+        if mode == "mask_snapshot" and supported != lists["axes_pages"]:
+            return False
+    return True
+
+
+async def _partial_sheet_source(session: AsyncSession, latest: Job, page_index: int) -> Job | None:
+    """В поэтапном разборе последнее задание ревизии могло менять другой лист."""
+    # Не выбираем задание по ключу из строки листа: подмена старым ключом
+    # не должна возвращать устаревшую геометрию. У ранних результатов нет
+    # processed_pages, но есть полистовые SHA.
+    result = Job.payload["cad_result"]
+    page = str(page_index)
+    stmt = (
+        select(Job)
+        .where(
+            Job.job_type == JobType.CAD_MONOLITH,
+            Job.workspace_id == latest.workspace_id,
+            Job.project_id == latest.project_id,
+            Job.payload["revision_id"].astext == latest.payload["revision_id"],
+            Job.status == JobStatus.SUCCEEDED,
+            result["processed_pages"].contains([page_index])
+            | result["polygons_sha256"].op("?")(page)
+            | result["retained_masks"].op("?")(page)
+            | (
+                (
+                    func.jsonb_typeof(Job.payload["page_indexes"]).is_distinct_from("array")
+                    | Job.payload["page_indexes"].contains([page_index])
+                )
+                & (
+                    func.jsonb_typeof(result["processed_pages"]).is_distinct_from("array")
+                    | (result["processed_pages"] == [])
+                )
+            ),
+        )
+        .order_by(Job.finished_at.desc().nulls_last(), Job.created_at.desc())
+        .fetch(1, with_ties=True)
+        .execution_options(populate_existing=True)
+    )
+    # Запись о пропуске не выбирает произвольного издателя: сверяем все
+    # пропуски с ближайшей предшествующей фактической записью этой страницы.
+    reference = None
+    offset = 0
+    while True:
+        try:
+            source = (await session.scalars(stmt.offset(offset))).one_or_none()
+        except MultipleResultsFound as exc:
+            raise DomainError(
+                ErrorCode.CAD_RESULT_NOT_READY, "Неоднозначный источник маски"
+            ) from exc
+        if not source or source.payload.get("stage_mode") in ("auto_masks", "mask_snapshot"):
+            return None
+        current = cad_service.current_result(source)
+        retained = current.get("retained_masks", {})
+        if not current or not isinstance(retained, dict) or not _valid_page_scope(source, current):
+            return None
+        if page not in retained:
+            digest = _sheet_hash(current, "polygons_sha256", page)
+            if not digest or (
+                reference is not None and reference != _mask_reference(source, digest)
+            ):
+                return None
+            return source
+        entry = retained[page]
+        hashes = current.get("polygons_sha256")
+        if (
+            source.payload.get("stage_mode") != "axes_only"
+            or current.get("stage_mode") != "axes_only"
+            or type(current.get("attempt")) is not int
+            or page_index not in _int_pages(current.get("processed_pages"))
+            or not isinstance(current.get("axes_pages"), list)
+            or any(
+                page_index in _int_pages(current.get(name))
+                for name in (
+                    "axes_pages",
+                    "region_axis_pages",
+                    "region_supported_pages",
+                    "region_multi_grid_pages",
+                )
+            )
+            or any(current.get(name, {}) != {} for name in _MASK_LAYERS)
+            or not _valid_layer_index(current)
+            or not isinstance(hashes, dict)
+            or page in hashes
+            or not isinstance(entry, dict)
+            or type(entry.get("attempt")) is not int
+            or (reference is not None and entry != reference)
+        ):
+            return None
+        reference = entry
+        offset += 1
+
+
+def mask_layer_index_sha256(result: Mapping[str, object]) -> str:
+    """Фиксирует и наличие, и отсутствие дополнительных объектов при публикации."""
+    layers = {field: result.get(field, {}) for field in _MASK_LAYERS}
+    for entries in layers.values():
+        if not isinstance(entries, dict) or any(
+            not isinstance(page, str)
+            or not re.fullmatch(r"[1-9][0-9]*", page)
+            or not isinstance(digest, str)
+            or not _SHA256_RE.fullmatch(digest)
+            for page, digest in entries.items()
+        ):
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Повреждён список слоёв масок")
+    raw = json.dumps(layers, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _valid_layer_index(result: Mapping[str, object]) -> bool:
+    return "mask_layer_index_sha256" not in result or result[
+        "mask_layer_index_sha256"
+    ] == mask_layer_index_sha256(result)
+
+
+async def _check_layer_inventory(
+    storage: ObjectStorage, source: Job, sheet: CadMonolithSheet
+) -> None:
+    """Только после проверки ключа и байтов оригинала. Бакет не перечисляется."""
+    result = cad_service.current_result(source)
+    if "mask_layer_index_sha256" in result:
+        if not _valid_layer_index(result):
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменился список слоёв масок")
+        return
+    # В раннем JSON оригинала нет информации о последующей отдельной привязке.
+    # Для старых выпусков только явный NotFound доказывает отсутствие объекта.
+    key = sheet.polygons_storage_key
+    if not key:
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет ключа маски")
+    for name, suffix in _MASK_LAYERS.items():
+        if _sheet_hash(result, name, str(sheet.page_index)) is None:
+            try:
+                await storage.stat(key + suffix)
+            except ObjectNotFoundError:
+                continue
+            raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет хеша опубликованного слоя")
+
+
+def _sheet_hash(result: dict[str, object], field: str, page: str) -> str | None:
+    hashes = result.get(field, {})
+    if isinstance(hashes, dict):
+        if page not in hashes:
+            return None
+        digest = hashes[page]
+        if isinstance(digest, str) and _SHA256_RE.fullmatch(digest):
+            return digest
+    raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Повреждены хеши масок листа")
+
+
+def _mask_digest(publication: Job, sheet: CadMonolithSheet) -> str:
+    result = cad_service.current_result(publication)
+    mode = publication.payload.get("stage_mode")
+    if mode is None:
+        mode = "ai_review" if publication.payload.get("run_ai_review") else "full"
+    valid_modes = (*get_args(MonolithStageMode), "mask_snapshot")
+    if mode not in valid_modes or result.get("stage_mode", mode) != mode:
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Неверный этап публикации масок")
+    page = sheet.page_index
+    digest = _sheet_hash(result, "polygons_sha256", str(page))
+    key = masks_storage_key(
+        sheet.workspace_id,
+        sheet.project_id,
+        sheet.revision_id,
+        publication.id,
+        publication.attempt,
+        page,
+    )
+    if (
+        publication.status != JobStatus.SUCCEEDED
+        or publication.job_type != JobType.CAD_MONOLITH
+        or publication.workspace_id != sheet.workspace_id
+        or publication.project_id != sheet.project_id
+        or publication.payload.get("revision_id") != str(sheet.revision_id)
+        or sheet.polygons_storage_key != key
+        or digest is None
+        or type(result.get("attempt")) is not int
+        or not _valid_page_scope(publication, result)
+        or any(
+            selection is not None and page not in _int_pages(selection)
+            for selection in (publication.payload.get("page_indexes"), result.get("page_indexes"))
+        )
+        or ("processed_pages" in result and page not in _int_pages(result["processed_pages"]))
+    ):
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменился исходный лист")
+    return digest
+
+
+async def _parse_mask(data: bytes) -> _StoredMasksPayload:
+    try:
+        return await asyncio.to_thread(_StoredMasksPayload.model_validate_json, data)
+    except ValidationError as exc:
+        raise DomainError(
+            ErrorCode.VALIDATION_FAILED, "Повреждённый JSON масок листа монолита"
+        ) from exc
+
+
 async def read_sheet_masks(
     session: AsyncSession,
     storage: ObjectStorage,
@@ -1786,51 +2092,43 @@ async def read_sheet_masks(
         session, workspace_id=workspace_id, project_id=project_id, revision_id=revision_id
     )
     publication = await published_masks(session, latest)
-    if expected_publication and (not publication or publication.id != expected_publication):
+    if (
+        latest
+        and not expected_publication
+        and latest.payload.get("stage_mode") not in ("auto_masks", "mask_snapshot")
+    ):
+        publication = await _partial_sheet_source(session, latest, page_index)
+    if not publication or (expected_publication and publication.id != expected_publication):
         raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Публикация масок изменилась")
-    result = cad_service.current_result(publication) if publication else {}
-    binding = result.get("binding_sha256", {}).get(str(page_index))
-    openings = result.get("opening_reviews_sha256", {}).get(str(page_index))
-    review_hash = result.get("plan_reviews_sha256", {}).get(str(page_index))
+    digest = _mask_digest(publication, sheet)
+    result = cad_service.current_result(publication)
+    page = str(page_index)
+    key = sheet.polygons_storage_key
+    binding = _sheet_hash(result, "binding_sha256", page)
+    openings = _sheet_hash(result, "opening_reviews_sha256", page)
+    review_hash = _sheet_hash(result, "plan_reviews_sha256", page)
+    if not openings and sheet.counts.get("shaft_review", 0):
+        raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Нет слоя проёмов")
     review = _PlanReview()
     candidates: list[MonolithOpeningReview] = []
     try:
-        raw = await _read_storage_bytes(storage, sheet.polygons_storage_key)
-        if (
-            (expected_publication or binding or openings or review_hash)
-            and publication
-            and (
-                sheet.polygons_storage_key
-                != masks_storage_key(
-                    workspace_id,
-                    project_id,
-                    revision_id,
-                    publication.id,
-                    publication.attempt,
-                    page_index,
-                )
-                or hashlib.sha256(raw).hexdigest()
-                != result.get("polygons_sha256", {}).get(str(page_index))
-            )
-        ):
+        raw = await _read_storage_bytes(storage, key)
+        if hashlib.sha256(raw).hexdigest() != digest:
             raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменился исходный лист")
+        await _check_layer_inventory(storage, publication, sheet)
         if binding:
-            raw = await _read_storage_bytes(storage, sheet.polygons_storage_key + ".binding.json")
+            raw = await _read_storage_bytes(storage, key + ".binding.json")
             if hashlib.sha256(raw).hexdigest() != binding:
                 raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменилась привязка листа")
         if review_hash:
-            review_data = await _read_storage_bytes(
-                storage, sheet.polygons_storage_key + ".review.json"
-            )
+            review_data = await _read_storage_bytes(storage, key + ".review.json")
             if hashlib.sha256(review_data).hexdigest() != review_hash:
                 raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменился слой сверки")
             review = _PlanReview.model_validate_json(review_data)
         if len(review.stairs) != sheet.counts.get("stair_review", 0):
             raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Проверьте число зон лестниц")
         if openings:
-            overlay = await _read_storage_bytes(
-                storage, sheet.polygons_storage_key + ".openings.json"
-            )
+            overlay = await _read_storage_bytes(storage, key + ".openings.json")
             if hashlib.sha256(overlay).hexdigest() != openings:
                 raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Изменились знаки проёмов")
             candidates = _OPENINGS.validate_json(overlay)
@@ -1840,12 +2138,7 @@ async def read_sheet_masks(
         raise DomainError(ErrorCode.CAD_RESULT_NOT_READY, "Проверьте слой сверки листа") from exc
     except ObjectNotFoundError as exc:
         raise not_found("Маски листа монолита") from exc
-    try:
-        payload = await asyncio.to_thread(_StoredMasksPayload.model_validate_json, raw)
-    except ValidationError as exc:
-        raise DomainError(
-            ErrorCode.VALIDATION_FAILED, "Повреждённый JSON масок листа монолита"
-        ) from exc
+    payload = await _parse_mask(raw)
     # В ответе — слой проверки, а не новые элементы исходной маски или слагаемые площади.
     for zone in review.stairs:
         digest = hashlib.sha256(zone.model_dump_json().encode()).hexdigest()

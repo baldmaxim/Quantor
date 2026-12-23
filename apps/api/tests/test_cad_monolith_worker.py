@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
@@ -52,6 +53,7 @@ from app.services import cad as cad_service
 from app.services import cad_monolith, cad_pins
 from app.services import jobs as jobs_service
 from app.services.cad_monolith_regions import SheetRegionContext
+from app.storage.base import StoredObject
 from tests.conftest import FakeObjectStorage, clean_settings, make_context
 from tests.test_cad_qa import BROKEN_PDF, _upload
 
@@ -321,6 +323,252 @@ def _base_url(project_id: str, revision_id: str) -> str:
 
 def _set_mode(tools: Path, mode: str) -> None:
     (tools / "mode").write_text(mode, encoding="utf-8")
+
+
+@pytest.mark.parametrize("mode", ["mask_snapshot", "auto_masks", "full"])
+async def test_sheet_source_required(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+    mode: str,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    async with build_api(make_context(), settings=settings) as api:
+        project, revision = await _upload(api, BROKEN_PDF)
+        url = _base_url(project, revision) + "/sheets/1/masks"
+        context = make_context()
+        job_id = uuid.uuid4()
+        attempt = 0 if mode == "mask_snapshot" else 1
+        key = cad_monolith.masks_storage_key(
+            context.tenant, uuid.UUID(project), uuid.UUID(revision), job_id, attempt, 1
+        )
+        data = b'{"page_size_pt":[100,100],"elements":[]}'
+        stored = await fake_storage.put_bytes(key, data, content_type="application/json")
+        db_session.add(
+            CadMonolithSheet(
+                workspace_id=context.tenant,
+                project_id=uuid.UUID(project),
+                revision_id=uuid.UUID(revision),
+                page_index=1,
+                sheet_kind="vertical",
+                extraction_mode="vector_hatch",
+                polygons_storage_key=key,
+            )
+        )
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 409
+        result = {"attempt": attempt, "polygons_sha256": {"1": stored.sha256}}
+        job = Job(
+            id=job_id,
+            workspace_id=context.tenant,
+            project_id=uuid.UUID(project),
+            job_type=JobType.CAD_MONOLITH,
+            status=JobStatus.SUCCEEDED,
+            attempt=attempt,
+            payload={"revision_id": revision, "stage_mode": mode, "cad_result": result},
+        )
+        db_session.add(job)
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 200
+        fake_storage.objects[key] += b" "
+        assert (await api.get(url)).status_code == 409
+        fake_storage.objects[key] = data
+        job.payload = {**job.payload, "cad_result": {**result, "attempt": attempt + 1}}
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 409
+        job.payload = {**job.payload, "cad_result": result}
+        job.attempt += 1
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 409
+
+
+@pytest.mark.parametrize("damage", ["before", "during", "clean"])
+async def test_full_preflight_before_first_mask_put(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    damage: str,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    _set_mode(monolith_tools, "extended")
+    async with build_api(make_context(), settings=settings) as api:
+        project, revision = await _upload(api, BROKEN_PDF)
+        base = _base_url(project, revision)
+
+        async def run() -> Job:
+            response = await api.post(f"{base}/jobs", json={"force": True})
+            assert response.status_code == 202
+            return await _run_worker(db_session, fake_storage, settings, response.json()["job_id"])
+
+        first = await run()
+        assert first.status == JobStatus.SUCCEEDED
+        url = f"{base}/sheets/2"
+        accepted = await api.patch(url, json={"mask_status": "approved"})
+        assert accepted.status_code == 200
+        key = cad_monolith.masks_storage_key(
+            make_context().tenant,
+            uuid.UUID(project),
+            uuid.UUID(revision),
+            first.id,
+            first.attempt,
+            2,
+        )
+        original = fake_storage.objects[key]
+        if damage == "before":
+            fake_storage.objects[key] += b" "
+        put_bytes = fake_storage.put_bytes
+
+        async def put(
+            path: str, data: bytes, *, content_type: str, original_filename: str | None = None
+        ) -> StoredObject:
+            if damage == "during" and "/cad_monolith/" in path:
+                fake_storage.objects[key] = original + b" "
+            return await put_bytes(
+                path, data, content_type=content_type, original_filename=original_filename
+            )
+
+        calls = AsyncMock(side_effect=put)
+        monkeypatch.setattr(fake_storage, "put_bytes", calls)
+        second = await run()
+        keys = [c.args[0] for c in calls.await_args_list if "/cad_monolith/" in c.args[0]]
+        if damage == "clean":
+            assert len(keys) == 2 and second.status == JobStatus.SUCCEEDED
+        else:
+            assert len(keys) == (0 if damage == "before" else 2)
+            assert second.status == JobStatus.FAILED
+            assert all(k not in fake_storage.objects for k in keys)
+            fake_storage.objects[key] = original
+        assert (await api.get(url + "/masks")).json()["mask_status"] == "approved"
+
+
+@pytest.mark.parametrize("overlay", ["empty", "both", "x", "full", "corrupt", "wrong_key"])
+async def test_axes_only_preserved_source(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+    overlay: str,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    _write_pins(tmp_path, monolith_tools / "params/v1.json", supports_axes_only=True)
+    async with build_api(make_context(), settings=settings) as api:
+        project, revision = await _upload(api, BROKEN_PDF)
+        base = _base_url(project, revision)
+        url = f"{base}/sheets/1/masks"
+
+        async def run(mode: str, expected: JobStatus = JobStatus.SUCCEEDED) -> Job:
+            response = await api.post(
+                f"{base}/jobs", json={"stage_mode": mode, "force": True, "page_indexes": [1]}
+            )
+            assert response.status_code == 202, response.text
+            job = await _run_worker(db_session, fake_storage, settings, response.json()["job_id"])
+            assert job.status is expected, job.error_message
+            return job
+
+        first = await run("full")
+        before = await api.get(url)
+        assert before.status_code == 200 and before.json()["mask_status"] == "ready"
+        accepted = await api.patch(f"{base}/sheets/1", json={"mask_status": "approved"})
+        assert accepted.status_code == 200
+        before = await api.get(url)
+        assert before.json()["mask_status"] == "approved"
+        sheet = (await db_session.scalars(select(CadMonolithSheet))).one()
+        original = sheet.polygons_storage_key
+        assert original
+        if overlay in ("corrupt", "wrong_key"):
+            if overlay == "corrupt":
+                changed = json.loads(fake_storage.objects[original])
+                changed["elements"][0]["polygons_pt"][0][0][1][0] += 1
+                fake_storage.objects[original] = json.dumps(changed).encode()
+            else:
+                await run("full")
+                await db_session.refresh(sheet)
+                assert sheet.polygons_storage_key != original
+                sheet.polygons_storage_key = original
+                await db_session.commit()
+            assert (await api.get(url)).status_code == 409
+            failed = await run("axes_only", JobStatus.FAILED)
+            assert not cad_service.current_result(failed).get("polygons_sha256")
+            assert not any(str(failed.id) in key for key in fake_storage.objects)
+            await db_session.refresh(sheet)
+            assert sheet.polygons_storage_key == original
+            assert (await api.get(url)).status_code == 409
+            return
+        if overlay in ("empty", "x"):
+            axes = "{}" if overlay == "empty" else '{"x_pt": {"1": 123.0}}'
+            (monolith_tools / "run_monolith.py").write_text(
+                STUB.replace("if args.pages:", f'pages[0]["axes"] = {axes}\nif args.pages:'),
+                encoding="utf-8",
+            )
+        if overlay == "empty":
+            sheet.building_keys = ["manual"]
+            sheet.title = "Принятый план"
+            sheet.elevation_m = 8.25
+            sheet.qa_notes = ["Проверено"]
+            await db_session.commit()
+            await db_session.refresh(sheet)
+            accepted_at = sheet.updated_at
+        job = await run("full" if overlay == "full" else "axes_only")
+        result = cad_service.current_result(job)
+        await db_session.refresh(sheet)
+        assert result["processed_pages"] == [1]
+        assert result["axes_pages"] == ([] if overlay in ("empty", "x") else [1])
+        after = await api.get(url)
+        if overlay == "empty":
+            assert sheet.building_keys == ["manual"]
+            assert sheet.title == "Принятый план"
+            assert sheet.elevation_m == 8.25
+            assert sheet.qa_notes == ["Проверено"]
+            assert sheet.updated_at == accepted_at
+            assert result["polygons_sha256"] == {}
+            assert sheet.polygons_storage_key == original
+            assert after.status_code == 200, after.text
+            assert after.json() == before.json()
+            fake_storage.objects[original] += b" "
+            assert (await api.get(url)).status_code == 409
+            fake_storage.objects[original] = fake_storage.objects[original][:-1]
+            assert (await api.get(url)).status_code == 200
+            assert result["retained_masks"]["1"]["job_id"] == str(first.id)
+            # Испорчен не последний пропуск, а промежуточный между ним и full.
+            await run("axes_only")
+            initial = job.payload
+            responses = {}
+            for name, value in (
+                ("region_supported_pages", [1]),
+                ("region_multi_grid_pages", [1]),
+                ("mask_layer_index_sha256", "0" * 64),
+            ):
+                job.payload = {**initial, "cad_result": {**result, name: value}}
+                await db_session.commit()
+                responses[name] = (await api.get(url)).status_code
+            job.payload = initial
+            await db_session.commit()
+            assert set(responses.values()) == {409}, responses
+            assert (await api.get(url)).json() == before.json()
+            await db_session.refresh(sheet)
+            assert sheet.updated_at == accepted_at
+            incomplete = dict(result)
+            del incomplete["retained_masks"]
+            job.payload = {**job.payload, "cad_result": incomplete}
+            await db_session.commit()
+            assert (await api.get(url)).status_code == 409
+            return
+
+        assert sheet.polygons_storage_key != original and result["polygons_sha256"]["1"]
+        assert after.status_code == 200
+        job.payload = {**job.payload, "cad_result": {**result, "polygons_sha256": {}}}
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 409
+        # Потеря SHA вместе с подстановкой прежнего ключа не доказывает пустой этап.
+        sheet.polygons_storage_key = original
+        await db_session.commit()
+        assert (await api.get(url)).status_code == 409
 
 
 # ------------------------------------------------------------------ без базы
@@ -1039,6 +1287,37 @@ def test_stage_mode_scale_axes_and_region_filter_helpers() -> None:
     assert notes is not None and any("отсечено" in n for n in notes[1])
 
 
+async def _reject_lost_layer(
+    session: AsyncSession,
+    api: AsyncClient,
+    storage: FakeObjectStorage,
+    settings: Settings,
+    base: str,
+    job: Job,
+    field: str,
+) -> None:
+    url = f"{base}/sheets/1/masks"
+    clean = await api.get(url)
+    assert clean.status_code == 200
+    initial = job.payload
+    result = cad_service.current_result(job)
+    remaining = dict(result[field])
+    del remaining["1"]
+    job.payload = {**initial, "cad_result": {**result, field: remaining}}
+    await session.commit()
+    assert (await api.get(url)).status_code == 409
+    queued = await api.post(
+        f"{base}/jobs", json={"stage_mode": "auto_masks", "previous_job_id": str(job.id)}
+    )
+    assert queued.status_code == 202
+    failed = await _run_worker(session, storage, settings, queued.json()["job_id"])
+    assert failed.status == JobStatus.FAILED
+    assert failed.error_code == ErrorCode.CAD_RESULT_NOT_READY
+    job.payload = initial
+    await session.commit()
+    assert (await api.get(url)).json() == clean.json()
+
+
 async def test_auto_masks_line_view_without_region_reaches_floor_control(
     db_session: AsyncSession,
     build_api: Callable[..., AsyncClient],
@@ -1197,6 +1476,8 @@ path('--out').write_text(json.dumps(data))
         assert any(p == pytest.approx([20 / 140, 20 / 120]) for p in hole)
 
         # Повторный запуск не должен заменить уже перенесённую рамку другой.
+        for field in ("binding_sha256", "opening_reviews_sha256"):
+            await _reject_lost_layer(db_session, api, fake_storage, settings, base, job, field)
         install(2, 3, 0.92)
         refresh = {"stage_mode": "auto_masks", "previous_job_id": str(job.id)}
         queued = await api.post(f"{base}/jobs", json=refresh)
@@ -1446,14 +1727,17 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
             span_key = next(k for k in fake_storage.objects if k.endswith(".review.json"))
             span_bytes = fake_storage.objects[span_key]
             assert hashlib.sha256(span_bytes).hexdigest() == result["plan_reviews_sha256"]["1"]
+            await _reject_lost_layer(
+                db_session, api, fake_storage, settings, base, job, "plan_reviews_sha256"
+            )
             fake_storage.objects[span_key] = span_bytes + b" "
             assert (await api.get(f"{base}/sheets/1/masks")).status_code == 409
-            refresh = await api.post(
+            review_refresh = await api.post(
                 f"{base}/jobs", json={**request, "previous_job_id": str(job.id)}
             )
-            assert refresh.status_code == 202
+            assert review_refresh.status_code == 202
             blocked = await _run_worker(
-                db_session, fake_storage, settings, refresh.json()["job_id"]
+                db_session, fake_storage, settings, review_refresh.json()["job_id"]
             )
             assert blocked.status is JobStatus.FAILED
             assert "слой сверки" in (blocked.error_message or "")
@@ -1633,6 +1917,25 @@ async def test_four_stage_pipeline_axes_calibrate_apply_and_region_filter(
             assert not grid["axes"]["x_mm"]
         else:
             assert masks_axes["region_grids"] == []
+
+        if native_regions:
+            # Калибровка переносит сетку из уже опубликованного JSON осей.
+            key = cad_monolith.masks_storage_key(
+                ctx.tenant, proj_uuid, rev_uuid, job1.id, job1.attempt, 1
+            )
+            clean = fake_storage.objects[key]
+            changed_grid = json.loads(clean)
+            changed_grid["region_grids"][0]["axes"]["x_pt"]["1"] += 1
+            fake_storage.objects[key] = json.dumps(changed_grid).encode()
+            request = await api.post(f"{base}/jobs", json={"stage_mode": "full", "force": True})
+            refused = await _run_worker(
+                db_session, fake_storage, settings, request.json()["job_id"]
+            )
+            assert refused.status == JobStatus.FAILED
+            assert refused.error_code == ErrorCode.CAD_RESULT_NOT_READY
+            assert not any(str(refused.id) in path for path in fake_storage.objects)
+            fake_storage.objects[key] = clean
+            assert (await api.get(f"{base}/sheets/1/masks")).json() == masks_axes
 
         # Этап 2: calibrate_profile с моком ИИ-калибровщика -> ai_calibrated профиль + маски.
         async def fake_calibrate(*args: object, **kwargs: object) -> dict[str, Any]:

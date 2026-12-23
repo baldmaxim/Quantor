@@ -39,11 +39,21 @@ REL_AGREE_TOL: Final = 0.005
 DIRECTION_AGREE_TOL: Final = 0.005
 PRINTED_VETO_TOL: Final = 0.01
 MIN_TOTAL_CONTROLS: Final = 3
+TICK_ENDPOINT_TOL_PT: Final = 0.25
 MISSING_EVIDENCE: Final = frozenset({"no_span_candidates", "insufficient_controls"})
 
 _LABEL_RE: Final = re.compile(r"^\d{3,6}$")
 _LABEL_MIN_MM: Final = 500
 _LABEL_MAX_MM: Final = 200000
+_SECTION_CAPTION_RE: Final = re.compile(
+    r"^\s*(?:сечение|разрез)\s+\d", re.IGNORECASE | re.MULTILINE
+)
+_PLAN_CAPTION_RE: Final = re.compile(r"\b(?:план|схем)", re.IGNORECASE)
+_SECTION_ONLY_RE: Final = re.compile(
+    r"\s*(?:сечение|разрез)[^\S\r\n]+\d+(?:\.\d+)*"
+    r"(?:[^\S\r\n]*[-–—][^\S\r\n]*\d+(?:\.\d+)*)?\s*",
+    re.IGNORECASE,
+)
 
 
 def _dedup_coords(
@@ -295,12 +305,71 @@ def _extract_numeric_labels(
     return unique_labels(labels)
 
 
+def _printed_from_blocks(blocks: Sequence[dict[str, Any]], rx: str) -> list[int]:
+    """Извлекает номиналы `М 1:NN` из текстовых блоков, отбрасывая явные подписи сечений и узлов."""
+    found: set[int] = set()
+    for block in blocks:
+        if block.get("type") != 0:
+            continue
+        block_text = "\n".join(
+            "".join(span["text"] for span in line.get("spans", ()))
+            for line in block.get("lines", ())
+        )
+        if _SECTION_CAPTION_RE.search(block_text) and not _PLAN_CAPTION_RE.search(
+            block_text
+        ):
+            # В одном блоке PDF бывают соседние заголовки. Снимаем вето
+            # только у единственного масштаба с самостоятельной подписью.
+            matches = list(re.finditer(rx, block_text))
+            if len(matches) != 1 or not _SECTION_ONLY_RE.fullmatch(
+                re.sub(rx, " ", block_text)
+            ):
+                found.update(int(m[1]) for m in matches)
+            continue
+        found.update(int(m[1]) for m in re.finditer(rx, block_text))
+    return sorted(found)
+
+
 def local_printed(page: pymupdf.Page, win: Window, params: Params) -> list[int]:
     import pymupdf
 
-    text = page.get_text("text", clip=pymupdf.Rect(win))
-    return sorted(
-        {int(m[1]) for m in re.finditer(params.text("printed_scale_regex"), text)}
+    blocks = page.get_text("dict", flags=0, clip=pymupdf.Rect(win))["blocks"]
+    return _printed_from_blocks(blocks, params.text("printed_scale_regex"))
+
+
+def has_multi_span_conflict(observations: Sequence[dict[str, Any]], k: float) -> bool:
+    """Есть ли на разных пролётах (в одной оси или в X+Y) согласованный чужой масштаб."""
+    items: list[tuple[float, tuple[str, float, float]]] = []
+    for obs in observations:
+        direction = str(obs.get("direction", ""))
+        if direction not in ("X", "Y"):
+            continue
+        ratio = float(obs["mm_per_pt"])
+        if _agree(ratio, k):
+            continue
+        span = (direction, round(float(obs["start"]), 1), round(float(obs["end"]), 1))
+        items.append((ratio, span))
+    for seed, _ in items:
+        spans: dict[tuple[str, float, float], float] = {}
+        for ratio, span in items:
+            if _agree(ratio, seed) and (
+                span not in spans or abs(ratio - seed) < abs(spans[span] - seed)
+            ):
+                spans[span] = ratio
+        if len(spans) >= 2:
+            cluster_k = statistics.median(spans.values())
+            if all(_agree(val, cluster_k) for val in spans.values()):
+                return True
+    return False
+
+
+def _tick_agree(tick: Control, k: float, tolerance: float = REL_AGREE_TOL) -> bool:
+    """Согласие засечки с масштабом: относительный допуск или округление концов (0,25 pt)."""
+    span = tick.end - tick.start
+    if span <= 0 or k <= 0:
+        return False
+    return _agree(tick.ratio, k, tolerance) or (
+        abs(tick.value / k - span) <= TICK_ENDPOINT_TOL_PT
     )
 
 
@@ -357,13 +426,13 @@ def check_ticks(
 
     # У засечки уже проверены концы, направление и единственная подпись.
     # Даже один такой конфликт нельзя отбросить как шум при оценке моды.
-    if axis_k is not None and any(not _agree(t.ratio, axis_k) for t in ticks):
+    if axis_k is not None and any(not _tick_agree(t, axis_k) for t in ticks):
         return rejected("scale_conflict")
     check = consensus(ticks, REL_AGREE_TOL)
     if not check:
         return rejected(result.get("reason", "insufficient_controls"))
     ratio, used = check
-    if any(not _agree(t.ratio, ratio) for t in ticks):
+    if any(not _tick_agree(t, ratio) for t in ticks):
         return rejected("scale_conflict")
     if (
         not result["confirmed"]
