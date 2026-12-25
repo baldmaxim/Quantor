@@ -33,7 +33,9 @@ export const engineVersionLabel = ({
   const now = current ? shortEngineVersion(current) : null;
   if (!built) {
     const date = dateText(builtAt);
-    const details = [date && `маски от ${date}`, now && `сейчас ${now}`].filter(Boolean).join(', ');
+    const details = [date && `контуры от ${date}`, now && `сейчас ${now}`]
+      .filter(Boolean)
+      .join(', ');
     return {
       state: 'unknown',
       text: ['Версия неизвестна', details].filter(Boolean).join(' · '),

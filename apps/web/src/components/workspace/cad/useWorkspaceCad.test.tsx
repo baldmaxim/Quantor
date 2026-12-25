@@ -621,6 +621,17 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
     },
   );
 
+  it('лист с контурами КР без 3D и без DXF: строка с решением есть, переключателя 3D нет', () => {
+    mocks.maskSheets.current = {
+      latest_job: { stage_mode: 'auto_masks', job_id: 'm1', status: 'succeeded' },
+      sheets: [{ id: 'm', page_index: 1, has_masks: true, has_mask_3d: false }],
+    };
+    const { result } = mount();
+    expect(result.current.bar).not.toBeNull();
+    expect(result.current.bar?.floor3d).toBeNull();
+    expect(result.current.side.monolith?.sheet.id).toBe('m');
+  });
+
   it('рамка приёмки без DXF открывает план, привязана к странице и отключает захват после жеста', () => {
     const sheet = {
       id: 'm',

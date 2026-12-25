@@ -19,7 +19,7 @@ describe('engineVersionLabel', () => {
       engineVersionLabel({ built: null, current: V20, builtAt: '2026-12-16T09:00:00Z' }),
     ).toEqual({
       state: 'unknown',
-      text: 'Версия неизвестна · маски от 16.12.2026, сейчас v0.20',
+      text: 'Версия неизвестна · контуры от 16.12.2026, сейчас v0.20',
     });
   });
 

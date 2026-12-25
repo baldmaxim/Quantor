@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   pipelinePending: false,
   pipelineError: false,
   approval: null as null | { pending: boolean; reviewed: boolean },
+  approvalPages: [] as number[],
+  approvalMasks: [] as number[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -122,7 +124,17 @@ vi.mock('@/components/workspace/WorkspaceShell', () => ({
 }));
 vi.mock('@/components/workspace/cad/FloorCheck', () => ({ useFloorCheck: () => null }));
 vi.mock('@/components/workspace/cad/useSheetApproval', () => ({
-  useSheetApproval: () => mocks.approval,
+  useSheetApproval: ({
+    sheets,
+    masks,
+  }: {
+    sheets: readonly CadPipelineSheetRead[];
+    masks: ReadonlyMap<number, { has_masks: boolean }>;
+  }) => {
+    mocks.approvalPages = sheets.map((row) => row.page_index);
+    mocks.approvalMasks = [...masks].filter(([, row]) => row.has_masks).map(([page]) => page);
+    return mocks.approval;
+  },
 }));
 vi.mock('@/components/workspace/cad/useWorkspaceCadPipeline', () => ({
   useWorkspaceCadPipeline: () => ({
@@ -221,7 +233,8 @@ const CAD = {
   floor3dPending: null,
   viewParams: null,
   openMask3d: null,
-  monolithSheetsByPageIndex: new Map(),
+  monolithSheetsByPageIndex: new Map<number, { mask_status: string; has_masks: boolean }>(),
+  monolithJobActive: false,
   constructionPicker: {
     camera: new Camera(),
     page: { width: 1000, height: 1000 },
@@ -310,6 +323,7 @@ describe('рабочая область: несохранённое и прав�
     mocks.pipelineError = false;
     CAD.side.view.remarks = null;
     CAD.bar = {};
+    CAD.monolithSheetsByPageIndex = new Map();
     useWorkspaceStore.setState({
       mode: 'cad',
       leftTab: 'documents',
@@ -435,6 +449,7 @@ describe('рабочая область: строка листа, разделы
     mocks.pipelineError = false;
     CAD.side.view.remarks = null;
     CAD.bar = {};
+    CAD.monolithSheetsByPageIndex = new Map();
     useWorkspaceStore.setState({
       mode: 'cad',
       leftTab: 'documents',
@@ -462,6 +477,34 @@ describe('рабочая область: строка листа, разделы
     expect(screen.getByText('Не проверен')).toBeInTheDocument();
     expect(screen.getByText('проверено 0 из 1')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Не проверены' })).toHaveTextContent('Лист 1');
+  });
+
+  it('очередь приёмки одна: в неё идут все листы и строки КР', () => {
+    mocks.pipelineSheets.push(
+      pipelineSheet({ page_index: 0, state: 'review' }),
+      pipelineSheet({ page_index: 1, state: 'review' }),
+    );
+    CAD.monolithSheetsByPageIndex = new Map([
+      [0, { mask_status: 'failed', has_masks: false }],
+      [1, { mask_status: 'ready', has_masks: true }],
+    ]);
+    mount();
+    expect(mocks.approvalPages).toEqual([0, 1]);
+    expect(mocks.approvalMasks).toEqual([1]);
+    expect(screen.getByText('проверено 0 из 2')).toBeInTheDocument();
+  });
+
+  it('раздел из шифра документа - пометкой в строке листа и в списке', () => {
+    mount();
+    expect(slot('sheet').getByText('Раздел АР')).toBeInTheDocument();
+    expect(screen.getAllByText('АР')).toHaveLength(3);
+  });
+
+  it('раздел по имени документа не определился - пометки нет, даже при маске КР', () => {
+    mocks.documentName = 'План этажа.pdf';
+    CAD.monolithSheetsByPageIndex = new Map([[0, { mask_status: 'ready', has_masks: true }]]);
+    mount();
+    expect(screen.queryByText(/^Раздел/)).toBeNull();
   });
 
   const slot = (name: 'sheet' | 'center' | 'status') => within(screen.getByTestId(`slot-${name}`));

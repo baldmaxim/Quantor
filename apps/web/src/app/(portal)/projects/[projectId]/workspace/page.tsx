@@ -98,6 +98,7 @@ import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { formatCadScale, formatScaleFromMmPerPt, NO_VALUE } from '@/lib/cad/view-format';
 import { isViewApproved } from '@/lib/cad/sheet-results';
 import { parseWorkspaceJob, sheetPosition } from '@/lib/cad/workspace-url';
+import { documentSection } from '@/lib/documentSections';
 import { errorMessage } from '@/lib/errors';
 import { useCompact } from '@/lib/use-compact';
 import { GEOMETRY_ISSUE_LABELS, geometryIssueOf } from '@/lib/geometry-issues';
@@ -699,14 +700,15 @@ const WorkspacePage = ({ params }: IPageProps) => {
     navigate: setQuery,
   });
 
-  // Решение по виду над чертежом. Листы КР в очередь не входят: их принимают по маскам.
+  // Приёмка листа над чертежом: одна очередь для АР и КР, лист с контурами КР решают по ним.
   const monolithPages = cad.monolithSheetsByPageIndex;
-  const approvalSheets = useMemo(
-    () => pipeline.sheets.filter((row) => !monolithPages.has(row.page_index)),
-    [pipeline.sheets, monolithPages],
-  );
   const approval = useSheetApproval({
-    sheets: approvalSheets,
+    sheets: pipeline.sheets,
+    masks: monolithPages,
+    mask: mode === 'cad' && !control ? cad.side.monolith : null,
+    volumeRunning: cad.monolithJobActive,
+    publication: cad.monolithPublication,
+    pages: sheets.data?.items,
     params: mode === 'cad' && !control ? cad.viewParams : null,
     onOpen: (target) =>
       goToPage(
@@ -836,14 +838,15 @@ const WorkspacePage = ({ params }: IPageProps) => {
         cadMode.allowed &&
         !editControls.editing
       }
-      monolith={cad.side.monolith?.sheet ?? null}
+      monolith={sheet ? (monolithPages.get(sheet.page_index) ?? null) : null}
+      volumeRunning={cad.monolithJobActive}
     />
   );
 
   // Список листов, счётчик «проверено N из M» и состояние открытого листа - из одного ответа.
   const stateByPage = new Map(pipeline.sheets.map((row) => [row.page_index, row.state] as const));
   const listPages: readonly ISheetListPage[] = pages.map((item) => {
-    const monolith = cad.monolithSheetsByPageIndex.get(item.page_index) ?? null;
+    const monolith = monolithPages.get(item.page_index) ?? null;
     return {
       id: item.id,
       index: item.page_index,
@@ -852,10 +855,19 @@ const WorkspacePage = ({ params }: IPageProps) => {
       title: item.title ?? null,
       regionCount: item.region_count,
       state: stateByPage.get(item.page_index) ?? null,
-      monolith: monolith ? { status: monolith.mask_status, hasMasks: monolith.has_masks } : null,
+      monolith: monolith
+        ? {
+            status: monolith.mask_status,
+            hasMasks: monolith.has_masks,
+            volumeRunning: cad.monolithJobActive,
+          }
+        : null,
     };
   });
   const openPage = listPages[pageIndex] ?? null;
+  const section = openedDocument.data
+    ? documentSection(openedDocument.data.display_name, openedDocument.data.document_kind).section
+    : null;
   const shownJob = mode === 'cad' ? (cad.bar?.diagnostics?.job_id ?? null) : null;
   const latestJob = pipeline.sheet?.convert?.job_id ?? null;
   const oldRun = shownJob !== null && latestJob !== null && shownJob !== latestJob;
@@ -864,6 +876,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
     <SheetLead
       place={`${documentTitle.replace(/\.pdf$/i, '')}, ${sheetCaption.toLowerCase()}`}
       caption={openPage ? formatFloorTitle(openPage.floorTitle, '') || (openPage.title ?? '') : ''}
+      section={section}
       revision={revision.data ? revisionTitle(revision.data) : null}
       status={
         // Конвейер не прочитан - состояние неизвестно, а не «Не обработан».
@@ -905,7 +918,11 @@ const WorkspacePage = ({ params }: IPageProps) => {
       actions={compact ? null : remarkButton}
       approval={approval && { ...approval, canApprove: cadMode.allowed }}
       editMode={editControls.toggle}
-      approved={isViewApproved(pipeline.sheet, shownBar.diagnostics?.job_id ?? null, shownBar.view)}
+      approved={
+        approval?.byMask
+          ? approval.reviewed
+          : isViewApproved(pipeline.sheet, shownBar.diagnostics?.job_id ?? null, shownBar.view)
+      }
     />
   ) : null;
   // У листа без вида CAD строки над чертежом нет, а зоны на нём править можно.
@@ -1009,7 +1026,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <ToolButton
                     wide
                     label="3D листа"
-                    hint="Открыть маски КР в 3D"
+                    hint="Открыть контуры листа в 3D"
                     onClick={cad.openMask3d}
                   >
                     3D листа
@@ -1113,6 +1130,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <SheetList
                     pages={listPages}
                     activeIndex={pageIndex}
+                    section={section}
                     onSelect={(index, newTab) => {
                       goToPage(index, sheetChangeReset(), newTab);
                       // Список лежит поверх чертежа: выбранный лист иначе не увидеть.

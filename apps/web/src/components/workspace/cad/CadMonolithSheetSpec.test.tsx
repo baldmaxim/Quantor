@@ -74,7 +74,7 @@ describe('CadMonolithSheetSpec', () => {
   it('отображает шапку и сводную таблицу, замечания остаются в проверке', () => {
     render(<CadMonolithSheetSpec sheet={makeSheet()} />);
 
-    expect(screen.getByText('Принят (монолит КР)')).toBeInTheDocument();
+    expect(screen.getByText('Принят')).toBeInTheDocument();
     expect(screen.getByText('План перекрытия на отм. +6.600')).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -130,7 +130,7 @@ describe('CadMonolithSheetSpec', () => {
       />,
     );
 
-    expect(screen.getByText('На проверке (монолит КР)')).toBeInTheDocument();
+    expect(screen.getByText('Не проверен')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Перекрытия · отм. -3.300 · масштаб листа не подтверждён · режим: растр-тайлы',

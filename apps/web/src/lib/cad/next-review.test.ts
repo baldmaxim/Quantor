@@ -123,4 +123,21 @@ describe('следующий непроверенный лист', () => {
     pipelines({ r1: [sheet(0, false, 'idle'), sheet(5, false)] });
     expect(await find(['r1'])).toBe('/projects/p1/workspace?revision=r1&page=3&tab=cad');
   });
+
+  it('строка маски без контуров вид CAD из проверки не исключает и сама цели не даёт', async () => {
+    vi.mocked(client.readCadMonolithSheets).mockReturnValue(
+      ok({
+        revision_id: 'r1',
+        sheets: [1, 4].map((page) => ({
+          page_index: page,
+          has_masks: false,
+          mask_status: 'needs_review',
+        })),
+      }),
+    );
+    pipelines({ r1: [sheet(0, false)] });
+    expect(await find(['r1'])).toBe('/projects/p1/workspace?revision=r1&page=1&tab=cad');
+    pipelines({ r1: [sheet(0, true)] });
+    expect(await find(['r1'])).toBe('/projects/p1/workspace?revision=r1&tab=cad');
+  });
 });

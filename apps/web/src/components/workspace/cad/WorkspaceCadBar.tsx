@@ -47,7 +47,7 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
             (diagnostics ? (
               <CadViewTitle diagnostics={diagnostics} approved={approved} />
             ) : (
-              <strong className="text-sm">Маски КР</strong>
+              <strong className="text-sm">CAD</strong>
             ))}
           {diagnostics && views.length > 1 && view !== null && (
             <SegmentedControl
@@ -71,8 +71,16 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
             label="Источник 3D"
             value={floor3d.source}
             options={[
-              { value: 'masks', label: 'Маски КР' },
-              { value: 'dxf', label: 'DXF' },
+              {
+                value: 'masks',
+                label: 'Контуры',
+                hint: 'Контуры листа, поднятые на условную высоту',
+              },
+              {
+                value: 'dxf',
+                label: 'Этаж с высотами',
+                hint: 'Этаж с высотами по разрезам и трассами',
+              },
             ]}
             onChange={floor3d.onSourceChange}
           />
@@ -89,9 +97,10 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
         {approval && !editMode?.editing && (
           <SheetApproval
             {...approval}
-            loading={loading}
-            geometryShown={geometryShown}
-            several={views.length > 1}
+            // Лист КР решают по его контурам: DXF и виды плана к этому не относятся.
+            loading={!approval.byMask && loading}
+            geometryShown={approval.byMask === true || geometryShown}
+            several={!approval.byMask && views.length > 1}
           />
         )}
       </div>

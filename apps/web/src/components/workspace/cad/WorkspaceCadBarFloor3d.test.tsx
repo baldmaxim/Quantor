@@ -53,6 +53,25 @@ describe('переключатель «План | Рядом | 3D»', () => {
     expect(onModeChange).toHaveBeenCalledWith(mode);
   });
 
+  it('источник 3D: контуры листа или этаж с высотами', () => {
+    const onSourceChange = vi.fn();
+    render(
+      <WorkspaceCadBar
+        diagnostics={diagnostics()}
+        views={[1]}
+        view={1}
+        onViewChange={vi.fn()}
+        onFit={vi.fn()}
+        notices={[]}
+        loading={false}
+        floor3d={{ mode: '3d', onModeChange: vi.fn(), source: 'masks', onSourceChange }}
+      />,
+    );
+    expect(segment('Контуры')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(segment('Этаж с высотами'));
+    expect(onSourceChange).toHaveBeenCalledWith('dxf');
+  });
+
   it('без floor3d переключателя нет', () => {
     render(
       <WorkspaceCadBar

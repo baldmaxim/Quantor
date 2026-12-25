@@ -3,8 +3,12 @@
 import type { CadPipelineSheetRead, CadSheetFloorTitle } from '@quantor/api-client';
 import { useEffect, useRef, type FC } from 'react';
 
-import { StatusBadge, cx, type BadgeTone } from '@/components/ui';
+import { SectionMark } from '@/components/cad/SectionMark';
+import { StatusBadge, cx } from '@/components/ui';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
+import { mergedSheetState } from '@/lib/cad/sheet-state';
+import type { SectionId } from '@/lib/documentSections';
+import { GROUP_OF_STATE, type SheetGroup } from '@/lib/sheet-status';
 import { opensInNewTab } from '@/lib/viewer/sheet-tabs';
 
 export interface ISheetListPage {
@@ -18,44 +22,26 @@ export interface ISheetListPage {
   regionCount: number;
   /** Состояние листа из конвейера CAD; `null` - конвейера нет или он ещё не прочитан. */
   state: CadPipelineSheetRead['state'] | null;
-  /** Разметка маски монолита КР листа; `null` или нет — масок нет. */
-  monolith?: { readonly status: string; readonly hasMasks: boolean } | null;
+  /** Строка маски КР листа; `null` или нет - строки нет. `volumeRunning` - задание тома КР идёт. */
+  monolith?: {
+    readonly status: string;
+    readonly hasMasks: boolean;
+    readonly volumeRunning?: boolean;
+  } | null;
 }
-
-const monolithBadgeOf = (
-  monolith: ISheetListPage['monolith'],
-): { readonly label: string; readonly tone: BadgeTone } | null => {
-  if (!monolith?.hasMasks) return null;
-  switch (monolith.status) {
-    case 'approved':
-      return { label: 'Принят КР', tone: 'success' };
-    case 'needs_review':
-      return { label: 'Проверка КР', tone: 'warning' };
-    case 'ready':
-      return { label: 'Размечен КР', tone: 'accent' };
-    default:
-      return null;
-  }
-};
-
-export type SheetGroup = 'review' | 'failed' | 'running' | 'reviewed' | 'rest';
-
-const GROUP_OF_STATE: Readonly<Record<CadPipelineSheetRead['state'], SheetGroup>> = {
-  done: 'reviewed',
-  review: 'review',
-  failed: 'failed',
-  running: 'running',
-  idle: 'rest',
-};
 
 /**
  * Группа листа в списке - одно правило на список, строку листа и счётчик «проверено N из M».
- * Состояние определяет сервер. На листе с масками КР решают по маскам: пока их не приняли, лист ждёт.
+ * Состояние - общее по CAD и маскам КР (`mergedSheetState`).
  */
-export const sheetGroupOf = ({ state, monolith }: ISheetListPage): SheetGroup => {
-  if (monolith?.hasMasks) return monolith.status === 'approved' ? 'reviewed' : 'review';
-  return state ? GROUP_OF_STATE[state] : 'rest';
-};
+export const sheetGroupOf = ({ state, monolith }: ISheetListPage): SheetGroup =>
+  GROUP_OF_STATE[
+    mergedSheetState(
+      state,
+      monolith ? { mask_status: monolith.status, has_masks: monolith.hasMasks } : null,
+      monolith?.volumeRunning ?? false,
+    )
+  ];
 
 /** Сколько листов ждут или уже получили решение и сколько из них проверено. */
 export const reviewProgress = (
@@ -76,6 +62,8 @@ const GROUPS: readonly { readonly id: SheetGroup; readonly label: string }[] = [
 interface ISheetListProps {
   pages: readonly ISheetListPage[];
   activeIndex: number;
+  /** Раздел документа, которому принадлежат листы; `null` - не определился. */
+  section?: SectionId | null;
   /** `newTab` - Ctrl (Cmd) с щелчком или средняя кнопка: лист открывается в новой вкладке. */
   onSelect: (index: number, newTab: boolean) => void;
 }
@@ -88,7 +76,12 @@ interface ISheetListProps {
  * Листы сгруппированы по решению человека, внутри группы - по порядку документа. «Распознан» — есть регионы.
  * Ctrl + щелчок и средняя кнопка открывают лист в новой вкладке.
  */
-export const SheetList: FC<ISheetListProps> = ({ pages, activeIndex, onSelect }) => {
+export const SheetList: FC<ISheetListProps> = ({
+  pages,
+  activeIndex,
+  section = null,
+  onSelect,
+}) => {
   const container = useRef<HTMLDivElement>(null);
 
   // Группы приходят позже самих листов: открытый лист переезжает и не должен пропасть из виду.
@@ -125,7 +118,6 @@ export const SheetList: FC<ISheetListProps> = ({ pages, activeIndex, onSelect })
           )}
           {group.pages.map((page) => {
             const recognized = page.regionCount > 0;
-            const monolithBadge = monolithBadgeOf(page.monolith);
             const floorTitle = formatFloorTitle(page.floorTitle, '');
             // Этаж из CAD точнее названия из штампа: штамп показывается, только если этажа нет.
             const caption = floorTitle !== '' ? floorTitle : (page.title ?? '');
@@ -172,20 +164,12 @@ export const SheetList: FC<ISheetListProps> = ({ pages, activeIndex, onSelect })
                     {page.regionCount}
                   </span>
                 )}
-                {(recognized || monolithBadge !== null) && (
-                  <span className="flex flex-none flex-wrap items-center justify-end gap-[var(--s-2)]">
-                    {monolithBadge !== null && (
-                      <StatusBadge tone={monolithBadge.tone} dot={false}>
-                        {monolithBadge.label}
-                      </StatusBadge>
-                    )}
-                    {recognized && monolithBadge === null && (
-                      <StatusBadge tone="success" dot={false}>
-                        Распознан
-                      </StatusBadge>
-                    )}
-                  </span>
+                {recognized && !page.monolith?.hasMasks && (
+                  <StatusBadge tone="success" dot={false}>
+                    Распознан
+                  </StatusBadge>
                 )}
+                <SectionMark section={section} />
               </button>
             );
           })}

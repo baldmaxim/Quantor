@@ -428,13 +428,14 @@ describe('WorkspaceCadSide', () => {
     expect(screen.getByRole('tabpanel', { name: 'Проверка' })).toHaveTextContent('Проверить оси');
     expect(screen.getAllByText(/Проверить оси/)).toHaveLength(1);
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: 'Маска КР' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Контуры' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'На проверку' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Принять маску' }));
-    expect(onSetStatus).toHaveBeenCalledWith('approved');
+    // Принимают лист над чертежом: второй кнопки в панели нет.
+    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
+    expect(onSetStatus).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('tab', { name: 'Просмотр' }));
     expect(screen.getByRole('table', { name: 'Спецификация обводок' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Принять маску' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
     expect(screen.queryByText(/не запускалось/)).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Плиты (1)' }));
     expect(onToggleLayer).toHaveBeenCalledWith('slab');
@@ -442,7 +443,7 @@ describe('WorkspaceCadSide', () => {
     mount({ ...sheet, edit: EDIT });
     expect(tabNames()).toEqual(['Зоны']);
     expect(screen.getByText('панель зон')).toBeVisible();
-    expect(screen.queryByRole('checkbox', { name: 'Маска КР' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Контуры' })).toBeNull();
   });
 
   it('узкий экран: у того, кто может править, зоны видны в проверке, но без правки', () => {
@@ -555,7 +556,7 @@ describe('WorkspaceCadSide', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Просмотр' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Проверка' }));
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Лист А-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Принять маску' }));
+    // Решение отправлено кнопкой над чертежом.
     rerender(panel({ ...MONOLITH, updateError: 'нет связи' }));
     expect(screen.getByRole('alert')).toHaveTextContent('нет связи');
     expect(onSideTabChange).toHaveBeenLastCalledWith('review');
@@ -585,7 +586,6 @@ describe('WorkspaceCadSide', () => {
           drawFrame: vi.fn(),
           saveFrame: vi.fn(),
           locateFrame: vi.fn(),
-          nextPage: vi.fn(),
         },
         onFocusMask,
         onFitMask,
@@ -652,7 +652,7 @@ describe('WorkspaceCadSide', () => {
         },
       },
     });
-    expect(screen.getByRole('checkbox', { name: 'Маска КР' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Контуры' })).toBeEnabled();
     expect(screen.getByText('Масштаб ✓')).toBeInTheDocument();
     expect(screen.getByText('Оси ✓')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Оси (6)' })).toBeChecked();

@@ -57,6 +57,16 @@ describe('SheetLead', () => {
     expect(screen.queryByText(/ревизия/)).toBeNull();
   });
 
+  it('раздел документа - пометкой; не определился - пометки нет', () => {
+    mount({ section: 'kr' });
+    expect(screen.getByText('Раздел КР')).toBeInTheDocument();
+  });
+
+  it.each([null, 'other'] as const)('раздел %s - пометки нет', (section) => {
+    mount({ section });
+    expect(screen.queryByText(/Раздел/)).toBeNull();
+  });
+
   it('без подписи - только место; проверять нечего - счётчика нет', () => {
     mount({ progress: { done: 0, total: 0 } });
     expect(screen.getByRole('heading', { name: 'АР1.1, лист 7' })).toBeInTheDocument();
