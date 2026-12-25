@@ -29,12 +29,14 @@ interface ITopBarProps {
   actions?: ReactNode;
   /** Компактный контрол в правой группе рядом с переключателем темы (например, очередь CAD). */
   utility?: ReactNode;
+  /** Полоса разделов проекта: вторая строка шапки, видна на всех ширинах. */
+  sections?: ReactNode;
   status?: ReactNode;
   /** Короткая сводка под стать разделу: сколько проектов, документов. */
   summary?: ReactNode;
 }
 
-export const TopBar = ({ crumbs, actions, utility, status, summary }: ITopBarProps) => (
+export const TopBar = ({ crumbs, actions, utility, status, summary, sections }: ITopBarProps) => (
   <header
     // Имя перехода закрепляет шапку: контент едет, шапка стоит (см. globals.css).
     style={{ viewTransitionName: 'shell-topbar' }}
@@ -95,5 +97,7 @@ export const TopBar = ({ crumbs, actions, utility, status, summary }: ITopBarPro
         {actions}
       </div>
     )}
+
+    {sections && <div className="min-w-0 px-[var(--s-3)] md:px-[var(--s-4)]">{sections}</div>}
   </header>
 );

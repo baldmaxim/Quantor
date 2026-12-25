@@ -20,6 +20,7 @@ const mount = (patch: Partial<IWorkspaceCadConstructionCard> = {}, editing = tru
     <ConstructionCard
       editing={editing}
       construction={construction({ id: 'a' })}
+      place={null}
       doors={2}
       groupCount={3}
       saving={false}
@@ -39,6 +40,83 @@ describe('ConstructionCard: содержимое', () => {
     expect(card()).toHaveAccessibleName('Конструкция: Кладка, 120 мм');
     expect(screen.getByRole('heading', { name: 'Кладка, 120 мм' })).toBeInTheDocument();
     expect(screen.getByText('Принято')).toBeInTheDocument();
+    expect(screen.queryByText('Не проверено')).toBeNull();
+  });
+
+  it('непринятая конструкция подписана «Не проверено»', () => {
+    mount();
+    expect(screen.getByText('Не проверено')).toBeInTheDocument();
+    expect(screen.queryByText('Принято')).toBeNull();
+  });
+
+  it('«Замечание» есть, только когда его можно оставить', () => {
+    mount();
+    expect(screen.queryByRole('button', { name: 'Замечание' })).toBeNull();
+    cleanup();
+    const onRemark = vi.fn();
+    render(
+      <ConstructionCard
+        construction={construction({ id: 'a' })}
+        place={[1, 2, 3, 4]}
+        doors={0}
+        groupCount={1}
+        saving={false}
+        error={null}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onBulk={vi.fn()}
+        onAccept={vi.fn()}
+        onRemark={onRemark}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Замечание' }));
+    expect(onRemark).toHaveBeenCalledTimes(1);
+  });
+
+  it('замечание уже начато: кнопка недоступна и сказано почему', () => {
+    const onRemark = vi.fn();
+    render(
+      <ConstructionCard
+        construction={construction({ id: 'a' })}
+        place={[1, 2, 3, 4]}
+        doors={0}
+        groupCount={1}
+        saving={false}
+        error={null}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onBulk={vi.fn()}
+        onAccept={vi.fn()}
+        onRemark={onRemark}
+        remarkStarted
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Замечание' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onRemark).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Сначала сохраните или отмените начатое замечание.'),
+    ).toBeInTheDocument();
+  });
+
+  it('пояснения о начатом замечании нет, когда самой кнопки нет', () => {
+    render(
+      <ConstructionCard
+        construction={construction({ id: 'a' })}
+        place={null}
+        doors={0}
+        groupCount={1}
+        saving={false}
+        error={null}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onBulk={vi.fn()}
+        onAccept={vi.fn()}
+        remarkStarted
+      />,
+    );
+    expect(screen.queryByText(/начатое замечание/)).toBeNull();
   });
 
   it('расчёт: величины с единицами, источник высоты, двери', () => {
@@ -210,6 +288,7 @@ describe('ConstructionCard: чужой Esc и черновик', () => {
       <ConstructionCard
         editing
         construction={construction({ id: 'a' })}
+        place={null}
         doors={0}
         groupCount={1}
         saving={false}
@@ -413,6 +492,7 @@ describe('ConstructionCard: закрытие крестиком', () => {
         <ConstructionCard
           editing
           construction={construction({ id: 'a' })}
+          place={null}
           doors={0}
           groupCount={1}
           saving={false}
@@ -451,6 +531,7 @@ describe('ConstructionCard: роль без права на правку', () =>
       <ConstructionCard
         canEdit={false}
         construction={construction({ id: 'a', accepted: true })}
+        place={null}
         doors={2}
         groupCount={3}
         saving={false}

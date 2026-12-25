@@ -1,9 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnostics } from '@/components/cad/viewer/fixtures';
+import { construction } from '@/lib/cad/constructions-fixtures';
 
-const mocks = vi.hoisted(() => ({ detail: vi.fn() }));
+const mocks = vi.hoisted(() => ({ detail: vi.fn(), permissions: [] as string[] }));
+
+vi.mock('@/lib/session', () => ({
+  useHasPermission: (name: string) => mocks.permissions.includes(name),
+}));
 
 vi.mock('@/components/cad/CadJobDetail', () => ({
   CadJobDetail: (props: { jobId: string; selectedPage: number | null }) => {
@@ -963,5 +968,62 @@ describe('раздел «Кровля»', () => {
   it('без показанного вида раздела нет', () => {
     render(<WorkspaceCadSide {...props} view={null} roof={roof} />);
     expect(screen.queryByRole('tab', { name: 'Кровля' })).toBeNull();
+  });
+});
+
+describe('замечание к конструкции из карточки', () => {
+  const PLACE = [10, 20, 30, 40] as const;
+  const card = {
+    construction: construction({ id: 'wall' }),
+    place: PLACE,
+    doors: 0,
+    groupCount: 1,
+    saving: false,
+    error: null,
+    onClose: vi.fn(),
+    onSave: vi.fn(),
+    onBulk: vi.fn(),
+    onAccept: vi.fn(),
+  };
+  const open = (draft: object | null, onDraftStart = vi.fn()) => {
+    mount({
+      view: {
+        ...VIEW,
+        remarks: { draft, onDraftStart } as unknown as NonNullable<
+          IWorkspaceCadSideProps['view']
+        >['remarks'],
+      },
+      constructionCard: card,
+      edit: REVIEW,
+    });
+    return onDraftStart;
+  };
+  const button = () => screen.queryByRole('button', { name: 'Замечание' });
+
+  beforeEach(() => {
+    mocks.permissions = ['cad.remark'];
+  });
+
+  it('черновика нет: кнопка начинает его с местом конструкции', () => {
+    const onDraftStart = open(null);
+    expect(button()).toBeEnabled();
+    fireEvent.click(button() as HTMLElement);
+    expect(onDraftStart).toHaveBeenCalledWith(PLACE);
+  });
+
+  it('черновик начат: кнопка недоступна и сказано почему', () => {
+    open({});
+    expect(button()).toBeDisabled();
+    expect(
+      screen.getByText('Сначала сохраните или отмените начатое замечание.'),
+    ).toBeInTheDocument();
+  });
+
+  it('без права cad.remark кнопки нет', () => {
+    mocks.permissions = [];
+    open({});
+    expect(screen.getByTestId('construction-card')).toBeInTheDocument();
+    expect(button()).toBeNull();
+    expect(screen.queryByText(/начатое замечание/)).toBeNull();
   });
 });

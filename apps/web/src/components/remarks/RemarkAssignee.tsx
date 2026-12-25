@@ -26,7 +26,11 @@ export const RemarkAssignee: FC<IRemarkAssigneeProps> = ({ projectId, item }) =>
   const current = item.assignee;
 
   if (!canAct) {
-    return <p className="text-sm">Исполнитель: {current?.name ?? 'Без исполнителя'}</p>;
+    return (
+      <p className="border-t border-border py-[var(--s-3)]">
+        Исполнитель: {current?.name ?? 'Без исполнителя'}
+      </p>
+    );
   }
 
   const people = assignees.data ?? [];
@@ -35,9 +39,9 @@ export const RemarkAssignee: FC<IRemarkAssigneeProps> = ({ projectId, item }) =>
     current && !people.some((person) => person.id === current.id) ? [current, ...people] : people;
 
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--s-2)]">
-      <label className="flex flex-col gap-[var(--s-2)] text-sm">
-        <span>Исполнитель</span>
+    <div className="flex min-w-0 flex-col gap-[var(--s-2)] border-t border-border py-[var(--s-3)]">
+      <label className="flex flex-wrap items-center justify-between gap-x-[var(--s-5)] gap-y-[var(--s-2)]">
+        <span className="text-muted">Исполнитель</span>
         <select
           // Пока запрос идёт, виден выбранный, а не прежний.
           value={(act.isPending ? act.variables.body.assignee_id : current?.id) ?? ''}
@@ -48,7 +52,7 @@ export const RemarkAssignee: FC<IRemarkAssigneeProps> = ({ projectId, item }) =>
               body: { action: 'assign', assignee_id: event.target.value || null },
             })
           }
-          className="h-[var(--h-ctl)] w-full rounded-[var(--radius-sm)] border border-border-control bg-surface px-[var(--s-4)] text-base text-text max-md:h-[44px] md:text-sm"
+          className="h-[var(--h-ctl)] max-w-full min-w-0 flex-1 basis-[160px] rounded-[var(--radius-sm)] border border-border-control bg-surface px-[var(--s-4)] text-base text-text max-md:h-[44px] md:text-sm"
         >
           <option value="">Без исполнителя</option>
           {options.map((person) => (

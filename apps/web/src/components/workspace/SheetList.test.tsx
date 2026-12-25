@@ -1,17 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { SheetList, type ISheetListPage } from './SheetList';
+import { SheetList, reviewProgress, sheetGroupOf, type ISheetListPage } from './SheetList';
 
-/** Список листов: ярлыки «Распознан» и «CAD» независимы, без признака ярлыка нет. */
+/** Список листов: состояние листа говорит заголовок секции, у строки - только «Распознан» и КР. */
 
 const page = (overrides: Partial<ISheetListPage> = {}): ISheetListPage => ({
   id: 'sheet-1',
   index: 0,
   label: null,
   regionCount: 0,
-  cad: false,
+  state: null,
   ...overrides,
 });
 
@@ -20,63 +20,146 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
+const approvedMask = { status: 'approved', hasMasks: true } as const;
+
+/** Подписи строк секции; секции нет - тест падает на её поиске. */
+const rowsOf = (name: string): (string | null)[] =>
+  within(screen.getByRole('region', { name }))
+    .getAllByRole('button')
+    .map((row) => row.textContent);
+
+describe('sheetGroupOf и reviewProgress', () => {
+  it.each([
+    ['ждёт проверки', page({ state: 'review' }), 'review'],
+    ['принят', page({ state: 'done' }), 'reviewed'],
+    ['с ошибкой', page({ state: 'failed' }), 'failed'],
+    ['считается', page({ state: 'running' }), 'running'],
+    ['не запускался', page({ state: 'idle', regionCount: 3 }), 'rest'],
+    ['конвейер ещё не прочитан', page({ state: null }), 'rest'],
+    ['маска КР принята при любом состоянии', page({ monolith: approvedMask }), 'reviewed'],
+    [
+      'принято по CAD, маска КР нет',
+      page({ state: 'done', monolith: { status: 'ready', hasMasks: true } }),
+      'review',
+    ],
+    [
+      'неразобранная маска КР во время расчёта',
+      page({ state: 'running', monolith: { status: 'needs_review', hasMasks: true } }),
+      'review',
+    ],
+    [
+      'маска без разметки не ждёт решения',
+      page({ state: 'idle', monolith: { status: 'ready', hasMasks: false } }),
+      'rest',
+    ],
+    [
+      'маска без разметки: решает состояние сервера',
+      page({ state: 'failed', monolith: { status: 'approved', hasMasks: false } }),
+      'failed',
+    ],
+  ] as const)('%s', (_name, sheet, group) => {
+    expect(sheetGroupOf(sheet)).toBe(group);
+  });
+
+  it('счётчик: принятые из всех, кроме необработанных; ошибка и расчёт в знаменателе', () => {
+    expect(
+      reviewProgress([
+        page({ state: 'done' }),
+        page({ state: 'review' }),
+        page({ monolith: approvedMask }),
+        page({ state: 'failed' }),
+        page({ state: 'running' }),
+        page({ state: 'idle' }),
+        page(),
+      ]),
+    ).toEqual({ done: 2, total: 5 });
+    expect(reviewProgress([page()])).toEqual({ done: 0, total: 0 });
+  });
+});
+
 describe('SheetList', () => {
-  it('лист с регионами и CAD показывает оба ярлыка', () => {
-    render(
-      <SheetList
-        pages={[page({ regionCount: 5, cad: true })]}
-        activeIndex={0}
-        onSelect={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('Распознан')).toBeInTheDocument();
-    expect(screen.getByText('CAD')).toBeInTheDocument();
-  });
-
-  it('лист без регионов и без CAD ярлыков не имеет', () => {
-    render(<SheetList pages={[page()]} activeIndex={0} onSelect={vi.fn()} />);
-    expect(screen.queryByText('Распознан')).not.toBeInTheDocument();
-    expect(screen.queryByText('CAD')).not.toBeInTheDocument();
-  });
-
-  it('только CAD или только регионы дают один ярлык', () => {
+  it('листы разложены по секциям в порядке решения, с числом в заголовке', () => {
     render(
       <SheetList
         pages={[
-          page({ id: 'a', index: 0, cad: true }),
-          page({ id: 'b', index: 1, regionCount: 2 }),
+          page({ id: 'a', index: 0 }),
+          page({ id: 'b', index: 1, state: 'done' }),
+          page({ id: 'c', index: 2, state: 'review' }),
+          page({ id: 'd', index: 3, state: 'failed' }),
+          page({ id: 'e', index: 4, state: 'review' }),
+          page({ id: 'f', index: 5, state: 'running' }),
         ]}
         activeIndex={0}
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getAllByText('CAD')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((item) => item.textContent)).toEqual([
+      'Не проверены2',
+      'С ошибкой1',
+      'Считаются1',
+      'Приняты1',
+      'Не обработаны1',
+    ]);
+    expect(rowsOf('Не проверены')).toEqual(['3Лист 3', '5Лист 5']);
+    expect(rowsOf('С ошибкой')).toEqual(['4Лист 4']);
+    expect(rowsOf('Считаются')).toEqual(['6Лист 6']);
+    expect(rowsOf('Приняты')).toEqual(['2Лист 2']);
+    expect(rowsOf('Не обработаны')).toEqual(['1Лист 1']);
+  });
+
+  it('открытый лист сменил группу - список снова прокручивается к нему', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const list = (state: ISheetListPage['state'], otherState: ISheetListPage['state']) => (
+      <SheetList
+        pages={[page({ id: 'a', index: 0, state }), page({ id: 'b', index: 1, state: otherState })]}
+        activeIndex={0}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(list(null, null));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    // Переехал другой лист: открытый на месте, прокручивать незачем.
+    rerender(list(null, 'done'));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(list('running', 'done'));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(scroll.mock.contexts.at(-1)).toHaveAttribute('aria-current', 'true');
+    rerender(list('review', 'done'));
+    expect(scroll).toHaveBeenCalledTimes(3);
+  });
+
+  it('пустая секция не показывается; ярлыков «CAD», «На проверку», «Принят» у строк нет', () => {
+    render(
+      <SheetList
+        pages={[
+          page({ id: 'a', index: 0, state: 'done' }),
+          page({ id: 'b', index: 1, state: 'review' }),
+        ]}
+        activeIndex={0}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('region', { name: 'С ошибкой' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Не обработаны' })).toBeNull();
+    for (const text of ['CAD', 'На проверку', 'Принят', 'Одобрен']) {
+      expect(screen.queryByText(text)).toBeNull();
+    }
+    expect(screen.queryByText(/Одобрено листов/)).toBeNull();
+  });
+
+  it('ни один лист не обработан: список сплошной, без групп', () => {
+    render(
+      <SheetList
+        pages={[page({ id: 'a', index: 0, regionCount: 5 }), page({ id: 'b', index: 1 })]}
+        activeIndex={0}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(screen.getAllByText('Распознан')).toHaveLength(1);
-  });
-
-  it('одобренный лист отличается от построенного, счётчик считает и CAD, и маски КР', () => {
-    render(
-      <SheetList
-        pages={[
-          page({ id: 'a', index: 0, cad: true, approved: true }),
-          page({ id: 'b', index: 1, cad: true }),
-          page({ id: 'c', index: 2, monolith: { status: 'approved', hasMasks: true } }),
-          page({
-            id: 'd',
-            index: 3,
-            cad: true,
-            approved: true,
-            monolith: { status: 'needs_review', hasMasks: true },
-          }),
-          page({ id: 'e', index: 4 }),
-        ]}
-        activeIndex={0}
-        onSelect={vi.fn()}
-      />,
-    );
-    expect(screen.getAllByText('Одобрен')).toHaveLength(2);
-    expect(screen.getAllByText('CAD')).toHaveLength(1);
-    expect(screen.getByText('Одобрено листов: 2 из 4')).toBeInTheDocument();
   });
 
   it('клик по листу вызывает onSelect с индексом', async () => {
@@ -161,7 +244,7 @@ describe('SheetList', () => {
     expect(screen.queryByText(/План 14 этажа/)).not.toBeInTheDocument();
   });
 
-  it('лист с маской КР показывает бейдж статуса монолита вместо «Распознан» и сохраняет CAD', () => {
+  it('лист с маской КР показывает бейдж статуса монолита вместо «Распознан»', () => {
     render(
       <SheetList
         pages={[
@@ -175,7 +258,7 @@ describe('SheetList', () => {
             id: 'b',
             index: 1,
             regionCount: 2,
-            cad: true,
+            state: 'done',
             monolith: { status: 'approved', hasMasks: true },
           }),
           page({
@@ -197,7 +280,6 @@ describe('SheetList', () => {
     expect(screen.getByText('Размечен КР')).toBeInTheDocument();
     expect(screen.getByText('Принят КР')).toBeInTheDocument();
     expect(screen.getByText('Проверка КР')).toBeInTheDocument();
-    expect(screen.getByText('CAD')).toBeInTheDocument();
     // Только лист без маски (hasMasks: false) остаётся с нейтральным «Распознан».
     expect(screen.getAllByText('Распознан')).toHaveLength(1);
   });

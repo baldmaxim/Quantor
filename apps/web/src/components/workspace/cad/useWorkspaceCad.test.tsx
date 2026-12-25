@@ -1,5 +1,5 @@
 import { act, fireEvent, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnostics, FRAME_NO, JOB_ID, preview } from '@/components/cad/viewer/fixtures';
 import type * as ConstructionQueries from '@/lib/cad/constructions-queries';
@@ -274,6 +274,9 @@ const recognized = () => {
   mocks.jobsData.current = { items: [summary()] };
   mocks.jobData.current = detail;
 };
+
+// Заглушка ширины экрана не должна пережить упавший тест.
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -693,7 +696,7 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
   it('«3D»: режим запоминается, вид открывается с параметрами листа; «План» его закрывает', () => {
     recognized();
     const { result } = mount();
-    expect(result.current.bar?.floor3d?.mode).toBe('plan');
+    act(() => result.current.bar?.floor3d?.onModeChange('plan'));
     expect(result.current.floor3d).toBeNull();
     act(() => result.current.bar?.floor3d?.onModeChange('3d'));
     expect(result.current.bar?.floor3d?.mode).toBe('3d');
@@ -719,7 +722,27 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
   it('без ?mode режим берётся из сохранённого выбора', () => {
     recognized();
     window.localStorage.setItem('quantor.cad.view-3d', '1');
+    window.localStorage.setItem('quantor.cad.view-split', '0');
     expect(mount().result.current.bar?.floor3d?.mode).toBe('3d');
+  });
+
+  it('пока человек не выбрал сам: на десктопе план и 3D открыты «Рядом»', () => {
+    recognized();
+    const { result } = mount();
+    expect(result.current.bar?.floor3d?.mode).toBe('split');
+    expect(result.current.beside).toBe(true);
+  });
+
+  it('пока человек не выбрал сам: на узком экране только «План»', () => {
+    recognized();
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { result } = mount();
+    expect(result.current.bar?.floor3d?.mode).toBe('plan');
+    expect(result.current.floor3d).toBeNull();
   });
 
   it('лист-разрез: 3D не строится - переключателя нет, вид закрыт, в строке пояснение', () => {
@@ -854,6 +877,7 @@ describe('useWorkspaceCad: слои и область проверки масш�
   it('«Рядом»: 3D показан вместе с планом, слои плана не гаснут, режим запоминается', () => {
     recognized();
     const first = mount({ jobParam: JOB_ID, viewParam: 1 });
+    act(() => first.result.current.bar?.floor3d?.onModeChange('3d'));
     expect(first.result.current.beside).toBe(false);
     act(() => first.result.current.bar?.floor3d?.onModeChange('split'));
     expect(first.result.current.bar?.floor3d?.mode).toBe('split');

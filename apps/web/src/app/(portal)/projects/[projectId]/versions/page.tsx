@@ -2,6 +2,7 @@
 
 import { use } from 'react';
 
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TenderVersionsScreen } from '@/components/versions/TenderVersionsScreen';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, SkeletonRows, StatusBadge } from '@/components/ui';
@@ -51,6 +52,7 @@ const TenderVersionsPage = ({ params }: IPageProps) => {
           { label: 'Версии тендера' },
         ]}
         status={<StatusBadge tone="warning">пилот</StatusBadge>}
+        sections={<ProjectSections projectId={projectId} />}
       />
       <main className="min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] md:py-[var(--s-7)]">
         <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-[var(--s-5)]">

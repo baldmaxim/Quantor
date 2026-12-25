@@ -44,6 +44,7 @@ import {
   cameraForBbox,
   countRebuildRemarks,
   countReconvertRemarks,
+  type BboxPt,
   type IRemarkBinding,
 } from '@/lib/cad/remarks';
 import { useStoredBoolean } from '@/lib/cad/useStoredBoolean';
@@ -131,6 +132,20 @@ const notReadyText = (status: string | null): string =>
     : status === null
       ? 'Конструкции этого листа ещё не считались.'
       : 'Расчёт конструкций не удался. Посчитайте ещё раз.';
+
+/** Рамка конструкции в pt листа: в тех же единицах, что и участок замечания. */
+const placeOf = (
+  bounds: NormalizedBounds | undefined,
+  page: { width: number; height: number } | null,
+): BboxPt | null =>
+  bounds && page
+    ? [
+        bounds.minX * page.width,
+        bounds.minY * page.height,
+        bounds.maxX * page.width,
+        bounds.maxY * page.height,
+      ]
+    : null;
 
 /**
  * Конструкции листа: данные сервера, слой на холсте, выбор по клику и свод.
@@ -321,6 +336,7 @@ export const useWorkspaceCadConstructions = ({
     active && construction !== null && data !== null
       ? {
           construction,
+          place: placeOf(shapes.find((shape) => shape.id === construction.id)?.bounds, pageSize),
           doors: doorsOf(data.openings, construction).length,
           groupCount: sameGroupIds(data.constructions, construction).length,
           saving: saveProps.isPending || bulkProps.isPending,

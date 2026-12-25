@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { diagnostics } from '@/components/cad/viewer/fixtures';
@@ -34,10 +34,46 @@ describe('WorkspaceCadBar', () => {
     expect(screen.queryByRole('button', { name: 'Уменьшить' })).toBeNull();
   });
 
-  it('одобренный вид не подписан «нужна проверка инженером»', () => {
+  it('принятый вид не подписан «нужна проверка инженером»', () => {
     mount({ approved: true });
-    expect(screen.getByText('Вид одобрен')).toBeInTheDocument();
+    expect(screen.getByText('Вид принят')).toBeInTheDocument();
     expect(screen.queryByText(/нужна проверка/)).toBeNull();
+  });
+
+  it('lead занимает место заголовка вида, «Вписать» тогда нет', () => {
+    mount({ lead: <h1>АР1.1, лист 1</h1> });
+    expect(screen.getByRole('heading', { name: 'АР1.1, лист 1' })).toBeInTheDocument();
+    expect(screen.queryByText(/Стр\. 1 · вид 1/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Вписать' })).toBeNull();
+  });
+
+  const approval: NonNullable<IWorkspaceCadBarProps['approval']> = {
+    reviewed: false,
+    nextLabel: 'лист 7',
+    block: null,
+    hasOpenRemarks: false,
+    pending: false,
+    error: null,
+    justApproved: null,
+    onApprove: vi.fn(),
+    onNext: vi.fn(),
+    onBack: vi.fn(),
+    onOpenRemarks: vi.fn(),
+  };
+
+  it.each([
+    [[1], 'Принять лист → лист 7'],
+    [[1, 2], 'Принять вид → лист 7'],
+  ])('виды %o: на кнопке решения «%s»', (views, name) => {
+    mount({ views, approval, geometryShown: true });
+    expect(screen.getByRole('button', { name })).toBeEnabled();
+  });
+
+  it('actions стоят в строке листа', () => {
+    mount({ actions: <button type="button">Замечание</button> });
+    expect(
+      within(screen.getByTestId('workspace-cad-bar')).getByRole('button', { name: 'Замечание' }),
+    ).toBeInTheDocument();
   });
 
   it('«Вписать» идёт в камеру рабочей области', () => {

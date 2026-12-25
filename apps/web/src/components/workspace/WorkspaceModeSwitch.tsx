@@ -13,11 +13,11 @@ interface IWorkspaceModeSwitchProps {
 }
 
 const MODES: readonly { id: WorkspaceMode; label: string }[] = [
-  { id: 'sheets', label: 'Листы' },
+  { id: 'sheets', label: 'Исходник' },
   { id: 'cad', label: 'CAD' },
 ];
 
-/** Сегментированный переключатель режима рабочей области: «Листы | CAD». */
+/** Сегментированный переключатель режима рабочей области: «Исходник | CAD»: исходный лист с обмером или результат CAD. */
 export const WorkspaceModeSwitch: FC<IWorkspaceModeSwitchProps> = ({ mode, onChange }) => (
   <div
     role="radiogroup"

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { diagnostics } from '@/components/cad/viewer/fixtures';
 import { zoneFixture } from '@/components/cad/viewer/zoneModeTestUtils';
 import { construction, constructionsRead } from '@/lib/cad/constructions-fixtures';
+import type { BboxPt } from '@/lib/cad/remarks';
 import { useWorkspaceStore } from '@/store/workspace';
 
 const mocks = vi.hoisted(() => ({
@@ -133,6 +134,8 @@ const APPROVAL: IWorkspaceSheetApproval = {
   onOpenRemarks: vi.fn(),
 };
 
+const PLACE: BboxPt = [10, 20, 30, 40];
+
 const Plan: FC = () => {
   useState(() => (mocks.planMounts += 1));
   return <p>план</p>;
@@ -145,6 +148,8 @@ interface IHarnessProps {
   readonly chosen?: CadConstructionRead | null;
   readonly approval?: Partial<IWorkspaceSheetApproval>;
   readonly onLeave?: () => void;
+  /** Рамка выбранной конструкции в pt листа; `null` - места на листе нет. */
+  readonly place?: BboxPt | null;
 }
 
 /** Страница листа в миниатюре: настоящие хуки режима, строка над чертежом и правая панель. */
@@ -154,6 +159,7 @@ const Harness: FC<IHarnessProps> = ({
   chosen: initial = null,
   approval = {},
   onLeave,
+  place = PLACE,
 }) => {
   const mode = useCadSideMode(sideParam);
   const [chosen, setChosen] = useState(initial);
@@ -162,6 +168,7 @@ const Harness: FC<IHarnessProps> = ({
     ...sheet,
     constructionCard: chosen && {
       construction: chosen,
+      place,
       doors: 0,
       groupCount: 1,
       saving: false,
@@ -216,7 +223,7 @@ const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 const openTabName = () =>
   screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true')
     ?.textContent;
-const REVIEW_TABS = ['Слои', 'Конструкции', 'Замечания', 'Лист'];
+const REVIEW_TABS = ['Итог', 'Слои', 'Конструкции', 'Замечания', 'Лист'];
 const EDIT_TABS = ['Зоны', 'Трассы', 'Конструкции', 'Слои'];
 
 describe('режим «Правка» листа CAD', () => {
@@ -229,6 +236,7 @@ describe('режим «Правка» листа CAD', () => {
   it('новый заход - проверка; «Правка» и «Готово» - одна кнопка, раздел помнится за режимом', () => {
     render(<Harness />);
     expect(tabs()).toEqual(REVIEW_TABS);
+    expect(openTabName()).toBe('Итог');
     fireEvent.click(screen.getByRole('tab', { name: 'Замечания' }));
     const toggle = button('Правка');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -286,8 +294,45 @@ describe('режим «Правка» листа CAD', () => {
     expect(useWorkspaceStore.getState().rightCollapsed).toBe(false);
   });
 
+  it('конструкции не посчитаны: «Итога» нет, проверка открывается на «Слоях»', () => {
+    render(<Harness sheet={{ constructions: { ...CONSTRUCTIONS, data: null } }} />);
+    expect(screen.queryByRole('tab', { name: 'Итог' })).toBeNull();
+    expect(openTabName()).toBe('Слои');
+  });
+
   describe('карточка конструкции', () => {
+    beforeEach(() => {
+      mocks.permissions = ['document.upload', 'cad.remark'];
+    });
+
     const wall = construction({ id: 'a' });
+
+    const remarksSheet = (onDraftStart: (place: BboxPt) => void) => ({
+      view: {
+        ...VIEW,
+        remarks: { marking: false, onDraftStart } as unknown as IWorkspaceCadView['remarks'],
+      },
+    });
+
+    it('«Замечание» открывает «Замечания» и начинает черновик с местом конструкции', () => {
+      const onDraftStart = vi.fn();
+      render(<Harness chosen={wall} sheet={remarksSheet(onDraftStart)} />);
+      expect(openTabName()).toBe('Итог');
+      fireEvent.click(button('Замечание'));
+      expect(onDraftStart).toHaveBeenCalledWith(PLACE);
+      expect(openTabName()).toBe('Замечания');
+    });
+
+    it('без места на листе и в правке кнопки «Замечание» нет', () => {
+      const sheet = remarksSheet(vi.fn());
+      const { unmount } = render(<Harness chosen={wall} place={null} sheet={sheet} />);
+      expect(noButton('Замечание')).toBeNull();
+      unmount();
+      render(<Harness chosen={wall} sheet={sheet} />);
+      expect(button('Замечание')).toBeInTheDocument();
+      fireEvent.click(button('Правка'));
+      expect(noButton('Замечание')).toBeNull();
+    });
 
     it('«Править» включает правку: конструкция выбрана, форма открыта, фокус в ней', () => {
       render(<Harness chosen={wall} />);
@@ -378,19 +423,20 @@ describe('режим «Правка» листа CAD', () => {
     expect(button('Правка')).toBeInTheDocument();
   });
 
-  it('одобрение: в проверке над чертежом, в правке - только в «Трассах»', () => {
+  it('принятие: в проверке над чертежом, в правке - только в «Трассах»', () => {
     const onApprove = vi.fn();
     render(<Harness approval={{ onApprove }} />);
-    fireEvent.click(button('Одобрить вид → лист 7'));
+    fireEvent.click(button('Принять лист → лист 7'));
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(noButton('Одобрить вид')).toBeNull();
     fireEvent.click(button('Правка'));
-    expect(screen.queryByRole('group', { name: 'Решение по виду' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Решение по листу' })).toBeNull();
+    expect(noButton(/Принять лист/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Трассы' }));
     expect(button('Одобрить вид')).toBeVisible();
   });
 
-  it('одобрение отправлено или участок отмечают: в правку пока нельзя', () => {
+  it('решение отправлено или участок отмечают: в правку пока нельзя', () => {
     const { rerender } = render(<Harness approval={{ pending: true }} />);
     expect(button('Правка')).toBeDisabled();
     rerender(

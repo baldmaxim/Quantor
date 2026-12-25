@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const panel = vi.hoisted(() => vi.fn());
 
+vi.mock('@/lib/session', () => ({ useHasPermission: () => false }));
+
 vi.mock('@/components/cad/finishes/CadFinishPanel', () => ({
   CadFinishPanel: (props: {
     load: boolean;

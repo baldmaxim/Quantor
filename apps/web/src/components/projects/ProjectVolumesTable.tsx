@@ -11,7 +11,7 @@ import { sheetKey } from '@/lib/vor-fill/sheet-links';
 /** Свод объёмов по видам: на смартфоне - карточки, от 768 px - таблица; объекты - по раскрытию. */
 
 const CELL =
-  'block px-[var(--s-4)] py-[var(--s-1)] align-top md:table-cell md:px-[var(--s-3)] md:py-[var(--s-3)]';
+  'block px-[var(--s-4)] py-[var(--s-1)] align-top md:table-cell md:px-[var(--s-4)] md:py-[var(--s-5)]';
 // Подпись колонки в карточке: шапка таблицы на узком экране скрыта.
 const LABEL = 'mr-[var(--s-3)] text-muted md:hidden';
 
@@ -50,7 +50,7 @@ const GroupRows: FC<IGroupProps> = ({ projectId, group }) => {
   return (
     <>
       <tr className={row}>
-        <th scope="row" className={`${CELL} text-left font-medium`}>
+        <th scope="row" className={`${CELL} text-left text-md font-medium`}>
           <button
             type="button"
             aria-expanded={open}
@@ -65,7 +65,9 @@ const GroupRows: FC<IGroupProps> = ({ projectId, group }) => {
         </th>
         <td className={`${CELL} tabular-nums`}>
           <span className={LABEL}>Посчитано</span>
-          {totalsText(group)}
+          <span className={cx(group.quantities.length > 0 && 'text-lg font-semibold')}>
+            {totalsText(group)}
+          </span>
         </td>
         <td className={cx(CELL, group.incomplete && 'text-warning')}>
           <span className={LABEL}>Полнота</span>
@@ -108,19 +110,19 @@ export const ProjectVolumesTable: FC<{
   readonly projectId: string;
   readonly groups: readonly ProjectVolumeGroupRead[];
 }> = ({ projectId, groups }) => (
-  <table className="block w-full border-collapse text-left text-xs md:table">
+  <table className="block w-full border-collapse text-left text-sm md:table">
     <thead className="sr-only md:not-sr-only md:table-header-group">
       <tr className="text-muted">
-        <th scope="col" className="px-[var(--s-3)] py-[var(--s-2)] font-medium">
+        <th scope="col" className="w-[30%] px-[var(--s-4)] py-[var(--s-2)] font-medium">
           Группа
         </th>
-        <th scope="col" className="px-[var(--s-3)] py-[var(--s-2)] font-medium">
+        <th scope="col" className="w-[22%] px-[var(--s-4)] py-[var(--s-2)] font-medium">
           Посчитано
         </th>
-        <th scope="col" className="px-[var(--s-3)] py-[var(--s-2)] font-medium">
+        <th scope="col" className="w-[36%] px-[var(--s-4)] py-[var(--s-2)] font-medium">
           Полнота
         </th>
-        <th scope="col" className="px-[var(--s-3)] py-[var(--s-2)] text-right font-medium">
+        <th scope="col" className="w-[12%] px-[var(--s-4)] py-[var(--s-2)] text-right font-medium">
           Листы
         </th>
       </tr>

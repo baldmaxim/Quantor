@@ -14,6 +14,7 @@ export const CAD_SIDE_TABS: Readonly<Record<CadSideMode, readonly string[]>> = {
     'jobs',
     'sections',
     'review',
+    'summary',
     'layers',
     'constructions',
     'roof',

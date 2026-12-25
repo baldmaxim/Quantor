@@ -2,6 +2,7 @@
 
 import type { FC } from 'react';
 
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, SkeletonRows } from '@/components/ui';
 import { consistencyAccess } from '@/lib/consistency/access';
@@ -49,6 +50,7 @@ export const SheetPassportsScreen: FC<IScreenProps> = ({ projectId }) => {
           { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
           { label: 'Листы комплекта' },
         ]}
+        sections={<ProjectSections projectId={projectId} />}
       />
       <main className={`${MAIN} md:py-[var(--s-7)]`}>
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-[var(--s-5)]">

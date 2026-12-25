@@ -156,6 +156,15 @@ describe('useWorkspaceCadConstructions', () => {
     });
   });
 
+  it('карточка отдаёт место конструкции в pt листа: по нему ставят замечание', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.picker).not.toBeNull());
+    act(() => result.current.picker?.onPick('a'));
+    // 5000 × 120 мм при 10 мм на pt от начала (100, 500), ось Y листа направлена вниз.
+    const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = result.current.card?.place ?? [];
+    expect([x1, y1, x2, y2].map(Math.round)).toEqual([100, 488, 600, 500]);
+  });
+
   it('закрытие карточки и клик по пустому месту снимают выделение', async () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.picker).not.toBeNull());

@@ -310,8 +310,9 @@ test.describe('карточка проекта', () => {
       route.fulfill(json({ items: documents, total: documents.length, limit: 200, offset: 0 })),
     );
 
-    await page.route(`**/api/v1/documents/${DOCUMENT_ID}/revisions*`, (route) =>
-      route.fulfill(json({ items: revisions, total: revisions.length, limit: 50, offset: 0 })),
+    // Ревизии всех документов страница берёт одним запросом.
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/revisions`, (route) =>
+      route.fulfill(json(revisions)),
     );
   };
 
@@ -326,7 +327,9 @@ test.describe('карточка проекта', () => {
     );
 
     // Действие есть и у самой строки документа: документов в проекте бывает несколько.
-    await expect(page.getByRole('link', { name: /Открыть План 3 этажа/ })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Открыть План 3 этажа.pdf', exact: true }),
+    ).toBeVisible();
   });
 
   test('пока листы готовятся, кнопка неактивна и объясняет почему', async ({ page }) => {
@@ -340,13 +343,24 @@ test.describe('карточка проекта', () => {
     await expect(page.getByText('Нужен распознанный PDF')).toHaveCount(0);
   });
 
-  test('архив распознанного пакета спрятан за переключателем', async ({ page }) => {
+  test('архив распознанного пакета не стоит в списке отдельным документом', async ({ page }) => {
     // После импорта рядом с архивом лежит PDF из него: показанные подряд, они выглядели
     // как дубли, хотя работают только с PDF.
     const PACKAGE_ID = '55555555-5555-4555-8555-555555555555';
     await mockProject(
       page,
-      [revision()],
+      [
+        revision(),
+        revision({
+          id: '66666666-6666-4666-8666-666666666666',
+          document_id: PACKAGE_ID,
+          source_filename: 'План 3 этажа.zip',
+          source_mime: 'application/zip',
+          processing_status: 'ready',
+          geometry_status: 'not_applicable',
+          sheet_count: 0,
+        }),
+      ],
       [
         {
           ...PDF_DOCUMENT,
@@ -358,41 +372,13 @@ test.describe('карточка проекта', () => {
         PDF_DOCUMENT,
       ],
     );
-    await page.route(`**/api/v1/documents/${PACKAGE_ID}/revisions*`, (route) =>
-      route.fulfill(
-        json({
-          items: [
-            revision({
-              id: '66666666-6666-4666-8666-666666666666',
-              document_id: PACKAGE_ID,
-              source_filename: 'План 3 этажа.zip',
-              source_mime: 'application/zip',
-              processing_status: 'ready',
-              geometry_status: 'not_applicable',
-              sheet_count: 0,
-            }),
-          ],
-          total: 1,
-          limit: 50,
-          offset: 0,
-        }),
-      ),
-    );
     await page.goto(`/projects/${PROJECT_ID}`);
 
-    const toggle = page.getByRole('group', { name: 'Вид документов' });
-    await expect(toggle.getByRole('button', { name: /PDF/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByText('План 3 этажа.pdf')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Открыть План 3 этажа.pdf', exact: true }),
+    ).toHaveCount(1);
     await expect(page.getByText('План 3 этажа.zip')).toHaveCount(0);
-
-    await toggle.getByRole('button', { name: /ZIP/ }).click();
-
-    await expect(page.getByText('План 3 этажа.zip')).toBeVisible();
-    await expect(page.getByText('План 3 этажа.pdf')).toHaveCount(0);
-    // Переключатель прячет только строки: верхняя кнопка по-прежнему ведёт в PDF.
+    // Архив не сбивает и верхнюю кнопку: она ведёт в PDF.
     await expect(page.getByRole('link', { name: 'Открыть рабочую область' })).toHaveAttribute(
       'href',
       `/projects/${PROJECT_ID}/workspace?revision=${REVISION_ID}`,

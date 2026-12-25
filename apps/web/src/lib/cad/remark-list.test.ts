@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   REMARK_STATE_ACTIONS,
   defaultRemarkFilter,
-  groupRemarks,
   matchesRemarkFilter,
   matchesRemarkSearch,
   parseRemarkFilter,
@@ -62,14 +61,6 @@ describe('общий список замечаний', () => {
     expect(labels('open')).toEqual(['Исправлено', 'Закрыть']);
     expect(labels('fixed')).toEqual(['Закрыть', 'Осталось']);
     expect(labels('closed')).toEqual(['Открыть снова']);
-  });
-
-  it('соседние строки листа - одна группа, порядок сервера', () => {
-    const other = remarkItem({ remark_key: 'd', page_index: 7, sheet_label: 'Лист 8' });
-    expect(groupRemarks([open, fixed, other]).map((g) => [g.title, g.items.length])).toEqual([
-      ['АР1.1 · Лист 5', 2],
-      ['АР1.1 · Лист 8', 1],
-    ]);
   });
 
   it('история простым языком', () => {

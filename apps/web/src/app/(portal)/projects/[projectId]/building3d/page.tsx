@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useMemo } from 'react';
 
-import { ProjectNextStep } from '@/components/projects/ProjectSteps';
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, SkeletonRows } from '@/components/ui';
 import { BuildingSections } from '@/components/projects/building3d/BuildingSections';
@@ -143,7 +143,7 @@ const Building3dPage = ({ params }: IPageProps) => {
           { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
           { label: 'Здание' },
         ]}
-        actions={<ProjectNextStep projectId={projectId} current="building" />}
+        sections={<ProjectSections projectId={projectId} current="building" />}
       />
       {access === 'pending' ? (
         <main className={SHELL}>

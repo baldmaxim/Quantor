@@ -11,6 +11,8 @@ interface ISheetApprovalProps extends IWorkspaceSheetApproval {
   loading: boolean;
   /** DXF вида наложен на лист: одобрять то, чего не видно, нельзя. */
   geometryShown: boolean;
+  /** На листе несколько видов: принимается показанный вид, а не весь лист. */
+  several?: boolean;
 }
 
 /** Второй щелчок двойного нажатия пришёлся бы уже на следующий лист, которого человек не видел. */
@@ -21,7 +23,7 @@ const single =
   };
 
 /**
- * Решение по листу над чертежом: «Одобрить вид → лист 7». На кнопке сказано, что одобряется и куда
+ * Решение по листу над чертежом: «Принять лист → лист 7». На кнопке сказано, что принимается и куда
  * ведёт переход. Отзыв и история решений остаются в «Трассах», сюда вынесено одно частое действие.
  */
 export const SheetApproval: FC<ISheetApprovalProps> = ({
@@ -39,19 +41,21 @@ export const SheetApproval: FC<ISheetApprovalProps> = ({
   loading,
   geometryShown,
   canApprove = true,
+  several = false,
 }) => {
+  const subject = several ? 'вид' : 'лист';
   const reason =
-    block ?? (loading || geometryShown ? null : 'Построенный чертёж не показан: одобрять нечего.');
+    block ?? (loading || geometryShown ? null : 'Построенный чертёж не показан: принимать нечего.');
   return (
     <div
       tabIndex={-1}
       role="group"
-      aria-label="Решение по виду"
+      aria-label="Решение по листу"
       className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-[var(--s-4)] gap-y-[var(--s-2)]"
     >
       {justApproved !== null && (
         <span role="status" className="flex items-center gap-[var(--s-2)] text-xs text-muted">
-          {justApproved}: одобрено
+          {justApproved}: принят
           <Button compact className="max-md:h-[44px]" onClick={onBack}>
             Вернуться
           </Button>
@@ -93,7 +97,7 @@ export const SheetApproval: FC<ISheetApprovalProps> = ({
               onApprove();
             })}
           >
-            {nextLabel === null ? 'Одобрить вид' : `Одобрить вид → ${nextLabel}`}
+            {nextLabel === null ? `Принять ${subject}` : `Принять ${subject} → ${nextLabel}`}
           </Button>
         )
       )}

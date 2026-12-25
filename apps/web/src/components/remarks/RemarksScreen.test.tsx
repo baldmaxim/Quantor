@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   listCadRemarkAssignees: vi.fn(),
   actOnCadRemark: vi.fn(),
   exportCadProjectRemarks: vi.fn(),
+  readCadSummary: vi.fn(),
+  readCadPipeline: vi.fn(),
+  listRevisionSheets: vi.fn(),
 }));
 
 const state = vi.hoisted(() => ({
@@ -24,6 +27,8 @@ const state = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   canRemark: true,
   cad: true,
+  compact: true,
+  replaced: [] as string[],
 }));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
@@ -31,12 +36,40 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   ...api,
 }));
 
+const navigate = vi.hoisted(() => (href: string) => {
+  state.url = href.split('?')[1] ?? '';
+  state.listeners.forEach((listener) => listener());
+});
+
+// Полоса разделов сама читает данные проекта и проверяется отдельно.
+vi.mock('@/components/projects/ProjectSections', () => ({
+  ProjectSections: ({ projectId, current }: { projectId: string; current: string }) => (
+    <nav aria-label="Разделы проекта">
+      {projectId}:{current}
+    </nav>
+  ),
+}));
+
+// Фрагмент листа проверяется отдельно: здесь - что он получает выбранное замечание.
+vi.mock('./RemarkPlace', () => ({
+  RemarkPlace: ({ pageIndex, label }: { pageIndex: number; label: string }) => (
+    <p>
+      место: {label}, стр. {pageIndex}
+    </p>
+  ),
+}));
+
+vi.mock('@/lib/use-compact', () => ({ useCompact: () => state.compact }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: (href: string) => {
       state.pushed.push(href);
-      state.url = href.split('?')[1] ?? '';
-      state.listeners.forEach((listener) => listener());
+      navigate(href);
+    },
+    replace: (href: string) => {
+      state.replaced.push(href);
+      navigate(href);
     },
   }),
   usePathname: () => '/projects/p1/remarks',
@@ -58,6 +91,19 @@ vi.mock('@/lib/queries', async (importOriginal) => ({
   useFeatures: () => ({ 'cad.export': state.cad }),
   useProject: () => ({ data: { name: 'Объект' } }),
   useSheets: () => ({ isPending: false, data: { items: [{ page_index: 4 }] } }),
+  useProjectDocuments: () => ({
+    data: { items: [{ id: 'd1', document_kind: 'pdf', include_in_calc: true }] },
+  }),
+  useProjectRevisions: () => ({
+    byDocument: new Map([
+      [
+        'd1',
+        {
+          items: [{ id: 'r1', geometry_status: 'ready', sheet_count: 5, created_at: '2026-12-01' }],
+        },
+      ],
+    ]),
+  }),
 }));
 
 vi.mock('@/lib/session', () => ({
@@ -120,10 +166,30 @@ beforeEach(() => {
   state.pushed = [];
   state.canRemark = true;
   state.cad = true;
+  state.compact = true;
+  state.replaced = [];
   api.listCadProjectRemarks.mockResolvedValue(listOf([OPEN, FIXED, CLOSED]));
   api.listCadRemarkEvents.mockResolvedValue({ data: [] });
   api.listCadRemarkAssignees.mockResolvedValue({ data: [{ id: 'u-2', name: 'Иван' }] });
   api.actOnCadRemark.mockResolvedValue({ data: OPEN });
+  api.readCadSummary.mockResolvedValue({
+    data: { documents: [{ document_id: 'd1', sheets_review: 1 }] },
+  });
+  api.readCadPipeline.mockResolvedValue({
+    data: {
+      revision_id: 'r1',
+      sheets: [
+        {
+          page_index: 4,
+          page_label: '5',
+          state: 'review',
+          convert: { job_id: 'j9' },
+          views: [{ view: 1, has_dxf: true, approved: false, open_remarks: 0 }],
+        },
+      ],
+    },
+  });
+  api.listRevisionSheets.mockResolvedValue({ data: { items: [{ page_index: 4 }] } });
 });
 
 describe('страница «Замечания»', () => {
@@ -149,6 +215,57 @@ describe('страница «Замечания»', () => {
     expect(state.pushed.at(-1)).toBe('/projects/p1/remarks?filter=check&remark=r1%3Afixed');
     await user.click(screen.getByRole('button', { name: 'К списку' }));
     expect(state.pushed.at(-1)).toBe('/projects/p1/remarks?filter=check');
+  });
+
+  it('разделы проекта и «Новое на листе» - на непроверенный лист с разделом замечаний', async () => {
+    mount();
+    expect(screen.getByRole('navigation', { name: 'Разделы проекта' })).toHaveTextContent(
+      'p1:remarks',
+    );
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Новое на листе' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(() =>
+      expect(state.pushed).toEqual([
+        '/projects/p1/workspace?revision=r1&page=1&tab=cad&side=remarks',
+      ]),
+    );
+  });
+
+  it('«Новое на листе»: отказ чтения листа - сообщение, перехода нет', async () => {
+    api.readCadPipeline.mockRejectedValue(new Error('сеть'));
+    mount();
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Новое на листе' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось открыть лист');
+    expect(state.pushed).toEqual([]);
+  });
+
+  it('широкий экран: выбрано первое замечание фильтра, после действия карточка не меняется', async () => {
+    state.compact = false;
+    const second = { ...OPEN, remark_key: 'second', comment: 'Второе замечание' };
+    api.listCadProjectRemarks
+      .mockResolvedValueOnce(listOf([OPEN, second]))
+      .mockResolvedValue(listOf([{ ...OPEN, status: 'resolved' }, second]));
+    mount();
+    const card = await screen.findByRole('article', { name: 'Замечание' });
+    expect(state.replaced).toEqual(['/projects/p1/remarks?filter=open&remark=r1%3Aopen']);
+    expect(state.pushed).toEqual([]);
+    expect(within(card).getByText('место: АР1.1, Лист 5, стр. 4')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole('button', { name: 'Закрыть' }));
+    expect(await within(card).findByRole('button', { name: 'Открыть снова' })).toBeInTheDocument();
+    expect(within(card).getByRole('heading', { name: 'Открытое замечание' })).toBeInTheDocument();
+  });
+
+  it('узкий экран: сам ничего не выбирает', async () => {
+    mount();
+    expect(await screen.findByText('Открытое замечание')).toBeInTheDocument();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(state.replaced).toEqual([]);
   });
 
   it('открытых нет, есть что сверить - по умолчанию «Сверить»', async () => {
@@ -195,7 +312,7 @@ describe('страница «Замечания»', () => {
     const card = await screen.findByRole('article', { name: 'Замечание' });
     const user = userEvent.setup();
     expect(within(card).queryByRole('button', { name: 'Исправлено' })).toBeNull();
-    expect(within(card).getByRole('link', { name: 'Открыть на листе' })).toHaveAttribute(
+    expect(within(card).getByRole('link', { name: 'Открыть лист' })).toHaveAttribute(
       'href',
       '/projects/p1/workspace?revision=r1&page=1&tab=cad&job=j1&view=1&side=remarks&remark=fixed',
     );
@@ -211,7 +328,7 @@ describe('страница «Замечания»', () => {
     const card = await screen.findByRole('article', { name: 'Замечание' });
     const user = userEvent.setup();
     expect(within(card).queryByRole('button', { name: 'Закрыть' })).toBeNull();
-    expect(within(card).getByRole('link', { name: 'Открыть на листе' })).toHaveAttribute(
+    expect(within(card).getByRole('link', { name: 'Открыть лист' })).toHaveAttribute(
       'href',
       '/projects/p1/workspace?revision=r1&page=1&tab=cad&view=1&side=remarks&remark=closed',
     );

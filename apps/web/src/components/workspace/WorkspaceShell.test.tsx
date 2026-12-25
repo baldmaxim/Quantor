@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkspaceShell } from './WorkspaceShell';
@@ -54,6 +55,35 @@ describe('каркас рабочей области', () => {
     renderShell();
 
     expect(screen.getByRole('main')).toHaveTextContent('чертёж');
+  });
+
+  describe('строка листа и ряд инструментов', () => {
+    const shell = (toolbar: ReactNode) =>
+      render(
+        <WorkspaceShell
+          tabs={<span>вкладки</span>}
+          sheet={<span>строка листа</span>}
+          toolbar={toolbar}
+          leftTitle="документ.pdf"
+          left={null}
+          center={null}
+          rightTitle="CAD"
+          right={null}
+          status={<span>статус</span>}
+        />,
+      );
+    const rows = () => screen.getByText('строка листа').parentElement;
+
+    it('строка листа стоит над инструментами', () => {
+      shell(<span>инструменты</span>);
+      expect(rows()?.firstElementChild).toHaveTextContent('строка листа');
+      expect(rows()?.lastElementChild).toHaveTextContent('инструменты');
+    });
+
+    it('toolbar: null - ряда инструментов нет вовсе', () => {
+      shell(null);
+      expect(rows()?.children).toHaveLength(1);
+    });
   });
 
   describe('сворачивание панелей', () => {

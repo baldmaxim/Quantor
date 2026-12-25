@@ -21,6 +21,9 @@ import {
 } from '@/lib/format';
 import { SHEETS_FORMS } from '@/lib/format';
 import { documentOpenState, isViewable, latestOpenableRevision } from '@/lib/openability';
+import { progressSegments } from '@/lib/project-progress';
+
+import { SheetStatesBar } from './SheetStatesBar';
 
 /**
  * Строка документа в карточке проекта.
@@ -193,6 +196,13 @@ export const DocumentRow: FC<IDocumentRowProps> = ({
               </span>
             )}
           </div>
+        )}
+
+        {progress && cadSummary && (
+          <SheetStatesBar
+            segments={progressSegments(cadSummary)}
+            className="mt-[var(--s-3)] h-[8px] rounded-[4px]"
+          />
         )}
 
         {latest?.processing_error_code && (

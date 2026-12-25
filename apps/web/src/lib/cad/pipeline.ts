@@ -341,7 +341,7 @@ const failedLabel = (steps: readonly IPipelineStep[]): string => {
 
 const reviewLabel = (steps: readonly IPipelineStep[]): string => {
   const waiting = steps.find((step) => step.state === 'review');
-  if (waiting?.key === 'approval') return 'Нужно: одобрить вид';
+  if (waiting?.key === 'approval') return 'Нужно: принять лист';
   if (waiting?.key === 'routes') return 'Нужно: принять трассы';
   const quality = steps.find((step) => (step.review ?? []).length > 0);
   return quality ? `На проверку: ${quality.label}` : 'На проверку';
@@ -379,7 +379,7 @@ export const sheetSummary = (sheet: CadPipelineSheetRead): IPipelineSummary => (
   label: summaryLabel(sheet, mainSteps(sheet)),
 });
 
-/** Состояние листа одним словом для узкой шапки: «Нужно: одобрить вид» - «Одобрить». */
+/** Состояние листа одним словом для узкой шапки: «Нужно: принять лист» - «Принять». */
 export const shortStateLabel = (label: string): string => {
   const [state = label, detail = ''] = label.split(': ');
   if (state === 'CAD') return 'Нет DXF';

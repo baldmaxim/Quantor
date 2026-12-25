@@ -5,6 +5,10 @@ import { useWorkspaceStore } from './workspace';
 beforeEach(() => useWorkspaceStore.setState({ mode: 'sheets', leftTab: 'documents' }));
 
 describe('хранилище рабочей области: режим и левая вкладка', () => {
+  it('по умолчанию лист открывается в режиме CAD', () => {
+    expect(useWorkspaceStore.getInitialState().mode).toBe('cad');
+  });
+
   it('режим CAD не меняет левую вкладку, и наоборот', () => {
     const store = useWorkspaceStore.getState();
     store.setMode('cad');

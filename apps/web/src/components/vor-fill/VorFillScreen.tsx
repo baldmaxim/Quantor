@@ -3,6 +3,7 @@
 import type { VorObjectRead } from '@quantor/api-client';
 import { useState, type FC } from 'react';
 
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { Button, EmptyState, ErrorState, SkeletonRows } from '@/components/ui';
 import { cadAccess } from '@/lib/cad/access';
@@ -73,6 +74,7 @@ export const VorFillScreen: FC<IScreenProps> = ({ projectId }) => {
           { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
           { label: 'Заполнение ВОР' },
         ]}
+        sections={<ProjectSections projectId={projectId} current="volumes" />}
       />
       <main className={`${MAIN} md:py-[var(--s-7)]`}>
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--s-5)]">

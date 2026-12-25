@@ -17,8 +17,8 @@ const MODES: readonly { value: CanvasMode; label: string; hint: string }[] = [
 ];
 
 /**
- * Строка над холстом рабочей области на вкладке CAD: заголовок вида, переключатель видов и
- * «Вписать». DXF всегда показан наложением на PDF. Холст один - рабочей области, своего у строки нет.
+ * Строка над холстом рабочей области на вкладке CAD: лист или заголовок вида, переключатель видов,
+ * действия и решение по листу. DXF всегда показан наложением на PDF. Холст один - рабочей области, своего у строки нет.
  */
 export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
   diagnostics,
@@ -33,6 +33,8 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
   editMode = null,
   geometryShown = false,
   floor3d = null,
+  lead = null,
+  actions = null,
 }) => {
   return (
     <div
@@ -41,11 +43,12 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--s-5)] gap-y-[var(--s-3)]">
         <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--s-4)] gap-y-[var(--s-2)]">
-          {diagnostics ? (
-            <CadViewTitle diagnostics={diagnostics} approved={approved} />
-          ) : (
-            <strong className="text-sm">Маски КР</strong>
-          )}
+          {lead ??
+            (diagnostics ? (
+              <CadViewTitle diagnostics={diagnostics} approved={approved} />
+            ) : (
+              <strong className="text-sm">Маски КР</strong>
+            ))}
           {diagnostics && views.length > 1 && view !== null && (
             <SegmentedControl
               label="Вид листа"
@@ -74,15 +77,22 @@ export const WorkspaceCadBar: FC<IWorkspaceCadBarProps> = ({
             onChange={floor3d.onSourceChange}
           />
         )}
-        {floor3d?.mode !== '3d' && (
+        {/* На десктопе «Целиком» стоит в нижней строке, вторая такая кнопка не нужна. */}
+        {lead === null && floor3d?.mode !== '3d' && (
           <ToolButton wide label="Вписать" hint="весь лист в экран" onClick={onFit}>
             Вписать
           </ToolButton>
         )}
+        {actions}
         {editMode && <EditModeToggle {...editMode} />}
         {/* В «Правке» лист не одобряют: решение - после «Готово». */}
         {approval && !editMode?.editing && (
-          <SheetApproval {...approval} loading={loading} geometryShown={geometryShown} />
+          <SheetApproval
+            {...approval}
+            loading={loading}
+            geometryShown={geometryShown}
+            several={views.length > 1}
+          />
         )}
       </div>
       {(notices.length > 0 || loading) && (

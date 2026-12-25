@@ -13,6 +13,8 @@ import { CadZonesPanel } from '@/components/cad/viewer/CadZonesPanel';
 import { CadZonesQuality } from '@/components/cad/viewer/CadZonesQuality';
 import { Button, SkeletonRows } from '@/components/ui';
 import { constructionTitle } from '@/lib/cad/construction-labels';
+import { CAD_REMARK_PERMISSION } from '@/lib/cad/remark-thread-queries';
+import { useHasPermission } from '@/lib/session';
 
 import { CadMonolithPanel } from './CadMonolithPanel';
 import { CadSectionsPanel } from './CadSectionsPanel';
@@ -22,6 +24,7 @@ import { closeMaskReview, sideTabOrder } from './cad-edit-mode';
 import { CadUpdateBanner } from './CadUpdateBanner';
 import { ConstructionCard } from './ConstructionCard';
 import { ConstructionsPanel } from './ConstructionsPanel';
+import { SheetSummary } from './SheetSummary';
 import type { IWorkspaceCadLeftProps, IWorkspaceCadSideProps } from './types';
 import { WorkspaceCadSheetTab } from './WorkspaceCadSheetTab';
 import { ZoneContourTools } from './ZoneContourTools';
@@ -114,6 +117,7 @@ export const WorkspaceCadSide: FC<
   onSideTabChange,
   edit: pageEdit,
 }) => {
+  const canRemark = useHasPermission(CAD_REMARK_PERMISSION);
   const [innerTab, setInnerTab] = useState<string | null>(null);
   const isSectionPage = sections?.isSectionPage ?? false;
   const edit = pageEdit ?? REVIEW_ONLY;
@@ -194,6 +198,8 @@ export const WorkspaceCadSide: FC<
     sections: isSectionPage,
     review: monolith?.sheet.has_masks === true,
     job: true,
+    // Пока считать нечего, итога нет: раздел появляется вместе с посчитанными конструкциями.
+    summary: shownView !== null && !!constructions?.data,
     layers: shownView !== null,
     // У листа КР зон нет: читателю раздел был бы пустым.
     zones: zones !== null && (edit.available || (edit.viewing && !monolith)),
@@ -212,13 +218,18 @@ export const WorkspaceCadSide: FC<
       ? 'review'
       : monolith || !shownView
         ? 'job'
-        : 'layers';
+        : present.summary
+          ? 'summary'
+          : 'layers';
   const sideTab =
     wantedTab && shownIds.includes(wantedTab)
       ? wantedTab
       : editing
         ? (shownIds[0] ?? null)
         : reviewDefault;
+
+  const cardRemarks = present.remarks ? (shownView?.remarks ?? null) : null;
+  const cardPlace = constructionCard?.place ?? null;
 
   // Авторазметка - запись: роли без права на правку её не предлагаем.
   const autoZones = edit.viewing ? null : (zones?.autoZones ?? null);
@@ -295,6 +306,17 @@ export const WorkspaceCadSide: FC<
       content: <CadMonolithPanel {...monolith} sheetLabel={sheetLabel} canEdit={!edit.reader} />,
     },
     sheetTab,
+    constructions?.data && {
+      id: 'summary',
+      label: 'Итог',
+      content: (
+        <SheetSummary
+          data={constructions.data}
+          activeGroup={constructions.activeGroup}
+          onSelectGroup={constructions.onSelectGroup}
+        />
+      ),
+    },
     shownView && {
       id: 'layers',
       label: 'Слои',
@@ -370,6 +392,15 @@ export const WorkspaceCadSide: FC<
               ? () => edit.onEditConstruction(constructionCard.construction.id)
               : null
           }
+          onRemark={
+            cardRemarks && canRemark && cardPlace && !editing
+              ? () => {
+                  cardRemarks.onDraftStart(cardPlace);
+                  setSideTab('remarks');
+                }
+              : null
+          }
+          remarkStarted={!!cardRemarks?.draft}
           editBlocked={edit.blocked}
         />
       )}

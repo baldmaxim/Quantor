@@ -117,7 +117,7 @@ describe('порог качества конструкций', () => {
       state: 'review',
     });
     expect(sheetSteps(s).find((step) => step.key === 'approval')?.state).toBe('review');
-    expect(sheetSummary(s).label).toBe('Нужно: одобрить вид');
+    expect(sheetSummary(s).label).toBe('Нужно: принять лист');
     expect(sheetQualityBadge(s)?.label).toBe('на проверку');
   });
 

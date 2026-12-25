@@ -1,4 +1,4 @@
-/** Общий список замечаний: фильтры, поиск, адрес, группы и тексты истории. Без DOM и React. */
+/** Общий список замечаний: фильтры, поиск, адрес и тексты истории. Без DOM и React. */
 
 import type { CadRemarkEventRead, CadRemarkListItem } from '@quantor/api-client';
 
@@ -53,24 +53,6 @@ export const matchesRemarkSearch = (item: CadRemarkListItem, search: string): bo
 /** Значение `?remark=`: `<ревизия>:<ключ>`; в ключе двоеточие допустимо. */
 export const remarkRef = (item: Pick<CadRemarkListItem, 'revision_id' | 'remark_key'>): string =>
   `${item.revision_id}:${item.remark_key}`;
-
-export interface IRemarkGroup {
-  readonly key: string;
-  readonly title: string;
-  readonly items: readonly CadRemarkListItem[];
-}
-
-/** Группы по документу и листу; порядок - серверный, соседние строки одного листа вместе. */
-export const groupRemarks = (items: readonly CadRemarkListItem[]): IRemarkGroup[] => {
-  const groups: { key: string; title: string; items: CadRemarkListItem[] }[] = [];
-  for (const item of items) {
-    const key = `${item.revision_id}:${item.page_index}`;
-    const last = groups[groups.length - 1];
-    if (last?.key === key) last.items.push(item);
-    else groups.push({ key, title: `${item.document} · ${item.sheet_label}`, items: [item] });
-  }
-  return groups;
-};
 
 export type RemarkStateAction = 'fixed' | 'returned' | 'close' | 'reopen';
 

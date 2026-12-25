@@ -219,9 +219,10 @@ export const useWorkspaceCad = ({
   // На узком экране точек калибровки не ставят: оставшийся с широкого инструмент ничего не держит.
   const calibrating = useWorkspaceStore((state) => state.tool === 'scale') && !compact;
   const [sliderOpacity, setSliderOpacity] = useStoredNumber(PDF_OPACITY_KEY, DEFAULT_PDF_OPACITY);
-  const [view3d, setView3d] = useStoredBoolean(FLOOR3D_MODE_KEY, false);
+  // Пока человек не выбрал сам, план и 3D открыты рядом; на узком экране места на оба нет - план.
+  const [view3d, setView3d] = useStoredBoolean(FLOOR3D_MODE_KEY, !compact);
   // «Рядом»: 3D включено, план остаётся на экране. Без 3D признак ничего не значит.
-  const [beside, setBeside] = useStoredBoolean(FLOOR3D_SPLIT_KEY, false);
+  const [beside, setBeside] = useStoredBoolean(FLOOR3D_SPLIT_KEY, true);
   const canvasMode: CanvasMode = !view3d ? 'plan' : beside ? 'split' : '3d';
   const [source3d, setSource3d] = useState<'masks' | 'dxf' | null>(null);
 

@@ -76,8 +76,8 @@ describe('WorkspacePipelineBadge', () => {
 
   it('итог листа: подпись и aria-label', () => {
     mount();
-    expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: одобрить вид');
-    expect(badge()).toHaveTextContent('Нужно: одобрить вид');
+    expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: принять лист');
+    expect(badge()).toHaveTextContent('Нужно: принять лист');
   });
 
   it('ошибка этапа - в подписи', () => {
@@ -131,7 +131,7 @@ describe('WorkspacePipelineBadge', () => {
       pipeline: pipelineOfSheet(pipelineSheet()),
       monolith: monolithSheet({ mask_status: 'approved' }),
     });
-    expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: одобрить вид');
+    expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: принять лист');
   });
 
   it('загрузка: ничего', () => {

@@ -2,6 +2,7 @@
 
 import type { FC } from 'react';
 
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui';
 import { consistencyAccess } from '@/lib/consistency/access';
@@ -53,6 +54,7 @@ export const DocQuestionsScreen: FC<IScreenProps> = ({ projectId }) => {
           { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
           { label: 'Вопросы к документации' },
         ]}
+        sections={<ProjectSections projectId={projectId} />}
       />
       <main className={`${MAIN} md:py-[var(--s-7)]`}>
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--s-5)]">

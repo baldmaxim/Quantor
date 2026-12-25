@@ -240,9 +240,9 @@
   --h-row-tree: 26px;
   --h-row-region: 24px;
   --h-topbar: 44px;
-  --h-ws-tabs: 34px;
+  --h-ws-tabs: 40px;
   --h-ws-toolbar: 34px;
-  --h-ws-status: 24px;
+  --h-ws-status: 34px;
 
   /* --- ширины --- */
   --w-rail: 52px;

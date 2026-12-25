@@ -27,6 +27,7 @@ const stubWidth = (initial: boolean) => {
 const shell = () => (
   <WorkspaceShell
     tabs="шапка"
+    sheet="строка листа"
     toolbar="кнопки"
     leftTitle="Документ"
     left={<p>список листов</p>}
@@ -53,6 +54,8 @@ describe('рабочая область на узком экране', () => {
     expect(left).toHaveClass('hidden');
     expect(right).toHaveClass('hidden');
     expect(screen.queryByText('статус')).not.toBeInTheDocument();
+    // Строка открытого листа на узком не рисуется: её место в шапке и нижних кнопках.
+    expect(screen.queryByText('строка листа')).not.toBeInTheDocument();
     expect(screen.queryAllByRole('separator')).toHaveLength(0);
 
     act(() => state().openRight());

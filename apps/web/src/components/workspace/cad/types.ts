@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { IEditModeToggleProps } from './EditModeToggle';
 import type { FrameTrialControls } from './useFrameTrial';
 import type {
@@ -52,6 +54,8 @@ export interface IWorkspaceCadRemarks {
   readonly onMarkingChange: (value: boolean) => void;
   readonly markDisabledReason: string | null;
   readonly draft: BboxPt | null;
+  /** Начать замечание с готового места, без рисования рамки. */
+  readonly onDraftStart: (bbox: BboxPt) => void;
   readonly onDraftSave: (draft: IRemarkDraft) => void;
   readonly onDraftCancel: () => void;
   readonly activeId: string | null;
@@ -222,6 +226,8 @@ export interface IWorkspaceCadReconvert {
 /** Карточка выбранной конструкции в правой панели. */
 export interface IWorkspaceCadConstructionCard {
   readonly construction: CadConstructionRead;
+  /** Место конструкции на листе для замечания; `null` - контур не построен. */
+  readonly place: BboxPt | null;
   /** Дверей, стоящих в этой конструкции. */
   readonly doors: number;
   /** Конструкций того же вида и номинала на листе, включая выбранную. */
@@ -292,6 +298,10 @@ export type CanvasMode = 'plan' | 'split' | '3d';
 
 /** Строка над холстом: заголовок вида, переключатель видов, «Вписать» для камеры рабочей области. */
 export interface IWorkspaceCadBarProps {
+  /** Начало строки вместо заголовка вида: лист, состояние и счётчик проверенных. */
+  readonly lead?: ReactNode;
+  /** Действия между режимами холста и решением по листу: «Замечание». */
+  readonly actions?: ReactNode;
   readonly diagnostics: CadViewDiagnosticsRead | null;
   readonly views: readonly number[];
   readonly view: number | null;

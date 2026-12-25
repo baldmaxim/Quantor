@@ -9,11 +9,12 @@ import { useCompact } from '@/lib/use-compact';
 import { PANE_LIMITS, useWorkspaceStore } from '@/store/workspace';
 
 /**
- * Каркас рабочей области: три ряда хрома и три колонки под ними.
+ * Каркас рабочей области: ряды хрома и три колонки под ними.
  *
  * ```text
  * ┌──────────────────────────────────────────────┐ вкладки листов и путь
- * ├──────────────────────────────────────────────┤ инструменты
+ * ├──────────────────────────────────────────────┤ открытый лист: состояние и решение
+ * ├──────────────────────────────────────────────┤ инструменты обмера, когда они нужны
  * │ панель │ чертёж              │ инспектор     │
  * ├──────────────────────────────────────────────┤ статусная строка
  * ```
@@ -29,6 +30,9 @@ import { PANE_LIMITS, useWorkspaceStore } from '@/store/workspace';
 
 interface IWorkspaceShellProps {
   tabs: ReactNode;
+  /** Строка открытого листа под вкладками, на всю ширину; `null` - строки нет. На узком её нет. */
+  sheet?: ReactNode;
+  /** Инструменты обмера; `null` - ряд не нужен, высоту он не занимает. */
   toolbar: ReactNode;
   /** Подпись над левой панелью — обычно название открытого документа. */
   leftTitle: ReactNode;
@@ -56,6 +60,7 @@ const COLLAPSED_WIDTH = 30;
 
 export const WorkspaceShell = ({
   tabs,
+  sheet = null,
   toolbar,
   leftTitle,
   left,
@@ -96,7 +101,7 @@ export const WorkspaceShell = ({
         'flex min-w-0 items-center bg-surface',
         compact
           ? 'safe-bottom border-t border-border-strong'
-          : 'scroll-area gap-[var(--s-2)] overflow-y-hidden border-b border-border-strong px-[var(--s-4)]',
+          : 'scroll-area h-[var(--h-ws-toolbar)] gap-[var(--s-2)] overflow-y-hidden border-b border-border-strong px-[var(--s-4)]',
       )}
     >
       {toolbar}
@@ -110,17 +115,22 @@ export const WorkspaceShell = ({
         'grid min-h-0 flex-1 bg-surface-sunken text-text',
         compact
           ? 'touch-scope safe-top grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] pr-[var(--safe-r)] max-md:pl-[var(--safe-l)]'
-          : 'grid-rows-[var(--h-ws-tabs)_var(--h-ws-toolbar)_1fr_var(--h-ws-status)]',
+          : 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_var(--h-ws-status)]',
         leftSize && LEFT_SIZE_CLASS[leftSize],
       )}
       style={style}
     >
-      <div className="flex min-w-0 items-stretch border-b border-border-strong bg-surface">
+      <div className="flex min-h-[var(--h-ws-tabs)] min-w-0 items-stretch border-b border-border-strong bg-surface">
         {tabs}
       </div>
 
       {/* Порядок в разметке - как на экране: на узком строка кнопок идёт после чертежа. */}
-      {!compact && toolbarRow}
+      {!compact && (
+        <div className="min-w-0">
+          {sheet}
+          {toolbar !== null && toolbarRow}
+        </div>
+      )}
 
       <div className={cx('flex min-h-0 min-w-0', compact && 'relative max-sm:flex-col')}>
         <Pane

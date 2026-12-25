@@ -27,8 +27,12 @@ interface IConstructionCardProps extends IWorkspaceCadConstructionCard {
   readonly formOpen?: boolean;
   /** «Править»; `null` или нет - кнопки нет (уже правка, нет права). */
   readonly onEdit?: (() => void) | null;
+  /** «Замечание» к месту конструкции; `null` или нет - писать замечание здесь нельзя. */
+  readonly onRemark?: (() => void) | null;
+  /** На листе уже начато замечание к другому месту: второе ждёт его решения. */
+  readonly remarkStarted?: boolean;
   readonly editBlocked?: boolean;
-  /** Роль может менять конструкции: без права «Принять» нет, остаётся значок «Принято». */
+  /** Роль может менять конструкции: без права «Принять» нет, остаётся значок состояния. */
   readonly canEdit?: boolean;
 }
 
@@ -69,6 +73,8 @@ export const ConstructionCard: FC<IConstructionCardProps> = ({
   editing = false,
   formOpen = false,
   onEdit = null,
+  onRemark = null,
+  remarkStarted = false,
   editBlocked = false,
   canEdit = true,
 }) => {
@@ -134,7 +140,9 @@ export const ConstructionCard: FC<IConstructionCardProps> = ({
             {computed.status !== 'ok' && (
               <StatusBadge tone="warning">{statusLabels[computed.status]}</StatusBadge>
             )}
-            {construction.accepted && <StatusBadge tone="success">Принято</StatusBadge>}
+            <StatusBadge tone={construction.accepted ? 'success' : 'neutral'}>
+              {construction.accepted ? 'Принято' : 'Не проверено'}
+            </StatusBadge>
           </div>
         </div>
         <button
@@ -172,17 +180,28 @@ export const ConstructionCard: FC<IConstructionCardProps> = ({
       </header>
 
       <div className="flex min-w-0 flex-col items-start gap-[var(--s-3)] empty:hidden">
-        {canEdit && (
-          <Button
-            disabled={saving || dirty}
-            className="max-md:h-[44px]"
-            onClick={() => {
-              setFromForm(false);
-              onAccept(!construction.accepted);
-            }}
-          >
-            {construction.accepted ? 'Снять принятие' : 'Принять'}
-          </Button>
+        <div className="flex flex-wrap gap-[var(--s-3)] empty:hidden">
+          {canEdit && (
+            <Button
+              variant={construction.accepted ? 'default' : 'primary'}
+              disabled={saving || dirty}
+              className="max-md:h-[44px]"
+              onClick={() => {
+                setFromForm(false);
+                onAccept(!construction.accepted);
+              }}
+            >
+              {construction.accepted ? 'Снять принятие' : 'Принять'}
+            </Button>
+          )}
+          {onRemark !== null && (
+            <Button disabled={remarkStarted} className="max-md:h-[44px]" onClick={onRemark}>
+              Замечание
+            </Button>
+          )}
+        </div>
+        {onRemark !== null && remarkStarted && (
+          <p className="text-xs text-muted">Сначала сохраните или отмените начатое замечание.</p>
         )}
         {canEdit && dirty && (
           <p className="text-xs text-muted">

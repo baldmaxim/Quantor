@@ -62,7 +62,8 @@ interface WorkspaceState {
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
-  mode: 'sheets',
+  // Лист открывается сразу на проверку; без права на CAD режим даёт `resolveMode`.
+  mode: 'cad',
   leftTab: 'documents',
   // null означает «ширина из токена»: пока пользователь не тянул разделитель,
   // панель должна слушаться дизайн-системы, в том числе на широком мониторе.

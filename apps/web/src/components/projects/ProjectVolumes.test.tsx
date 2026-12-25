@@ -110,7 +110,7 @@ describe('объёмы на главной проекта', () => {
     vi.mocked(client.computeProjectVolumes).mockReturnValue(ok(volumes()));
     mount();
     await userEvent.click(await screen.findByRole('button', { name: 'Посчитать объёмы' }));
-    expect(await screen.findByText(/Посчитано по 7 листам/)).toBeInTheDocument();
+    expect(await screen.findByText(/Листов в своде: 7/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Посчитать объёмы' })).toBeNull();
   });
 
@@ -190,7 +190,7 @@ describe('расчёт объёмов заданием', () => {
     expect(await busy('Считаем объёмы…')).toBeDisabled();
     expect(client.readProjectVolumes).toHaveBeenCalledTimes(1);
     await tick();
-    expect(await screen.findByText(/Посчитано по 7 листам/)).toBeInTheDocument();
+    expect(await screen.findByText(/Листов в своде: 7/)).toBeInTheDocument();
     expect(screen.queryByText(/Страницу можно закрыть/)).toBeNull();
     const polls = vi.mocked(client.readProjectVolumesJob).mock.calls.length;
     await tick();
@@ -272,7 +272,7 @@ describe('расчёт объёмов заданием', () => {
     mount();
     await busy('Считаем объёмы…');
     await tick();
-    expect(await screen.findByText(/Посчитано по 9 листам/)).toBeInTheDocument();
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
     expect(client.readJob).not.toHaveBeenCalled();
   });
@@ -295,7 +295,7 @@ describe('расчёт объёмов заданием', () => {
     expect(await busy('Считаем объёмы…')).toBeDisabled();
     expect(client.readProjectVolumes).toHaveBeenCalledTimes(2);
     await tick();
-    expect(await screen.findByText(/Посчитано по 9 листам/)).toBeInTheDocument();
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
     expect(client.readProjectVolumes).toHaveBeenCalledTimes(3);
   });
 
@@ -314,7 +314,7 @@ describe('расчёт объёмов заданием', () => {
     expect(screen.getByRole('button', { name: 'Считаем объёмы…' })).toBeDisabled();
     expect(client.readProjectVolumes).toHaveBeenCalledTimes(1);
     await tick();
-    expect(await screen.findByText(/Посчитано по 9 листам/)).toBeInTheDocument();
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
     expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(3);
   });
 

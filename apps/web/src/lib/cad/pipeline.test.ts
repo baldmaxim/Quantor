@@ -313,7 +313,7 @@ describe('шаги листа', () => {
     });
     expect(state(s, 'approval')?.state).toBe('review');
     expect(state(s, 'routes')?.state).toBe('blocked');
-    expect(sheetSummary(s)).toEqual({ tone: 'warning', label: 'Нужно: одобрить вид' });
+    expect(sheetSummary(s)).toEqual({ tone: 'warning', label: 'Нужно: принять лист' });
   });
 
   it('одобрен, трасс нет: лист готов, трассы можно строить', () => {
@@ -473,9 +473,9 @@ describe('итог листа: состояние определяет серв�
     expect(sheetSummary(s)).toEqual({ tone: 'success', label: 'Готово' });
   });
 
-  it('второй вид не одобрен: «Нужно: одобрить вид»', () => {
+  it('второй вид не одобрен: «Нужно: принять лист»', () => {
     const s = sheet({ views: [ready, { ...ready, view: 2, approved: false }], state: 'review' });
-    expect(sheetSummary(s).label).toBe('Нужно: одобрить вид');
+    expect(sheetSummary(s).label).toBe('Нужно: принять лист');
   });
 });
 
@@ -657,7 +657,7 @@ describe('устаревший лист словами', () => {
 describe('shortStateLabel', () => {
   it.each([
     ['Не запущено: Конструкции', 'Не запущено'],
-    ['Нужно: одобрить вид', 'Одобрить'],
+    ['Нужно: принять лист', 'Принять'],
     ['Нужно: принять трассы', 'Принять'],
     ['На проверку: Конструкции', 'На проверку'],
     ['CAD: DXF не выпущен', 'Нет DXF'],

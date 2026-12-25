@@ -1,6 +1,7 @@
 'use client';
 
 import type { DocumentRevisionRead } from '@quantor/api-client';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useMemo, useRef, useState, ViewTransition } from 'react';
 
@@ -8,7 +9,8 @@ import { CadQueuePopover } from '@/components/projects/CadQueuePopover';
 import { DocumentPipelinePanel } from '@/components/projects/DocumentPipelinePanel';
 import { DocumentSections } from '@/components/projects/DocumentSections';
 import { ProjectBaseStatus } from '@/components/projects/ProjectBaseStatus';
-import { ProjectSteps } from '@/components/projects/ProjectSteps';
+import { ProjectProgress } from '@/components/projects/ProjectProgress';
+import { ProjectSections } from '@/components/projects/ProjectSections';
 import { ProjectVolumes } from '@/components/projects/ProjectVolumes';
 import { UploadFilesDialog } from '@/components/projects/UploadFilesDialog';
 import { TopBar } from '@/components/shell/TopBar';
@@ -26,17 +28,17 @@ import { CAD_FEATURE } from '@/lib/cad/access';
 import { cadActivityByDocument } from '@/lib/cad/document-activity';
 import { cadSummaryByDocument } from '@/lib/cad/document-progress';
 import { useCadQueue, useCadSummary } from '@/lib/cad/queue-queries';
-import { useCadProjectRemarks } from '@/lib/cad/remark-thread-queries';
 import { splitDocumentGroups, type DocumentScope } from '@/lib/documentSections';
 import { errorMessage, extractCode } from '@/lib/errors';
 import { projectStatus } from '@/lib/format';
 import {
-  chooseOpenTarget,
   documentOpenState,
+  latestOpenableRevision,
   noTargetReason,
-  openTargets,
   type OpenState,
 } from '@/lib/openability';
+import { projectOpenTarget, revisionWorkspaceHref } from '@/lib/project-open-target';
+import { projectExtraLinks } from '@/lib/project-sections';
 import {
   useFeatures,
   useProject,
@@ -58,9 +60,6 @@ import { useHasPermission } from '@/lib/session';
 interface IPageProps {
   params: Promise<{ projectId: string }>;
 }
-
-const workspaceHref = (projectId: string, revisionId: string): string =>
-  `/projects/${projectId}/workspace?revision=${revisionId}`;
 
 const ProjectPage = ({ params }: IPageProps) => {
   const { projectId } = use(params);
@@ -92,15 +91,7 @@ const ProjectPage = ({ params }: IPageProps) => {
     [activeGroups],
   );
 
-  // Верхняя кнопка ведёт в самый свежий открываемый документ расчёта (а при их отсутствии —
-  // в любой открываемый документ проекта). Выбор не зависит от порядка выдачи.
-  const calcTargets = openTargets(
-    items.filter((document) => document.include_in_calc),
-    revisionsOf,
-  );
-  const target = chooseOpenTarget(
-    calcTargets.length > 0 ? calcTargets : openTargets(items, revisionsOf),
-  );
+  const target = projectOpenTarget(items, revisionsOf);
   const states = items
     .map((document) => documentOpenState(document, revisionsOf(document.id)))
     .filter((state): state is OpenState => state !== null);
@@ -109,7 +100,6 @@ const ProjectPage = ({ params }: IPageProps) => {
   const cadOn = features[CAD_FEATURE] === true;
   const cadQueue = useCadQueue(projectId, cadOn);
   const cadSummary = useCadSummary(projectId, cadOn);
-  const remarkCounts = useCadProjectRemarks(projectId, cadOn).data?.counts;
   const activityByDocument = useMemo(
     () => cadActivityByDocument(cadQueue.data?.items),
     [cadQueue.data?.items],
@@ -131,6 +121,13 @@ const ProjectPage = ({ params }: IPageProps) => {
     updateCalc.mutate({ documentId, includeInCalc });
   };
 
+  // Ход проверки есть, только когда CAD включён и в проекте есть листы.
+  const progress =
+    cadOn && cadSummary.data && cadSummary.data.sheets_total > 0 ? cadSummary.data : null;
+
+  // Разделы, которых нет в полосе: каркас здания и версии тендера.
+  const extras = projectExtraLinks(projectId, features);
+
   const togglingId = updateCalc.isPending ? (updateCalc.variables?.documentId ?? null) : null;
 
   const selectDocument = (documentId: string): void => {
@@ -138,10 +135,10 @@ const ProjectPage = ({ params }: IPageProps) => {
     params.set('doc', documentId);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
 
-    // Узкий экран: панель под списком. Широкий: рядом, но под объёмами - они могли её вытеснить.
+    // Узкий экран: панель под списком. Широкий: рядом, но могла уйти за край при прокрутке.
     const top = panelRef.current?.getBoundingClientRect().top ?? 0;
     const wide = window.matchMedia('(min-width: 1024px)').matches;
-    if (!wide || top > window.innerHeight * 0.75) {
+    if (!wide || top < 0 || top > window.innerHeight * 0.75) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       requestAnimationFrame(() =>
         panelRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }),
@@ -155,15 +152,23 @@ const ProjectPage = ({ params }: IPageProps) => {
         crumbs={[{ label: 'Проекты', href: '/projects' }, { label: project.data?.name ?? '…' }]}
         status={status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : null}
         utility={cadOn ? <CadQueuePopover projectId={projectId} /> : null}
+        sections={<ProjectSections projectId={projectId} current="summary" />}
         actions={
           <>
             <Button onClick={() => setUploading(true)}>Загрузить файл</Button>
             {target ? (
-              <ButtonLink href={workspaceHref(projectId, target.revision.id)} variant="primary">
+              <ButtonLink
+                href={revisionWorkspaceHref(projectId, target.revision.id)}
+                variant={progress ? 'default' : 'primary'}
+              >
                 Открыть рабочую область
               </ButtonLink>
             ) : (
-              <Button variant="primary" disabled title={noTargetReason(states)}>
+              <Button
+                variant={progress ? 'default' : 'primary'}
+                disabled
+                title={noTargetReason(states)}
+              >
                 Открыть рабочую область
               </Button>
             )}
@@ -171,200 +176,219 @@ const ProjectPage = ({ params }: IPageProps) => {
         }
       />
 
-      {/* Разделы проекта - шагами по порядку, а не рядом кнопок в шапке. */}
-      <ProjectSteps
-        projectId={projectId}
-        current={['documents']}
-        openRemarks={remarkCounts ? remarkCounts.open + remarkCounts.fixed : 0}
-      />
-
-      <main className="min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] md:py-[var(--s-7)] lg:min-h-0 lg:overflow-hidden">
-        {/* Страница в высоту экрана от lg, каждая колонка листается сама.
-            Две колонки от lg: слева документы, справа обработка на всю оставшуюся ширину
-            (очередь CAD и список листов без масштаба перенесены в верхнюю панель). */}
-        <div className="mx-auto grid w-full max-w-[1760px] items-start gap-[var(--s-6)] lg:h-full lg:grid-cols-[minmax(320px,1fr)_minmax(0,2fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(320px,1fr)_minmax(0,2.6fr)]">
-          <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:col-start-1 lg:row-start-1 lg:flex lg:h-full lg:max-h-full lg:flex-col">
-            <header className="flex shrink-0 flex-wrap items-center justify-between gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
-              <h2 className="flex min-h-[var(--h-ctl)] items-center gap-[var(--s-5)] text-sm font-medium max-md:min-h-[44px]">
-                Документы
-                {documents.data && (
-                  <span className="mono text-xs font-normal text-muted">
-                    {documents.data.total}
-                  </span>
-                )}
-              </h2>
-              {items.length > 0 && (
-                <SegmentedControl<DocumentScope>
-                  label="Категория документов"
-                  compact
-                  value={scope}
-                  onChange={setScope}
-                  className="gap-[var(--s-2)] border border-border bg-surface-muted/65 p-[3px]"
-                  options={[
-                    {
-                      value: 'calc',
-                      label: (
-                        <span className="inline-flex items-center gap-[var(--s-3)]">
-                          <span>Для расчёта</span>
-                          <span
-                            className={cx(
-                              'mono rounded-full px-[6px] py-[1px] text-micro leading-none font-semibold',
-                              scope === 'calc'
-                                ? 'bg-accent/20 text-accent'
-                                : 'bg-surface text-muted',
-                            )}
-                          >
-                            {grouped.calcCount}
-                          </span>
-                        </span>
-                      ),
-                    },
-                    {
-                      value: 'other',
-                      label: (
-                        <span className="inline-flex items-center gap-[var(--s-3)]">
-                          <span>Прочие</span>
-                          <span
-                            className={cx(
-                              'mono rounded-full px-[6px] py-[1px] text-micro leading-none font-semibold',
-                              scope === 'other'
-                                ? 'bg-accent/20 text-accent'
-                                : 'bg-surface text-muted',
-                            )}
-                          >
-                            {grouped.otherCount}
-                          </span>
-                        </span>
-                      ),
-                    },
-                  ]}
-                />
+      <main className="min-w-0 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-[var(--s-6)]">
+          {progress && (
+            <ProjectProgress
+              projectId={projectId}
+              summary={progress}
+              documentIds={grouped.calc.flatMap((group) =>
+                group.entries.map((entry) => entry.document.id),
               )}
-            </header>
+              openRevisionOf={(documentId) => {
+                const document = items.find((item) => item.id === documentId);
+                return document
+                  ? (latestOpenableRevision(document, revisionsOf(documentId))?.id ?? null)
+                  : null;
+              }}
+            />
+          )}
+          {cadOn && <ProjectVolumes projectId={projectId} />}
 
-            <div className="px-[var(--s-6)] lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
-              {updateCalc.isError && (
-                <p
-                  role="alert"
-                  className="mt-[var(--s-4)] rounded-[var(--radius-sm)] border border-danger/30 bg-danger/10 px-[var(--s-4)] py-[var(--s-3)] text-xs text-danger"
+          {extras.length > 0 && (
+            <p className="m-0 flex flex-wrap justify-end gap-x-[var(--s-6)] text-sm">
+              {extras.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-muted underline-offset-4 hover:text-text hover:underline max-lg:inline-flex max-lg:min-h-[44px] max-lg:items-center"
                 >
-                  Не удалось изменить состав расчёта: {errorMessage(extractCode(updateCalc.error))}
-                </p>
-              )}
+                  {link.label}
+                </Link>
+              ))}
+            </p>
+          )}
 
-              {documents.isPending && <Skeleton className="my-[var(--s-6)] h-[64px] w-full" />}
-
-              {documents.isError && (
-                <div className="py-[var(--s-6)]">
-                  <ErrorState
-                    title="Не удалось загрузить документы"
-                    onRetry={() => void documents.refetch()}
-                  />
-                </div>
-              )}
-
-              {documents.data?.items.length === 0 && (
-                <div className="py-[var(--s-6)]">
-                  <EmptyState
-                    compact
-                    title="Документов пока нет"
-                    description="Загрузите PDF или распознанный пакет — они появятся здесь."
-                    action={<Button onClick={() => setUploading(true)}>Загрузить файл</Button>}
-                  />
-                </div>
-              )}
-
-              {items.length > 0 && activeGroups.length === 0 && (
-                <div className="py-[var(--s-6)]">
-                  {scope === 'calc' ? (
-                    <EmptyState
-                      compact
-                      title="Документов для расчёта нет"
-                      description="Остальные загруженные файлы находятся на вкладке «Прочие»."
-                      action={
-                        grouped.otherCount > 0 ? (
-                          <Button onClick={() => setScope('other')}>
-                            Показать «Прочие» ({grouped.otherCount})
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  ) : (
-                    <EmptyState
-                      compact
-                      title="Прочих документов нет"
-                      description="Все документы проекта включены в расчёт."
-                      action={
-                        grouped.calcCount > 0 ? (
-                          <Button onClick={() => setScope('calc')}>
-                            Перейти «Для расчёта» ({grouped.calcCount})
-                          </Button>
-                        ) : undefined
-                      }
-                    />
+          {/* Документы - под объёмами: слева список, справа обработка; каждая колонка листается. */}
+          <div className="grid items-start gap-[var(--s-6)] lg:grid-cols-[minmax(320px,1fr)_minmax(0,2fr)]">
+            <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface lg:flex lg:max-h-[80dvh] lg:flex-col">
+              <header className="flex shrink-0 flex-wrap items-center justify-between gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
+                <h2 className="flex min-h-[var(--h-ctl)] items-center gap-[var(--s-5)] text-lg font-semibold max-md:min-h-[44px]">
+                  Документы
+                  {documents.data && (
+                    <span className="mono text-xs font-normal text-muted">
+                      {documents.data.total}
+                    </span>
                   )}
-                </div>
-              )}
+                </h2>
+                {items.length > 0 && (
+                  <SegmentedControl<DocumentScope>
+                    label="Категория документов"
+                    compact
+                    value={scope}
+                    onChange={setScope}
+                    className="gap-[var(--s-2)] border border-border bg-surface-muted/65 p-[3px]"
+                    options={[
+                      {
+                        value: 'calc',
+                        label: (
+                          <span className="inline-flex items-center gap-[var(--s-3)]">
+                            <span>Для расчёта</span>
+                            <span
+                              className={cx(
+                                'mono rounded-full px-[6px] py-[1px] text-micro leading-none font-semibold',
+                                scope === 'calc'
+                                  ? 'bg-accent/20 text-accent'
+                                  : 'bg-surface text-muted',
+                              )}
+                            >
+                              {grouped.calcCount}
+                            </span>
+                          </span>
+                        ),
+                      },
+                      {
+                        value: 'other',
+                        label: (
+                          <span className="inline-flex items-center gap-[var(--s-3)]">
+                            <span>Прочие</span>
+                            <span
+                              className={cx(
+                                'mono rounded-full px-[6px] py-[1px] text-micro leading-none font-semibold',
+                                scope === 'other'
+                                  ? 'bg-accent/20 text-accent'
+                                  : 'bg-surface text-muted',
+                              )}
+                            >
+                              {grouped.otherCount}
+                            </span>
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+              </header>
 
-              {activeGroups.length > 0 && (
-                <DocumentSections
-                  key={projectId}
-                  projectId={projectId}
-                  documents={items}
-                  groups={activeGroups}
-                  revisionsOf={(documentId) => revisions.byDocument.get(documentId)}
-                  selectedId={selected?.id ?? null}
-                  onSelect={selectDocument}
-                  onToggleCalc={canEdit ? handleToggleCalc : undefined}
-                  togglingId={togglingId}
-                  activityByDocument={activityByDocument}
-                  summaryByDocument={scope === 'calc' ? summaryByDocument : undefined}
-                />
-              )}
-            </div>
-          </section>
+              <div className="px-[var(--s-6)] lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
+                {updateCalc.isError && (
+                  <p
+                    role="alert"
+                    className="mt-[var(--s-4)] rounded-[var(--radius-sm)] border border-danger/30 bg-danger/10 px-[var(--s-4)] py-[var(--s-3)] text-xs text-danger"
+                  >
+                    Не удалось изменить состав расчёта:{' '}
+                    {errorMessage(extractCode(updateCalc.error))}
+                  </p>
+                )}
 
-          <div className="min-w-0 lg:col-start-2 lg:row-start-1 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:overscroll-contain">
-            {cadOn && (
-              <div className="mb-[var(--s-5)] shrink-0">
-                <ProjectVolumes projectId={projectId} />
-              </div>
-            )}
-            {/* Обработке остаётся высота под объёмами, но не меньше рабочей: дальше листается колонка. */}
-            <div
-              ref={panelRef}
-              className="scroll-mt-[var(--s-6)] lg:flex lg:min-h-[420px] lg:flex-1 lg:shrink-0 lg:flex-col lg:[&>section]:min-h-0 lg:[&>section]:flex-1"
-            >
-              <ProjectBaseStatus projectId={projectId} />
-              {selected ? (
-                <DocumentPipelinePanel
-                  key={selected.id}
-                  projectId={projectId}
-                  document={selected}
-                  revisions={revisions.byDocument.get(selected.id)?.items ?? null}
-                  cadEnabled={cadOn}
-                  importJob={project.data?.last_job ?? null}
-                  onToggleCalc={canEdit ? handleToggleCalc : undefined}
-                  toggling={togglingId === selected.id}
-                />
-              ) : (
-                <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface">
-                  <header className="flex shrink-0 flex-wrap items-center gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
-                    <h2 className="flex min-h-[var(--h-ctl)] items-center text-sm font-medium max-md:min-h-[44px]">
-                      Обработка
-                    </h2>
-                  </header>
-                  <div className="px-[var(--s-6)] py-[var(--s-5)]">
-                    {documents.isPending ? (
-                      <Skeleton className="h-[96px] w-full" />
+                {documents.isPending && <Skeleton className="my-[var(--s-6)] h-[64px] w-full" />}
+
+                {documents.isError && (
+                  <div className="py-[var(--s-6)]">
+                    <ErrorState
+                      title="Не удалось загрузить документы"
+                      onRetry={() => void documents.refetch()}
+                    />
+                  </div>
+                )}
+
+                {documents.data?.items.length === 0 && (
+                  <div className="py-[var(--s-6)]">
+                    <EmptyState
+                      compact
+                      title="Документов пока нет"
+                      description="Загрузите PDF или распознанный пакет — они появятся здесь."
+                      action={<Button onClick={() => setUploading(true)}>Загрузить файл</Button>}
+                    />
+                  </div>
+                )}
+
+                {items.length > 0 && activeGroups.length === 0 && (
+                  <div className="py-[var(--s-6)]">
+                    {scope === 'calc' ? (
+                      <EmptyState
+                        compact
+                        title="Документов для расчёта нет"
+                        description="Остальные загруженные файлы находятся на вкладке «Прочие»."
+                        action={
+                          grouped.otherCount > 0 ? (
+                            <Button onClick={() => setScope('other')}>
+                              Показать «Прочие» ({grouped.otherCount})
+                            </Button>
+                          ) : undefined
+                        }
+                      />
                     ) : (
-                      <p className="text-sm text-muted">
-                        Выберите документ, чтобы увидеть обработку.
-                      </p>
+                      <EmptyState
+                        compact
+                        title="Прочих документов нет"
+                        description="Все документы проекта включены в расчёт."
+                        action={
+                          grouped.calcCount > 0 ? (
+                            <Button onClick={() => setScope('calc')}>
+                              Перейти «Для расчёта» ({grouped.calcCount})
+                            </Button>
+                          ) : undefined
+                        }
+                      />
                     )}
                   </div>
-                </section>
-              )}
+                )}
+
+                {activeGroups.length > 0 && (
+                  <DocumentSections
+                    key={projectId}
+                    projectId={projectId}
+                    documents={items}
+                    groups={activeGroups}
+                    revisionsOf={(documentId) => revisions.byDocument.get(documentId)}
+                    selectedId={selected?.id ?? null}
+                    onSelect={selectDocument}
+                    onToggleCalc={canEdit ? handleToggleCalc : undefined}
+                    togglingId={togglingId}
+                    activityByDocument={activityByDocument}
+                    summaryByDocument={scope === 'calc' ? summaryByDocument : undefined}
+                  />
+                )}
+              </div>
+            </section>
+
+            <div className="min-w-0 lg:flex lg:max-h-[80dvh] lg:flex-col">
+              <div
+                ref={panelRef}
+                className="scroll-mt-[var(--s-6)] lg:flex lg:min-h-0 lg:flex-col lg:[&>section]:min-h-0"
+              >
+                <ProjectBaseStatus projectId={projectId} />
+                {selected ? (
+                  <DocumentPipelinePanel
+                    key={selected.id}
+                    projectId={projectId}
+                    document={selected}
+                    revisions={revisions.byDocument.get(selected.id)?.items ?? null}
+                    cadEnabled={cadOn}
+                    importJob={project.data?.last_job ?? null}
+                    onToggleCalc={canEdit ? handleToggleCalc : undefined}
+                    toggling={togglingId === selected.id}
+                  />
+                ) : (
+                  <section className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface">
+                    <header className="flex shrink-0 flex-wrap items-center gap-[var(--s-4)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
+                      <h2 className="flex min-h-[var(--h-ctl)] items-center text-sm font-medium max-md:min-h-[44px]">
+                        Обработка
+                      </h2>
+                    </header>
+                    <div className="px-[var(--s-6)] py-[var(--s-5)]">
+                      {documents.isPending ? (
+                        <Skeleton className="h-[96px] w-full" />
+                      ) : (
+                        <p className="text-sm text-muted">
+                          Выберите документ, чтобы увидеть обработку.
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
             </div>
           </div>
         </div>

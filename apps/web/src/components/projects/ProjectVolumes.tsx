@@ -11,7 +11,7 @@ import { useComputeVolumes, useProjectVolumes } from '@/lib/volumes/queries';
 import { ProjectVolumesTable } from './ProjectVolumesTable';
 
 /**
- * «Объёмы» на главной проекта (ADR-0067): сохранённый итог расчёта по листам. Открытие страницы
+ * «Объёмы сейчас» на главной проекта (ADR-0067): сохранённый итог расчёта по листам. Открытие страницы
  * ничего не считает; расчёт - по кнопке, заданием очереди. Прежний итог во время расчёта остаётся
  * на экране. Данных ВОР Заказчика здесь нет.
  */
@@ -75,18 +75,20 @@ export const ProjectVolumes: FC<{ readonly projectId: string }> = ({ projectId }
 
   return (
     <section
-      aria-label="Объёмы"
+      aria-label="Объёмы сейчас"
       className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface"
     >
       <header className="flex flex-wrap items-center justify-between gap-x-[var(--s-5)] gap-y-[var(--s-2)] border-b border-border px-[var(--s-6)] py-[var(--s-3)]">
-        <h2 className="flex min-h-[var(--h-ctl)] items-center text-sm font-medium">Объёмы</h2>
+        <h2 className="flex min-h-[var(--h-ctl)] items-center text-lg font-semibold">
+          Объёмы сейчас
+        </h2>
         {computed && data && (
           <span className="text-xs text-muted">
-            Посчитано по {data.sheets_counted} листам · {formatWhen(computed)}
+            Листов в своде: {data.sheets_counted} · расчёт {formatWhen(computed)}
           </span>
         )}
       </header>
-      <div className="flex flex-col gap-[var(--s-3)] px-[var(--s-6)] py-[var(--s-4)] text-xs">
+      <div className="flex flex-col gap-[var(--s-3)] px-[var(--s-6)] py-[var(--s-4)] text-sm">
         {query.isPending && <Skeleton className="h-[64px] w-full" />}
         {query.isError && (
           <ErrorState
