@@ -80,6 +80,7 @@ class TestStageBoundaries:
         вне процесса API, а `model_ifc_import` читает IFC без модели.
         `tender_base_release` выпускает базу объекта после сборки общей сетки;
         `project_volumes` складывает «Объёмы» главной проекта (ADR-0067) из итогов CAD без модели.
+        `cad_model_ifc` пишет модель «Здания» файлом IFC (ADR-0071), нейросети в нём нет.
         """
         assert [job_type.value for job_type in JobType] == [
             "legacy_import",
@@ -104,6 +105,7 @@ class TestStageBoundaries:
             "plan_align",
             "tender_base_release",
             "project_volumes",
+            "cad_model_ifc",
         ]
 
     def test_no_job_type_invokes_a_model(self) -> None:

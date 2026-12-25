@@ -21,12 +21,14 @@ import { useCadBuilding3dWalls } from '@/lib/cad/building3d-queries';
 import { sheetFloorTone } from '@/lib/cad/building-viewer-colors';
 import { ALL_GROUPS_KEY } from '@/lib/cad/building-viewer-layout';
 import { cadErrorText } from '@/lib/cad/errors';
+import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
 import { useCanEditSitePins } from '@/lib/cad/site-pin-queries';
 
 import { BuildingCalcPanel } from './BuildingCalcPanel';
 import { BuildingFloorList } from './BuildingFloorList';
 import { BuildingFloorPanel } from './BuildingFloorPanel';
 import { BuildingGroupPlacement } from './BuildingGroupPlacement';
+import { BuildingIfcExport } from './BuildingIfcExport';
 import { BuildingSitePinDialog } from './BuildingSitePinDialog';
 import { BuildingSitePinResult } from './BuildingSitePinResult';
 import { BuildingViewerCanvas } from './BuildingViewerCanvas';
@@ -98,6 +100,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
   const [pinGroup, setPinGroup] = useState<CadBuilding3dGroupRead | null>(null);
   const [createdPin, setCreatedPin] = useState<CadSitePinRead | null>(null);
   const canEditPins = useCanEditSitePins();
+  const ifcEnabled = useModelIfcEnabled();
   const container = useRef<HTMLDivElement>(null);
 
   const groups = useMemo(() => query.data?.groups ?? [], [query.data]);
@@ -289,6 +292,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
             onSelect={select}
             onHover={setHoverKey}
           />
+          {ifcEnabled && <BuildingIfcExport projectId={projectId} />}
           <BuildingViewerNotes
             warnings={query.data?.warnings ?? []}
             serviceSheets={query.data?.service_sheets ?? []}

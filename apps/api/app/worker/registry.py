@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.domain import JobType
 from app.models import Job
+from app.services.cad_model_ifc_job import execute_cad_model_ifc
 from app.services.doc_questions import execute_doc_questions_search
 from app.services.job_runner import execute_legacy_import, execute_pdf_geometry_extract
 from app.services.plan_alignments import execute_plan_align
@@ -74,6 +75,7 @@ HANDLERS: dict[JobType, JobHandler] = {
     JobType.PLAN_ALIGN: _plan_align,
     JobType.TENDER_BASE_RELEASE: execute_release,
     JobType.PROJECT_VOLUMES: execute_project_volumes,
+    JobType.CAD_MODEL_IFC: execute_cad_model_ifc,
 }
 
 
