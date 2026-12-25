@@ -25,6 +25,18 @@ export const mergedSheetState = (
   return mask !== null && volumeRunning ? 'running' : 'idle';
 };
 
+/**
+ * Лист тома КР, на котором конвейер CAD не запускали: его строит задание тома, поэтому шаги и кнопки
+ * построения АР к нему не относятся. Если CAD на листе уже был, шаги остаются.
+ */
+export const isVolumeOnly = (
+  cad: Pick<CadPipelineSheetRead, 'state' | 'convert'> | null,
+  mask: SheetMask | null,
+): boolean => mask !== null && (cad === null || (cad.state === 'idle' && cad.convert === null));
+
+export const VOLUME_ONLY_HINT =
+  'Лист КР строится вместе со всем томом: запуск — на странице документа, блок «Построение CAD».';
+
 /** Состояние решила строка КР (правила 1, 2, 4, 5): подробности этапов CAD к нему не относятся. */
 export const isStateByMask = (
   cad: SheetState | null,

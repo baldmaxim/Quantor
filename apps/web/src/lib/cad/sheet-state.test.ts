@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isStateByMask, mergedSheetState, type SheetState } from './sheet-state';
+import { isStateByMask, isVolumeOnly, mergedSheetState, type SheetState } from './sheet-state';
 
 /** Те же случаи, что `MERGED_CASES` в apps/api/tests/test_cad_sheet_state.py; номера - строки правила. */
 const CASES: readonly (readonly [
@@ -54,6 +54,21 @@ describe('mergedSheetState', () => {
       expect(mergedSheetState(cad, maskOf(status, hasMasks), running)).toBe(expected);
     },
   );
+});
+
+describe('isVolumeOnly', () => {
+  const kr = { mask_status: 'approved', has_masks: true };
+
+  it('строка КР без работ CAD - лист тома КР', () => {
+    expect(isVolumeOnly(null, kr)).toBe(true);
+    expect(isVolumeOnly({ state: 'idle', convert: null }, kr)).toBe(true);
+  });
+
+  it('CAD на листе запускали или строки КР нет - шаги АР остаются', () => {
+    expect(isVolumeOnly({ state: 'running', convert: null }, kr)).toBe(false);
+    expect(isVolumeOnly({ state: 'idle', convert: null }, null)).toBe(false);
+    expect(isVolumeOnly(null, null)).toBe(false);
+  });
 });
 
 describe('isStateByMask', () => {

@@ -21,7 +21,13 @@ import {
   type PipelineStepKey,
   type PipelineStepState,
 } from '@/lib/cad/pipeline';
-import { isStateByMask, mergedSheetState, type SheetState } from '@/lib/cad/sheet-state';
+import {
+  isStateByMask,
+  isVolumeOnly,
+  mergedSheetState,
+  VOLUME_ONLY_HINT,
+  type SheetState,
+} from '@/lib/cad/sheet-state';
 import { workspaceCadHref } from '@/lib/cad/workspace-url';
 import type { SectionId } from '@/lib/documentSections';
 import { sheetStatusOf } from '@/lib/sheet-status';
@@ -201,7 +207,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
         !open && selected && 'bg-accent-soft/20',
       )}
     >
-      <div className="flex items-center gap-[var(--s-3)]">
+      {/* Ниже `md` действия - второй строкой: рядом с ними названию остаётся по 2-3 буквы. */}
+      <div className="flex flex-wrap items-center gap-[var(--s-3)] md:flex-nowrap">
         <label className="flex size-[44px] flex-none cursor-pointer items-center justify-center">
           <input
             type="checkbox"
@@ -217,7 +224,7 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={toggle}
-          className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-[var(--s-3)] text-left"
+          className="group flex min-h-[44px] min-w-0 flex-1 basis-[calc(100%-44px-var(--s-3))] items-center gap-[var(--s-3)] text-left md:basis-0"
         >
           <IconChevronRight
             className={cx(
@@ -226,8 +233,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
             )}
           />
           {/* Слева - этаж и лист, справа ровной колонкой - состояние: строки читаются сверху вниз. */}
-          <span className="flex min-w-0 flex-1 items-center gap-[var(--s-4)]">
-            <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-1 flex-col gap-[var(--s-2)] md:flex-row md:items-center md:gap-[var(--s-4)]">
+            <span className="flex min-w-0 flex-col md:flex-1">
               <span
                 className="text-sm font-medium text-text [overflow-wrap:anywhere]"
                 title={formatFloorTitleFull(sheet.floor_title) ?? undefined}
@@ -262,7 +269,7 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
                 </span>
               </span>
             </span>
-            <span className="flex max-w-[55%] flex-none flex-wrap items-center justify-end gap-[var(--s-2)]">
+            <span className="flex flex-none flex-wrap items-center gap-[var(--s-2)] md:max-w-[55%] md:justify-end">
               <StatusBadge tone={summary.tone} wrap>
                 {summary.label}
               </StatusBadge>
@@ -296,29 +303,31 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
             </span>
           </span>
         </button>
-        {monolith && (
-          <Button
-            type="button"
+        <div className="flex flex-none justify-end gap-[var(--s-3)] max-md:w-full">
+          {monolith && (
+            <Button
+              type="button"
+              compact
+              variant={maskOpen ? 'default' : 'ghost'}
+              disabled={!monolith.has_masks}
+              aria-expanded={maskOpen}
+              onClick={() => setMaskOpen((value) => !value)}
+              className="flex-none max-md:h-[44px]"
+            >
+              Контуры
+            </Button>
+          )}
+          <ButtonLink
+            href={href}
             compact
-            variant={maskOpen ? 'default' : 'ghost'}
-            disabled={!monolith.has_masks}
-            aria-expanded={maskOpen}
-            onClick={() => setMaskOpen((value) => !value)}
-            className="flex-none"
+            variant="primary"
+            aria-label={`Открыть ${name} в CAD`}
+            transitionTypes={['nav-forward']}
+            className="flex-none max-md:h-[44px]"
           >
-            Контуры
-          </Button>
-        )}
-        <ButtonLink
-          href={href}
-          compact
-          variant="primary"
-          aria-label={`Открыть ${name} в CAD`}
-          transitionTypes={['nav-forward']}
-          className="flex-none"
-        >
-          Открыть
-        </ButtonLink>
+            Открыть
+          </ButtonLink>
+        </div>
       </div>
 
       {/* Щелчок по дорожке тоже раскрывает лист; с клавиатуры - кнопка шапки. */}
@@ -348,14 +357,17 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
       )}
 
       <div id={panelId}>
-        {open && (
-          <CadPipelineSheetControls
-            projectId={projectId}
-            revisionId={revisionId}
-            sheet={sheet}
-            position={position}
-          />
-        )}
+        {open &&
+          (isVolumeOnly(sheet, monolith) ? (
+            <p className="m-0 px-[var(--s-2)] text-sm text-muted">{VOLUME_ONLY_HINT}</p>
+          ) : (
+            <CadPipelineSheetControls
+              projectId={projectId}
+              revisionId={revisionId}
+              sheet={sheet}
+              position={position}
+            />
+          ))}
       </div>
     </li>
   );

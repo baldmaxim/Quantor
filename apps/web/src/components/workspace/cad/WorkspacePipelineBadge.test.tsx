@@ -137,6 +137,10 @@ describe('WorkspacePipelineBadge', () => {
     expect(badge()).toHaveAccessibleName('Обработка листа: Не проверен');
     open();
     expect(popover()).toBeInTheDocument();
+    // Построение АР на листе КР не предлагается: лист строит задание тома.
+    expect(popover()).toHaveTextContent('Лист КР строится вместе со всем томом');
+    expect(popover()).not.toHaveTextContent('Вектор CAD');
+    expect(within(popover() as HTMLElement).getAllByRole('button')).toHaveLength(1);
   });
 
   it('лист без convert (convert=null), но с маской КР: показывает «Принят» и «Не проверен»', () => {

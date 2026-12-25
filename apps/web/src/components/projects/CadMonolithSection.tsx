@@ -18,6 +18,7 @@ import {
 import { mergedSheetState } from '@/lib/cad/sheet-state';
 import { useCadMonolithSheetMasks, useUpdateCadMonolithSheet } from '@/lib/cad/monolith-queries';
 import { errorMessage, extractCode, extractMessage } from '@/lib/errors';
+import { countOf } from '@/lib/format';
 import { useHasPermission } from '@/lib/session';
 import { sheetStatusOf } from '@/lib/sheet-status';
 
@@ -152,7 +153,7 @@ export const monolithCompactSummary = (sheet: CadMonolithSheetRead): string => {
     switch (key) {
       case 'slab':
         if (hasArea) parts.push(`плита ${formatCompactArea(area)} м²`);
-        else if (hasCount) parts.push(`${count} плит`);
+        else if (hasCount) parts.push(countOf(count, ['плита', 'плиты', 'плит']));
         break;
       case 'foundation':
         if (hasArea) parts.push(`фундамент ${formatCompactArea(area)} м²`);

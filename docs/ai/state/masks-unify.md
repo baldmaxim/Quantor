@@ -35,7 +35,7 @@
 
 1. Срезы 3 и 4 в вебе — один запуск, одна приёмка, слово «CAD» вместо «Маски КР» (кроме `building3d/*`). Не начато: агент на Opus
    (`quantor-implementer`, `model=opus`) ждёт `!agents` в сообщении владельца. ТЗ готово, передать целиком:
-   `/home/usrr/VSCode/Odintsov/Quantor/private/quantor-ops/masks-unify/tz-launch-approval-words.md`.
+   `private/quantor-ops/masks-unify/tz-launch-approval-words.md`.
 2. После выпуска `kr-release`: перенести ветку на новый main, затем тексты страницы «Здание» и сервера (`cad_monolith.py`, `monolith_handler.py`,
    `cad_slab_export.py`, MCP).
 3. Полный vitest и pytest, просмотр в браузере (обе темы, 360 px), `quantor-reviewer`, затем слово владельца на коммит и пуш.

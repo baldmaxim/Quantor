@@ -6,7 +6,12 @@ import { createPortal } from 'react-dom';
 
 import { StatusBadge } from '@/components/ui';
 import { awaitsApproval, hasRunningStep, shortStateLabel } from '@/lib/cad/pipeline';
-import { isStateByMask, mergedSheetState } from '@/lib/cad/sheet-state';
+import {
+  isStateByMask,
+  isVolumeOnly,
+  mergedSheetState,
+  VOLUME_ONLY_HINT,
+} from '@/lib/cad/sheet-state';
 import { sheetStatusOf } from '@/lib/sheet-status';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -55,6 +60,8 @@ interface IPipelinePopoverProps {
   readonly onClose: (restoreFocus: boolean) => void;
   readonly onOpenPanel: (id: string) => void;
   readonly canEdit: boolean;
+  /** Лист строит задание тома КР: шагов и запуска АР у него нет. */
+  readonly volumeOnly: boolean;
 }
 
 /**
@@ -71,6 +78,7 @@ const PipelinePopover: FC<IPipelinePopoverProps> = ({
   onClose,
   onOpenPanel,
   canEdit,
+  volumeOnly,
 }) => {
   const element = useRef<HTMLDivElement>(null);
 
@@ -147,13 +155,17 @@ const PipelinePopover: FC<IPipelinePopoverProps> = ({
           </svg>
         </button>
       </header>
-      <WorkspaceCadPipeline
-        pipeline={pipeline}
-        convert={convert}
-        openablePanels={openablePanels}
-        onOpenPanel={onOpenPanel}
-        canEdit={canEdit}
-      />
+      {volumeOnly ? (
+        <p className="m-0 text-sm text-muted">{VOLUME_ONLY_HINT}</p>
+      ) : (
+        <WorkspaceCadPipeline
+          pipeline={pipeline}
+          convert={convert}
+          openablePanels={openablePanels}
+          onOpenPanel={onOpenPanel}
+          canEdit={canEdit}
+        />
+      )}
     </div>,
     document.body,
   );
@@ -236,6 +248,7 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
           trigger={trigger}
           titleId={titleId}
           canEdit={canEdit}
+          volumeOnly={isVolumeOnly(pipeline.sheet, monolith)}
           onClose={close}
           onOpenPanel={(id) => {
             useWorkspaceStore.setState({ mode: 'cad' });
