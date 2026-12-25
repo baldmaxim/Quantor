@@ -436,7 +436,8 @@ def _review_view(
         if not line_plans.is_line_plan(page):
             problem = accept_view(page, params, record, element, pieces, k, ground, rest)
         elif view is None:
-            problem = accept(page, params, record, pieces, ground, rest)
+            pen = hatch_pen(record, pages)
+            problem = accept(page, params, record, pieces, ground, rest, pen)
         else:
             # Лист линейных схем с несколькими планами собирает свой модуль, здесь его правил нет.
             problem = "several_plans"

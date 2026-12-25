@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 
 SCHEMA: Final = "quantor.monolith_edge_review.v1"
 _EDGE_REASONS: Final = frozenset({"slab_unconfirmed", "slab_edge_gap"})
+# Что движок добавляет к готовым контурам линейного плана и что пишет об этом в диагностику.
+_PARTS: Final = frozenset({"zone", "unresolved_zone", "beam"})
+_FAILED: Final = "zone_beams_failed"
+_PARTS_LOG: Final = ("thickness", "plates", "beams", _FAILED)
 
 type Record = dict[str, Any]
 
@@ -64,6 +68,15 @@ def read_ink(page: pymupdf.Page, params: Params, record: Record, sheet: Sheet, p
     return Ink(tuple(thick), tuple(medium))
 
 
+def _solid(element: Record) -> El:
+    from cad_monolith.elements import El
+    from shapely import union_all
+    from shapely.geometry import Polygon
+
+    rings = [Polygon(r[0], r[1:]).buffer(0) for r in element["polygons_pt"]]
+    return El(element["id"], element["class"], union_all(rings), {})
+
+
 def accept(
     page: pymupdf.Page,
     params: Params,
@@ -71,15 +84,17 @@ def accept(
     shapes: Sequence[Polygon],
     ground: Record,
     rest: Record | None = None,
+    pen: float | None = None,
 ) -> str | None:
     """Построить плиту по подтверждённому краю тем же способом, что и движок, с вырезами.
 
     Контуров несколько, когда плита соседнего тома делит спорную на части. `rest` — спорный край
-    тех частей, которые не подтверждены.
+    тех частей, которые не подтверждены. `pen` — перо штриховки листа: по нему движок читает
+    толщину, участки и балки уже готовой плиты.
 
     Возвращает причину отказа; лист при этом не меняется.
     """
-    from cad_monolith import line_plans, page_cache
+    from cad_monolith import line_plans, page_cache, zone_beams
     from cad_monolith.context import Ctx
     from shapely import union_all
     from shapely.geometry import Polygon
@@ -124,7 +139,17 @@ def accept(
     for el in built:
         if el.cls == "slab":
             el.details.update(perimeter=SUPPORTED, edge_support=ground)
-    elements = [*kept, *(el.out(None, None) for el in built)]
+    built_rows = [el.out(None, None) for el in built]
+    log: Record = {}
+    if pen is not None and not line_plans.roof_floor_conflict(page_cache.text(page)):
+        # До приёма плиты на листе не было, и движок искал её толщину в пустом контуре.
+        base = [e for e in [*kept, *built_rows] if e["class"] not in _PARTS]
+        parts = zone_beams.extract(ctx, [_solid(e) for e in base], pen, k)
+        log = {name: ctx.log[name] for name in _PARTS_LOG if name in ctx.log}
+        if _FAILED not in log:
+            kept = [e for e in kept if e["class"] not in _PARTS]
+            built_rows += [el.out(None, None) for el in parts]
+    elements = [*kept, *built_rows]
     totals: dict[str, dict[str, float]] = {}
     for element in elements:
         row = totals.setdefault(element["class"], {"n": 0, "area_pt2": 0.0})
@@ -135,7 +160,7 @@ def accept(
         element["details"]["outside"] = True
     record["elements"] = elements
     record["totals"] = dict(sorted(totals.items()))
-    record["diagnostics"]["line_warning"] = "supported_perimeter"
+    record["diagnostics"].update(log, line_warning="supported_perimeter")
     return None
 
 
@@ -207,7 +232,9 @@ def review(
         for number, shape, row, details in ready:
             ground = {"source": row["source"], **details}
             try:
-                problem = accept(pdf[number - 1], params, pages[number], [shape], ground)
+                record = pages[number]
+                pen = hatch_pen(record, pages)
+                problem = accept(pdf[number - 1], params, record, [shape], ground, pen=pen)
             except broken:
                 problem = "review_error"
             row["accepted"] = problem is None
