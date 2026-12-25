@@ -183,7 +183,7 @@ describe('плита перекрытия', () => {
     );
     const fills = calls.filter((call) => call.name === 'fill');
     expect(fills.map((call) => call.fill)).toEqual(['teal', 'brown']);
-    expect(fills.map((call) => call.alpha)).toEqual([0.45, 0.45]);
+    expect(fills.map((call) => call.alpha)).toEqual([0.45, 0.75]);
     const strokes = calls.filter((call) => call.name === 'stroke');
     expect(strokes.map((call) => call.stroke)).toEqual(['blue', 'blue']);
     expect(strokes[0]?.width).toBeGreaterThan(1.5);
@@ -217,7 +217,7 @@ describe('показ только выбранных (showAll = false)', () => {
     const fills = calls.filter((call) => call.name === 'fill');
     expect(fills).toHaveLength(1);
     expect(fills[0]?.fill).toBe('brown');
-    expect(fills[0]?.alpha).toBe(0.45);
+    expect(fills[0]?.alpha).toBe(0.75);
     const strokes = calls.filter((call) => call.name === 'stroke');
     expect(strokes).toHaveLength(1);
     expect(strokes[0]?.stroke).toBe('blue');

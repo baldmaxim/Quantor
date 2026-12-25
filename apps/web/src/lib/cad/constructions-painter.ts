@@ -56,11 +56,13 @@ export interface IConstructionPaintData {
   readonly alwaysCategories?: ReadonlySet<CadLayerCategory>;
 }
 
-const FILL_ALPHA = 0.22;
-const ACCEPTED_FILL_ALPHA = 0.36;
-const SELECTED_FILL_ALPHA = 0.45;
-/** Плита перекрытия лежит под стенами: заливка слабее, принятие её не сгущает. */
-const SLAB_FILL_ALPHA = 0.1;
+/** Заливка плотная: стены и колонны на плане того же тона, что в 3D, чертёж под ней виден. */
+const FILL_ALPHA = 0.5;
+const ACCEPTED_FILL_ALPHA = 0.7;
+const SELECTED_FILL_ALPHA = 0.75;
+/** Плита перекрытия лежит под стенами и подписями помещений: заливка слабее, принятие её не сгущает. */
+const SLAB_FILL_ALPHA = 0.3;
+const SELECTED_SLAB_FILL_ALPHA = 0.45;
 const LINE_WIDTH = 1;
 const ACCEPTED_LINE_WIDTH = 1.5;
 const SELECTED_LINE_WIDTH = 3;
@@ -193,13 +195,10 @@ const drawShape = (
   const selected = data.selected.has(shape.id);
   const color = constructionColor(data.colors, shape);
   trace(context, shape, placement);
-  context.globalAlpha = selected
-    ? SELECTED_FILL_ALPHA
-    : shape.kind === 'floor_slab'
-      ? SLAB_FILL_ALPHA
-      : shape.accepted
-        ? ACCEPTED_FILL_ALPHA
-        : FILL_ALPHA;
+  if (shape.kind === 'floor_slab') {
+    context.globalAlpha = selected ? SELECTED_SLAB_FILL_ALPHA : SLAB_FILL_ALPHA;
+  } else if (selected) context.globalAlpha = SELECTED_FILL_ALPHA;
+  else context.globalAlpha = shape.accepted ? ACCEPTED_FILL_ALPHA : FILL_ALPHA;
   context.fillStyle = color;
   // Чётно-нечётное правило: отверстия остаются пустыми.
   context.fill('evenodd');

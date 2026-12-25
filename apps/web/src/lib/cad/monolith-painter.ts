@@ -66,6 +66,8 @@ export const OPENING_REVIEW_LAYER = {
 /**
  * Плиты, стены и вертикали - цвета материалов `--cad-construction-*`, как у контуров листа: холст рисует по бумаге
  * листа, поэтому значения записаны здесь, а их совпадение с токенами проверяет тест.
+ * Заливка плиты на белой бумаге даёт ровно цвет плиты в 3D (`--site-tower`); стены, колонны и вертикали одного цвета,
+ * как в 3D, от плиты их отделяет тёмный контур монолита.
  *
  * Порядок отрисовки слоёв: координатная база и область плана, затем плиты снизу, проёмы, стены и колонны поверх.
  */
@@ -87,9 +89,9 @@ export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
   {
     key: 'slab',
     label: 'Плиты',
-    fill: 'rgba(82, 137, 179, 0.30)',
-    stroke: '#5289b3',
-    swatch: '#5289b3',
+    fill: 'rgba(91, 131, 167, 0.42)',
+    stroke: '#5b83a7',
+    swatch: '#bacbda',
   },
   {
     key: 'slab_hole',
@@ -102,16 +104,16 @@ export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
   {
     key: 'wall',
     label: 'Стены',
-    fill: 'rgba(105, 127, 145, 0.60)',
-    stroke: '#697f91',
+    fill: 'rgba(105, 127, 145, 0.70)',
+    stroke: '#1f4e73',
     swatch: '#697f91',
   },
   {
     key: 'column',
     label: 'Колонны',
-    fill: 'rgba(61, 90, 128, 0.70)',
-    stroke: '#3d5a80',
-    swatch: '#3d5a80',
+    fill: 'rgba(105, 127, 145, 0.70)',
+    stroke: '#1f4e73',
+    swatch: '#697f91',
   },
   {
     key: 'beam',
@@ -137,8 +139,8 @@ export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
   {
     key: 'vertical',
     label: 'Вертикали',
-    fill: 'rgba(105, 127, 145, 0.60)',
-    stroke: '#697f91',
+    fill: 'rgba(105, 127, 145, 0.70)',
+    stroke: '#1f4e73',
     swatch: '#697f91',
   },
   {

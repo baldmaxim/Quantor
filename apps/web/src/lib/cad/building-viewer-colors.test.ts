@@ -37,10 +37,22 @@ describe('единая палитра здания', () => {
         [...css.matchAll(new RegExp(`${name}: (#[0-9a-f]{6});`, 'g'))].map((match) => match[1]),
       ),
     ];
-    const stroke = (key: string) => MONOLITH_LAYERS.find((layer) => layer.key === key)?.stroke;
-    expect(values('--cad-construction-monolith')).toEqual([stroke('wall')]);
-    expect(stroke('vertical')).toBe(stroke('wall'));
-    expect(values('--cad-construction-slab')).toEqual([stroke('slab')]);
+    const mask = (key: string) => MONOLITH_LAYERS.find((layer) => layer.key === key);
+    // На белой бумаге заливка плиты - ровно цвет плиты в 3D, он же в легенде.
+    const [r = 0, g = 0, b = 0, alpha = 0] = (mask('slab')?.fill.match(/[\d.]+/g) ?? []).map(
+      Number,
+    );
+    const onPaper = [r, g, b].map((value) => Math.round(value * alpha + 255 * (1 - alpha)));
+    const hex = `#${onPaper.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+    expect([hex]).toEqual(values('--site-tower'));
+    expect(mask('slab')?.swatch).toBe(hex);
+    expect(values('--cad-construction-slab')).toEqual([mask('slab')?.stroke]);
+    // 3D не различает стены и колонны: на плане они тоже одного цвета.
+    for (const key of ['wall', 'column', 'vertical']) {
+      expect(values('--cad-construction-monolith')).toEqual([mask(key)?.swatch]);
+      expect(values('--cad-construction-monolith-line')).toEqual([mask(key)?.stroke]);
+      expect(mask(key)?.fill).toBe(mask('wall')?.fill);
+    }
   });
 
   it('тон плиты: подземный этаж, второй корпус, первый этаж чуть ниже нуля', () => {

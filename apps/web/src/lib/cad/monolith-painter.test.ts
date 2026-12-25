@@ -716,9 +716,9 @@ describe('createMonolithPainter', () => {
     // Плита (2 кольца) + проём (1 кольцо) + колонна (1 кольцо) = 4 замкнутых кольца
     expect(mock.closePath).toHaveBeenCalledTimes(4);
     // Порядок цветов заливки: плиты -> проёмы -> колонны
-    expect(mock.fillStyles[0]).toContain('82, 137, 179');
+    expect(mock.fillStyles[0]).toContain('91, 131, 167');
     expect(mock.fillStyles[1]).toContain('101, 89, 199');
-    expect(mock.fillStyles[2]).toContain('61, 90, 128');
+    expect(mock.fillStyles[2]).toContain('105, 127, 145');
   });
 
   it('учитывает фильтр видимости слоёв', () => {
@@ -744,7 +744,7 @@ describe('createMonolithPainter', () => {
     expect(mock.clearRect).not.toHaveBeenCalled();
     expect(mock.fillCalls).toEqual(['evenodd']);
     expect(mock.strokeCalls).toBe(1);
-    expect(mock.fillStyles[0]).toContain('61, 90, 128');
+    expect(mock.fillStyles[0]).toContain('105, 127, 145');
   });
 
   it('корректно отвечает на touches при пересечении и вне полосы', () => {

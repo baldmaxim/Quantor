@@ -166,7 +166,7 @@
   --cad-construction-monolith-line: #1f4e73;
   --cad-construction-monolith-halo: #d6e9fb;
   --cad-construction-check: #c07a00;
-  --cad-construction-slab: #5289b3;
+  --cad-construction-slab: #5b83a7;
   --cad-construction-not-in-vor: #c4182c;
   /* Выбранный элемент в 3D: не акцент и не цвет материала. */
   --cad-pick: #f59e0b;
@@ -399,7 +399,7 @@
     --cad-construction-monolith-line: #1f4e73;
     --cad-construction-monolith-halo: #d6e9fb;
     --cad-construction-check: #d99a14;
-    --cad-construction-slab: #5289b3;
+    --cad-construction-slab: #5b83a7;
     --cad-construction-not-in-vor: #ff6b7a;
     /* Выбранный элемент в 3D: не акцент и не цвет материала. */
     --cad-pick: #fbbf24;
@@ -561,7 +561,7 @@
   --cad-construction-monolith-line: #1f4e73;
   --cad-construction-monolith-halo: #d6e9fb;
   --cad-construction-check: #d99a14;
-  --cad-construction-slab: #5289b3;
+  --cad-construction-slab: #5b83a7;
   --cad-construction-not-in-vor: #ff6b7a;
   /* Выбранный элемент в 3D: не акцент и не цвет материала. */
   --cad-pick: #fbbf24;

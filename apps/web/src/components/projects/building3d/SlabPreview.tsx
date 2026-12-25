@@ -75,7 +75,6 @@ export const MaskPlan = ({ plan }: { plan: ScenePlan }) => {
           }}
           fillRule="evenodd"
           fill="currentColor"
-          fillOpacity={i < levels.length ? 0.5 : 0.85}
           // Тона близки: плиту, отверстия и вертикали различает обводка.
           stroke={i < levels.length ? 'var(--muted)' : 'var(--text)'}
           strokeWidth={1}
