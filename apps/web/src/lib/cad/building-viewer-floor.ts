@@ -6,6 +6,7 @@ import {
   mergeShells,
   mergeWalls,
   type SceneFloor,
+  type ScenePlan,
 } from './building-viewer-geometry';
 import { stairSurface } from './stair-preview';
 
@@ -38,6 +39,16 @@ export interface IFloorEntry {
 }
 
 type FloorMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+
+/** Скрывает выключенные части этажа, геометрия остаётся; возвращает видимые меши. */
+export const visibleMeshes = (entry: IFloorEntry, hidden: ScenePlan['hidden']): FloorMesh[] => {
+  const part = hidden?.get(entry.key);
+  for (const [name, mesh] of entry.meshes)
+    mesh.visible =
+      part === undefined ||
+      (part !== 'all' && part !== (name === 'monolith' ? 'verticals' : 'slabs'));
+  return [...entry.meshes.values()].filter((mesh) => mesh.visible);
+};
 
 const makeMesh = (geometry: THREE.BufferGeometry, key: string): FloorMesh => {
   const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ transparent: true }));

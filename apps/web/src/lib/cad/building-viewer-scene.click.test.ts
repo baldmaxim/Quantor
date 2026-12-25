@@ -144,4 +144,31 @@ describe('просмотрщик объекта: щелчок по этажу', 
     expect(onOpenDetail).toHaveBeenCalledExactlyOnceWith(FLOOR_KEY);
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  it('скрытый этаж щелчком не выбирается; вернули - выбирается снова', () => {
+    const plan = buildViewerPlan([FLOOR]);
+    if (plan === null) throw new Error('план не построен');
+    viewer.setPlan({ ...plan, hidden: new Map([[FLOOR_KEY, 'all']]) }, readBuildingViewerColors());
+    click();
+    expect(onSelect).not.toHaveBeenCalled();
+    now += 2000;
+    viewer.setPlan(plan, readBuildingViewerColors());
+    click();
+    expect(onSelect).toHaveBeenLastCalledWith(FLOOR_KEY);
+  });
+
+  it('камера остаётся на месте, пока ключ кадра прежний, и вписывает план при новом', () => {
+    const plan = buildViewerPlan([FLOOR]);
+    if (plan === null) throw new Error('план не построен');
+    const colors = readBuildingViewerColors();
+    viewer.setPlan({ ...plan, cameraKey: 'один' }, colors);
+    viewer.setPlan({ ...plan, cameraKey: 'один', center: [500, 500] }, colors);
+    click();
+    expect(onSelect).toHaveBeenLastCalledWith(FLOOR_KEY);
+    onSelect.mockReset();
+    now += 2000;
+    viewer.setPlan({ ...plan, cameraKey: 'два', center: [500, 500] }, colors);
+    click();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

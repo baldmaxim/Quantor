@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { createElementHighlight, elementAtHits } from './building-viewer-element';
 import { fitDistance, viewerBounds, type ScenePlan } from './building-viewer-geometry';
-import type { IFloorEntry } from './building-viewer-floor';
+import { visibleMeshes, type IFloorEntry } from './building-viewer-floor';
 import { createFloorReconciler } from './building-viewer-reconcile';
 import {
   HOVER_TINT,
@@ -412,7 +412,7 @@ export const createBuildingViewer = (
       if (disposed) return;
       highlight.clear();
       entries = reconcile(nextPlan);
-      pickTargets = entries.flatMap((entry) => [...entry.meshes.values()]);
+      pickTargets = entries.flatMap((entry) => visibleMeshes(entry, nextPlan?.hidden));
       colors = nextColors;
       plan = nextPlan;
       // В площадке КР проверяют также нижние грани плит и приямки.
@@ -425,10 +425,9 @@ export const createBuildingViewer = (
         requestRender();
         return;
       }
-      const next = JSON.stringify([
-        nextPlan.floors.map((spec) => spec.key).sort(),
-        nextPlan.startDirection,
-      ]);
+      const next =
+        nextPlan.cameraKey ??
+        JSON.stringify([nextPlan.floors.map((spec) => spec.key).sort(), nextPlan.startDirection]);
       if (next !== signature) factor = exploded ? 1 : 0;
       groundY = Math.min(...nextPlan.floors.map((spec) => spec.slabBottom));
       attachCalc();
