@@ -99,23 +99,23 @@ describe('WorkspacePipelineBadge', () => {
     ).toBeInTheDocument();
   });
 
-  it('лист без CAD, но с маской КР: показывает статус КР и по нажатию открывает окно', () => {
+  it('лист без CAD, но с маской КР: состояние словами списка листов, по нажатию открывает окно', () => {
     mount({
       pipeline: pipelineOfSheet(null),
       monolith: monolithSheet({ mask_status: 'ready' }),
     });
-    expect(badge()).toHaveAccessibleName('Обработка листа: Размечен КР');
+    expect(badge()).toHaveAccessibleName('Обработка листа: Не проверен');
     open();
     expect(popover()).toBeInTheDocument();
   });
 
-  it('лист без convert (convert=null), но с маской КР: показывает Принят КР и На проверке КР', () => {
+  it('лист без convert (convert=null), но с маской КР: показывает «Принят» и «Не проверен»', () => {
     const noConvert = pipelineSheet({ convert: null, views: [], state: 'idle' });
     const { rerender, props } = mount({
       pipeline: pipelineOfSheet(noConvert),
       monolith: monolithSheet({ mask_status: 'approved' }),
     });
-    expect(badge()).toHaveAccessibleName('Обработка листа: Принят КР');
+    expect(badge()).toHaveAccessibleName('Обработка листа: Принят');
 
     rerender(
       <WorkspacePipelineBadge
@@ -123,15 +123,33 @@ describe('WorkspacePipelineBadge', () => {
         monolith={monolithSheet({ mask_status: 'needs_review' })}
       />,
     );
-    expect(badge()).toHaveAccessibleName('Обработка листа: На проверке КР');
+    expect(badge()).toHaveAccessibleName('Обработка листа: Не проверен');
   });
 
-  it('при наличии convert статус CAD приоритетнее статуса маски КР', () => {
+  it('маски с контурами решают и при готовом CAD: бейдж не спорит со списком листов', () => {
     mount({
       pipeline: pipelineOfSheet(pipelineSheet()),
       monolith: monolithSheet({ mask_status: 'approved' }),
     });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Принят');
+  });
+
+  it('строка маски без контуров работу CAD не перекрывает', () => {
+    mount({
+      pipeline: pipelineOfSheet(pipelineSheet()),
+      monolith: monolithSheet({ mask_status: 'failed', has_masks: false }),
+      volumeRunning: true,
+    });
     expect(badge()).toHaveAccessibleName('Обработка листа: Нужно: принять лист');
+  });
+
+  it('CAD не запускался, задание тома КР идёт - «Считается»', () => {
+    mount({
+      pipeline: pipelineOfSheet(null),
+      monolith: monolithSheet({ mask_status: 'pending', has_masks: false }),
+      volumeRunning: true,
+    });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Считается');
   });
 
   it('загрузка: ничего', () => {

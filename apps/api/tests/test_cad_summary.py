@@ -465,6 +465,8 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
                     sheet_kind="vertical",
                     extraction_mode="vector_hatch",
                     mask_status="ready",
+                    polygons_storage_key="test/masks.json",
+                    counts={"walls": 1},
                 ),
                 CadMonolithSheet(
                     workspace_id=workspace_id,
@@ -474,6 +476,8 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
                     sheet_kind="horizontal",
                     extraction_mode="vector_fill",
                     mask_status="approved",
+                    polygons_storage_key="test/masks.json",
+                    counts={"walls": 1},
                 ),
                 CadMonolithSheet(
                     workspace_id=workspace_id,
@@ -483,6 +487,8 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
                     sheet_kind="vertical",
                     extraction_mode="vector_hatch",
                     mask_status="needs_review",
+                    polygons_storage_key="test/masks.json",
+                    counts={"walls": 1},
                 ),
             ]
         )
@@ -490,16 +496,172 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
 
         body = (await api.get(summary_url(project_id))).json()
         assert body["sheets_total"] == 3
-        assert body["sheets_done"] == 2
-        assert body["sheets_review"] == 1
+        # Маски без замечаний движка (`ready`) ждут человека наравне с `needs_review`.
+        assert body["sheets_done"] == 1
+        assert body["sheets_review"] == 2
         assert body["documents"] == [
             {
                 "document_id": str(kr.document_id),
                 "sheets_total": 3,
-                "sheets_done": 2,
-                "sheets_review": 1,
+                "sheets_done": 1,
+                "sheets_review": 2,
                 "sheets_running": 0,
                 "sheets_failed": 0,
                 "sheets_idle": 0,
             }
         ]
+
+
+def _kr_sheet(
+    revision: DocumentRevision,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    page_index: int,
+    mask_status: str,
+    masks: bool,
+) -> CadMonolithSheet:
+    """Строка КР (страницы с 1); `masks` - опубликованы ли контуры."""
+    return CadMonolithSheet(
+        workspace_id=workspace_id,
+        project_id=project_id,
+        revision_id=revision.id,
+        page_index=page_index,
+        sheet_kind="vertical",
+        extraction_mode="vector_hatch",
+        mask_status=mask_status,
+        polygons_storage_key="test/masks.json",
+        counts={"walls": 1 if masks else 0},
+    )
+
+
+async def test_kr_row_without_masks_does_not_hide_the_ready_cad(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+) -> None:
+    async with build_api(make_context(), settings=queue_settings()) as api:
+        project_id = await make_project(api)
+        pid = uuid.UUID(project_id)
+        revision = await add_pdf(db_session, fake_storage, project_id, "Дом-П-КР1.pdf")
+        add_sheets(db_session, revision.id, ["План 1", "Схема 2"])
+        convert = convert_job(
+            db_session,
+            workspace_id=workspace_id,
+            project_id=pid,
+            revision_id=revision.id,
+            pages=[0],
+            status=JobStatus.SUCCEEDED,
+        )
+        await db_session.flush()
+        for job_type in (JobType.CAD_WALLS, JobType.CAD_ZONES):
+            child_job(
+                db_session,
+                parent=convert,
+                job_type=job_type,
+                page_index=0,
+                status=JobStatus.SUCCEEDED,
+            )
+        db_session.add(
+            CadDecision(
+                workspace_id=workspace_id,
+                project_id=pid,
+                revision_id=revision.id,
+                kind=DECISION_VIEW_APPROVAL,
+                job_id=convert.id,
+                attempt=1,
+                page_index=0,
+                view=0,
+                artifact_sha256="a" * 64,
+                decided_by=DEV_USER_ID,
+            )
+        )
+        first = _kr_sheet(
+            revision,
+            workspace_id=workspace_id,
+            project_id=pid,
+            page_index=1,
+            mask_status="ready",
+            masks=False,
+        )
+        second = _kr_sheet(
+            revision,
+            workspace_id=workspace_id,
+            project_id=pid,
+            page_index=2,
+            mask_status="ready",
+            masks=True,
+        )
+        db_session.add_all([first, second])
+        await db_session.commit()
+
+        body = (await api.get(summary_url(project_id))).json()
+        assert (body["sheets_total"], body["sheets_done"], body["sheets_review"]) == (2, 1, 1)
+
+        # Появились контуры - тот же лист ждёт проверки, CAD его готовым не делает.
+        first.counts = {"walls": 1}
+        await db_session.commit()
+        body = (await api.get(summary_url(project_id))).json()
+        assert (body["sheets_total"], body["sheets_done"], body["sheets_review"]) == (2, 0, 2)
+
+
+async def test_running_kr_volume_marks_only_its_sheets_without_masks(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+) -> None:
+    async with build_api(make_context(), settings=queue_settings()) as api:
+        project_id = await make_project(api)
+        pid = uuid.UUID(project_id)
+        # У первого тома задание в очереди, у второго - уже завершено.
+        active = await add_pdf(db_session, fake_storage, project_id, "Дом-П-КР1.pdf")
+        add_sheets(db_session, active.id, ["Схема 1", "Схема 2", "Схема 3", "План 4"])
+        finished = await add_pdf(db_session, fake_storage, project_id, "Дом-П-КР2.pdf")
+        add_sheets(db_session, finished.id, ["Схема 1"])
+        for revision, page_index, mask_status, masks in (
+            (active, 1, "ready", True),
+            (active, 2, "pending", False),
+            (active, 3, "failed", False),
+            (finished, 1, "pending", False),
+        ):
+            db_session.add(
+                _kr_sheet(
+                    revision,
+                    workspace_id=workspace_id,
+                    project_id=pid,
+                    page_index=page_index,
+                    mask_status=mask_status,
+                    masks=masks,
+                )
+            )
+        jobs = [
+            add_job(
+                db_session,
+                workspace_id=workspace_id,
+                project_id=pid,
+                status=status,
+                job_type=JobType.CAD_MONOLITH,
+                payload={"revision_id": str(revision.id)},
+            )
+            for revision, status in (
+                (active, JobStatus.QUEUED),
+                (finished, JobStatus.SUCCEEDED),
+            )
+        ]
+        await db_session.commit()
+
+        keys = ("total", "done", "review", "running", "failed", "idle")
+        for status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            jobs[0].status = status
+            await db_session.commit()
+            body = (await api.get(summary_url(project_id))).json()
+            by_document = {
+                item["document_id"]: tuple(item[f"sheets_{key}"] for key in keys)
+                for item in body["documents"]
+            }
+            assert by_document == {
+                str(active.document_id): (4, 0, 1, 1, 1, 1),
+                str(finished.document_id): (1, 0, 0, 0, 0, 1),
+            }

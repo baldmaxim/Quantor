@@ -26,6 +26,8 @@ import {
 
 import { unwrap } from '@/lib/queries';
 
+import { cadSummaryKey } from './queue-queries';
+
 /**
  * Полистовые статусы конструктива КР (монолит), предпросмотр масок и обновление статуса
  * проверки по листу ревизии.
@@ -203,6 +205,7 @@ export const useUpdateCadMonolithSheet = (
         queryClient.invalidateQueries({
           queryKey: cadMonolithSheetMasksKey(projectId, revisionId, variables.pageIndex),
         }),
+        queryClient.invalidateQueries({ queryKey: cadSummaryKey(projectId) }),
       ]);
     },
   });

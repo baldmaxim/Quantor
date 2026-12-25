@@ -4,8 +4,10 @@ import type { CadMonolithSheetRead } from '@quantor/api-client';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 
-import { StatusBadge, type BadgeTone } from '@/components/ui';
+import { StatusBadge } from '@/components/ui';
 import { shortStateLabel } from '@/lib/cad/pipeline';
+import { isStateByMask, mergedSheetState } from '@/lib/cad/sheet-state';
+import { sheetStatusOf } from '@/lib/sheet-status';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
 
@@ -23,29 +25,15 @@ export interface IWorkspacePipelineBadgeProps {
   readonly openablePanels: readonly string[];
   /** Открывает раздел правой панели (режим CAD бейдж включает сам). */
   readonly onOpenPanel: (id: string) => void;
-  /** Разметка монолита КР открытого листа; показывается, когда CAD-преобразование не запускалось. */
+  /** Строка маски КР открытого листа; решает она - бейдж говорит то же, что список листов. */
   readonly monolith?: CadMonolithSheetRead | null;
+  /** Задание тома КР в очереди или идёт. */
+  readonly volumeRunning?: boolean;
   /** Роль может запускать обработку листа. */
   readonly canEdit?: boolean;
 }
 
 export const NOT_PROCESSED_LABEL = 'Лист не обрабатывался';
-
-const monolithBadgeOf = (
-  monolith: CadMonolithSheetRead | null | undefined,
-): { readonly label: string; readonly tone: BadgeTone } | null => {
-  if (!monolith?.has_masks) return null;
-  switch (monolith.mask_status) {
-    case 'approved':
-      return { label: 'Принят КР', tone: 'success' };
-    case 'needs_review':
-      return { label: 'На проверке КР', tone: 'warning' };
-    case 'ready':
-      return { label: 'Размечен КР', tone: 'accent' };
-    default:
-      return null;
-  }
-};
 
 /** Зазор между бейджем и окном, px. */
 const GAP_PX = 8;
@@ -180,6 +168,7 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   openablePanels,
   onOpenPanel,
   monolith = null,
+  volumeRunning = false,
   canEdit = true,
 }) => {
   const scaleTool = useWorkspaceStore((state) => state.tool === 'scale');
@@ -204,10 +193,12 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   }, [scaleTool, open]);
 
   if (!cadOn || pipeline.isPending || pipeline.isError) return null;
-  const hasCadConvert = pipeline.sheet !== null && pipeline.sheet.convert !== null;
-  const monolithBadge = !hasCadConvert ? monolithBadgeOf(monolith) : null;
-  const tone = monolithBadge?.tone ?? pipeline.summary?.tone ?? 'neutral';
-  const label = monolithBadge?.label ?? pipeline.summary?.label ?? NOT_PROCESSED_LABEL;
+  const cadState = pipeline.sheet?.state ?? null;
+  const summary = isStateByMask(cadState, monolith, volumeRunning)
+    ? sheetStatusOf(mergedSheetState(cadState, monolith, volumeRunning))
+    : pipeline.summary;
+  const tone = summary?.tone ?? 'neutral';
+  const label = summary?.label ?? NOT_PROCESSED_LABEL;
   return (
     <>
       <button

@@ -167,6 +167,8 @@ export interface IWorkspaceCad {
   floor3dPending: { readonly onExit: () => void } | null;
   /** Карта листов монолита КР ревизии по 0-based индексу страницы (`page_index - 1 -> sheet`). */
   monolithSheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
+  /** Задание тома КР в очереди или идёт. */
+  monolithJobActive: boolean;
 }
 
 const EMPTY_MONOLITH_SHEETS: ReadonlyMap<number, CadMonolithSheetRead> = new Map();
@@ -1108,5 +1110,6 @@ export const useWorkspaceCad = ({
     beside:
       canvasMode === 'split' && (mask3d !== null || floor3d !== null || floor3dPending !== null),
     monolithSheetsByPageIndex: enabled ? monolithState.sheetsByPageIndex : EMPTY_MONOLITH_SHEETS,
+    monolithJobActive: enabled && monolithState.jobActive,
   };
 };

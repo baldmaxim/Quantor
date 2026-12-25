@@ -33,6 +33,8 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   createCadMonolithJob: mocks.createMonolithJob,
 }));
 
+import type { SectionId } from '@/lib/documentSections';
+
 import { DocumentCadPipeline } from './DocumentCadPipeline';
 
 const stage = (overrides: Partial<CadPipelineStageRead> = {}): CadPipelineStageRead => ({
@@ -157,11 +159,11 @@ const makeMonolithMasks = (
   ...overrides,
 });
 
-const renderList = () => {
+const renderList = (section: SectionId | null = null) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DocumentCadPipeline projectId="p-1" revisionId="rev-1" />
+      <DocumentCadPipeline projectId="p-1" revisionId="rev-1" section={section} />
     </QueryClientProvider>,
   );
 };
@@ -207,11 +209,11 @@ describe('конвейер CAD документа: массовый запуск
 
     const manualRow = checkbox('1').closest('li') as HTMLElement;
     expect(within(manualRow).getByText('Масштаб: ручной')).toBeInTheDocument();
-    expect(within(manualRow).getByText('Отрисован: CAD')).toBeInTheDocument();
+    expect(within(manualRow).getByText('Отрисован')).toBeInTheDocument();
 
     const autoRow = checkbox('2').closest('li') as HTMLElement;
     expect(within(autoRow).getByText('Масштаб: авто')).toBeInTheDocument();
-    expect(within(autoRow).getByText('Отрисован: CAD')).toBeInTheDocument();
+    expect(within(autoRow).getByText('Отрисован')).toBeInTheDocument();
 
     const rawRow = checkbox('5').closest('li') as HTMLElement;
     expect(within(rawRow).getByText('Нет масштаба')).toBeInTheDocument();
@@ -424,10 +426,10 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.getByText('1 / 2 запускались')).toBeInTheDocument();
 
     const firstRow = firstTitle.closest('li') as HTMLElement;
-    expect(within(firstRow).getByText('Маска готова')).toBeInTheDocument();
+    expect(within(firstRow).getByText('Не проверен')).toBeInTheDocument();
     expect(within(firstRow).getByText('плита 1862 м² · 22 кол · 2 ядра')).toBeInTheDocument();
     expect(within(firstRow).getByText('Масштаб: оси')).toBeInTheDocument();
-    expect(within(firstRow).getByText('Отрисован: КР (вектор)')).toBeInTheDocument();
+    expect(within(firstRow).getByText('Отрисован')).toBeInTheDocument();
     // Лист уже отработан контуром монолита КР и не требует массового запуска CAD.
     expect(checkbox('1')).toBeDisabled();
 
@@ -437,14 +439,15 @@ describe('конвейер CAD документа: массовый запуск
     expect(within(steps).getByText('маска')).toBeInTheDocument();
 
     const secondRow = screen.getByText('Стены подвала').closest('li') as HTMLElement;
-    expect(within(secondRow).getByText('Ошибка')).toBeInTheDocument();
+    expect(within(secondRow).getByText('С ошибкой')).toBeInTheDocument();
     expect(within(secondRow).getByText('растр')).toBeInTheDocument();
     expect(within(secondRow).getByText('Не отрисован')).toBeInTheDocument();
     expect(within(secondRow).getByRole('button', { name: 'Маска' })).toBeDisabled();
 
     // Фильтры «Готовые», «Ошибки» и «Требуют запуска» учитывают статусы монолита.
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
-    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('1');
+    // `ready` - ждёт человека, в «Готовые» не входит.
+    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('0');
     expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('1');
     expect(within(filters).getByRole('button', { name: /Требуют запуска/ })).toHaveTextContent('1');
 
@@ -461,7 +464,7 @@ describe('конвейер CAD документа: массовый запуск
     await waitFor(() => expect(mocks.updateMonolithSheet).toHaveBeenCalledTimes(1));
   });
 
-  it('индикаторы отрисовки для совмещённого CAD + маска КР и растрового КР; лист с маской не требует запуска', async () => {
+  it('индикаторы отрисовки одинаковы для листа с CAD и маской и растрового КР; лист с маской не требует запуска', async () => {
     respond([sheet(0, { convert: stage(), calibrated: true }), sheet(1)]);
     respondMonolith([
       makeMonolithSheet({
@@ -486,15 +489,47 @@ describe('конвейер CAD документа: массовый запуск
 
     const bothRow = checkbox('1').closest('li') as HTMLElement;
     expect(within(bothRow).getByText('Масштаб: оси')).toBeInTheDocument();
-    expect(within(bothRow).getByText('CAD + маска КР')).toBeInTheDocument();
+    expect(within(bothRow).getByText('Отрисован')).toBeInTheDocument();
 
     const rasterRow = checkbox('2').closest('li') as HTMLElement;
     expect(within(rasterRow).getByText('Масштаб: оси')).toBeInTheDocument();
-    expect(within(rasterRow).getByText('Отрисован: КР (растр)')).toBeInTheDocument();
+    expect(within(rasterRow).getByText('Отрисован')).toBeInTheDocument();
     expect(checkbox('2')).toBeDisabled();
 
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
     expect(within(filters).getByRole('button', { name: /Требуют запуска/ })).toHaveTextContent('0');
+  });
+
+  it('контуры решают поверх CAD, строка без контуров CAD не перекрывает; счётчики - по одному правилу', async () => {
+    const approvedView = { ...doneView, approved: true, walls: stage(), zones: stage() };
+    const cadDone = { convert: stage(), views: [approvedView], state: 'done' as const };
+    respond([sheet(0, cadDone), sheet(1, cadDone), sheet(2, { ...cadDone, state: 'failed' })]);
+    respondMonolith([
+      makeMonolithSheet({ id: 'a', page_index: 1, mask_status: 'ready' }),
+      makeMonolithSheet({ id: 'b', page_index: 2, mask_status: 'failed', has_masks: false }),
+      makeMonolithSheet({ id: 'c', page_index: 3, mask_status: 'approved' }),
+    ]);
+    renderList();
+
+    const rowOf = async (page: string) =>
+      within((await screen.findByLabelText(`Выбрать лист ${page}`)).closest('li') as HTMLElement);
+    expect((await rowOf('1')).getByText('Не проверен')).toBeInTheDocument();
+    expect((await rowOf('2')).getByText('Готово')).toBeInTheDocument();
+    expect((await rowOf('3')).getByText('Принят')).toBeInTheDocument();
+    const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
+    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('2');
+    expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('0');
+  });
+
+  it('раздел документа - пометкой у строки; не определился - пометки нет', async () => {
+    respond([sheet(0)]);
+    respondMonolith([makeMonolithSheet()]);
+    const { unmount } = renderList('kr');
+    expect(await screen.findByText('Раздел КР')).toBeInTheDocument();
+    unmount();
+    renderList(null);
+    expect(await screen.findByText('Не проверен')).toBeInTheDocument();
+    expect(screen.queryByText(/^Раздел/)).toBeNull();
   });
 
   it('показывает 4-этапную панель маскирования монолита КР над списком листов и запускает этапы', async () => {

@@ -61,6 +61,8 @@ export interface IWorkspaceCadMonolithState {
   readonly volume: IWorkspaceMonolithVolume | null;
   /** Карта листов монолита ревизии по 0-based индексу страницы (`item.page_index - 1 -> item`). */
   readonly sheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
+  /** Задание тома КР в очереди или идёт. */
+  readonly jobActive: boolean;
 }
 
 /**
@@ -381,7 +383,7 @@ export const useWorkspaceCadMonolith = ({
   const sheet = currentSheet ?? (frame?.rect ? { ...frame.sheet, has_masks: false } : null);
   if (sheet === null) {
     const volume = load && isKr && revisionId !== null ? { projectId, revisionId } : null;
-    return { paintData: null, side: null, volume, sheetsByPageIndex };
+    return { paintData: null, side: null, volume, sheetsByPageIndex, jobActive };
   }
   const locateFrame = ([x, y, x1, y1]: NormalizedRect, depthIndex?: number) => {
     onOpenPlan?.();
@@ -694,5 +696,5 @@ export const useWorkspaceCadMonolith = ({
     },
   };
 
-  return { paintData, side, volume: null, sheetsByPageIndex, sourceSnap };
+  return { paintData, side, volume: null, sheetsByPageIndex, jobActive, sourceSnap };
 };

@@ -95,6 +95,7 @@ import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { formatCadScale, formatScaleFromMmPerPt, NO_VALUE } from '@/lib/cad/view-format';
 import { isViewApproved } from '@/lib/cad/sheet-results';
 import { parseWorkspaceJob, sheetPosition } from '@/lib/cad/workspace-url';
+import { documentSection } from '@/lib/documentSections';
 import { errorMessage } from '@/lib/errors';
 import { useCompact } from '@/lib/use-compact';
 import { GEOMETRY_ISSUE_LABELS, geometryIssueOf } from '@/lib/geometry-issues';
@@ -687,10 +688,10 @@ const WorkspacePage = ({ params }: IPageProps) => {
     navigate: setQuery,
   });
 
-  // Решение по виду над чертежом. Листы КР в очередь не входят: их принимают по маскам.
+  // Решение по виду над чертежом. Листы с масками КР в очередь не входят: их принимают по маскам.
   const monolithPages = cad.monolithSheetsByPageIndex;
   const approvalSheets = useMemo(
-    () => pipeline.sheets.filter((row) => !monolithPages.has(row.page_index)),
+    () => pipeline.sheets.filter((row) => !monolithPages.get(row.page_index)?.has_masks),
     [pipeline.sheets, monolithPages],
   );
   const approval = useSheetApproval({
@@ -796,14 +797,15 @@ const WorkspacePage = ({ params }: IPageProps) => {
       openablePanels={openablePanels(cad)}
       onOpenPanel={editControls.openPanel}
       canEdit={cadMode.canEdit}
-      monolith={cad.side.monolith?.sheet ?? null}
+      monolith={sheet ? (monolithPages.get(sheet.page_index) ?? null) : null}
+      volumeRunning={cad.monolithJobActive}
     />
   );
 
   // Список листов, счётчик «проверено N из M» и состояние открытого листа - из одного ответа.
   const stateByPage = new Map(pipeline.sheets.map((row) => [row.page_index, row.state] as const));
   const listPages: readonly ISheetListPage[] = pages.map((item) => {
-    const monolith = cad.monolithSheetsByPageIndex.get(item.page_index) ?? null;
+    const monolith = monolithPages.get(item.page_index) ?? null;
     return {
       id: item.id,
       index: item.page_index,
@@ -812,10 +814,19 @@ const WorkspacePage = ({ params }: IPageProps) => {
       title: item.title ?? null,
       regionCount: item.region_count,
       state: stateByPage.get(item.page_index) ?? null,
-      monolith: monolith ? { status: monolith.mask_status, hasMasks: monolith.has_masks } : null,
+      monolith: monolith
+        ? {
+            status: monolith.mask_status,
+            hasMasks: monolith.has_masks,
+            volumeRunning: cad.monolithJobActive,
+          }
+        : null,
     };
   });
   const openPage = listPages[pageIndex] ?? null;
+  const section = openedDocument.data
+    ? documentSection(openedDocument.data.display_name, openedDocument.data.document_kind).section
+    : null;
   const shownJob = mode === 'cad' ? (cad.bar?.diagnostics?.job_id ?? null) : null;
   const latestJob = pipeline.sheet?.convert?.job_id ?? null;
   const oldRun = shownJob !== null && latestJob !== null && shownJob !== latestJob;
@@ -824,6 +835,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
     <SheetLead
       place={`${documentTitle.replace(/\.pdf$/i, '')}, ${sheetCaption.toLowerCase()}`}
       caption={openPage ? formatFloorTitle(openPage.floorTitle, '') || (openPage.title ?? '') : ''}
+      section={section}
       revision={revision.data ? revisionTitle(revision.data) : null}
       status={
         // Конвейер не прочитан - состояние неизвестно, а не «Не обработан».
@@ -1074,6 +1086,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <SheetList
                     pages={listPages}
                     activeIndex={pageIndex}
+                    section={section}
                     onSelect={(index, newTab) => {
                       goToPage(index, sheetChangeReset(), newTab);
                       // Список лежит поверх чертежа: выбранный лист иначе не увидеть.
