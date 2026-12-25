@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.domain import JobType
 from app.models import Job
+from app.services.cad_mask_ifc_job import execute_cad_mask_ifc
 from app.services.cad_model_ifc_job import execute_cad_model_ifc
 from app.services.doc_questions import execute_doc_questions_search
 from app.services.job_runner import execute_legacy_import, execute_pdf_geometry_extract
@@ -78,6 +79,7 @@ HANDLERS: dict[JobType, JobHandler] = {
     JobType.PROJECT_VOLUMES: execute_project_volumes,
     JobType.CAD_MODEL_IFC: execute_cad_model_ifc,
     JobType.CAD_MONOLITH_SOURCE: execute_monolith_report,
+    JobType.CAD_MASK_IFC: execute_cad_mask_ifc,
 }
 
 

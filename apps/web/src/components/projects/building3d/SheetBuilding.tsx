@@ -17,16 +17,18 @@ import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-v
 import { sharedRelease, type ISheetSource } from '@/lib/cad/sheet-building';
 import { createSheetPlanner, storeyRange, type SheetKind } from '@/lib/cad/sheet-building-plan';
 import { useSheetBuilding } from '@/lib/cad/sheet-building-queries';
+import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
 import { useTheme } from '@/lib/theme';
 import { useCompact } from '@/lib/use-compact';
 
 import { ModelViewTools } from './ModelViewTools';
 import { SheetBuildingFilters, type FloorChoice } from './SheetBuildingFilters';
 import { SheetBuildingGaps } from './SheetBuildingGaps';
+import { SheetBuildingIfc } from './SheetBuildingIfc';
 import { SheetBuildingStorey } from './SheetBuildingStorey';
 import { SheetBuildingVolumes } from './SheetBuildingVolumes';
 
-type Panel = 'volumes' | 'filters' | 'gaps';
+type Panel = 'volumes' | 'filters' | 'gaps' | 'ifc';
 
 export interface ISheetBuildingProps {
   readonly projectId: string;
@@ -63,6 +65,7 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
   const [failed, setFailed] = useState(false);
   const theme = useTheme();
   const compact = useCompact();
+  const ifcEnabled = useModelIfcEnabled();
   const [planner] = useState(createSheetPlanner);
   const deferredCut = useDeferredValue(cutMm);
 
@@ -210,6 +213,7 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     ['volumes', `Тома · ${sources.length}`],
     ['filters', 'Срез и слои'],
     ['gaps', loaded > 0 ? `Не построено · ${gaps}` : 'Не построено'],
+    ...(ifcEnabled ? ([['ifc', 'IFC']] as const) : []),
   ];
   // На телефоне и планшете панель сворачивается, на десктопе открыта всегда.
   const shown = panel ?? (compact ? null : 'volumes');
@@ -279,7 +283,7 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
         aria-label="Параметры черновика"
         className="flex min-h-0 shrink-0 flex-col border-t border-border bg-surface text-sm max-md:pb-7 max-lg:max-h-[max(9rem,calc(100%-16rem))] lg:w-88 lg:border-t-0 lg:border-l"
       >
-        <div className="flex shrink-0 gap-1 border-b border-border p-1">
+        <div className="flex shrink-0 flex-wrap gap-1 border-b border-border p-1">
           {panels.map(([value, label]) => (
             <Button
               key={value}
@@ -320,6 +324,9 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
               cutMm={cutMm}
               onCut={setCutMm}
             />
+          )}
+          {shown === 'ifc' && (
+            <SheetBuildingIfc projectId={projectId} volumes={volumes} solo={solo} />
           )}
           {shown === 'gaps' && (
             <SheetBuildingGaps

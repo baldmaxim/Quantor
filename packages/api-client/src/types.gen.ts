@@ -5488,6 +5488,143 @@ export type CadLevelsDocAnswerRead = {
 };
 
 /**
+ * CadMaskIfcFileRead
+ *
+ * Готовый файл: задание, которое его записало, и отчёт.
+ */
+export type CadMaskIfcFileRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    report: CadMaskIfcReport;
+};
+
+/**
+ * CadMaskIfcRead
+ *
+ * Последняя выгрузка тома в одной системе координат и последний готовый файл этой системы.
+ */
+export type CadMaskIfcRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    file: CadMaskIfcFileRead | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    status: JobStatus;
+};
+
+/**
+ * CadMaskIfcReport
+ *
+ * Отчёт выгрузки одного тома: по нему видно, насколько файл полон.
+ */
+export type CadMaskIfcReport = {
+    /**
+     * Elements
+     */
+    elements: {
+        [key: string]: number;
+    };
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Frame
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Generator Version
+     */
+    generator_version: string;
+    /**
+     * Grid Release Id
+     */
+    grid_release_id?: string | null;
+    /**
+     * Masks Job Id
+     */
+    masks_job_id: string;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    /**
+     * Preliminary
+     */
+    preliminary?: true;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Skipped
+     */
+    skipped?: Array<CadModelIfcSkippedRead>;
+    /**
+     * Slabs M3
+     */
+    slabs_m3: number;
+    /**
+     * Storeys
+     */
+    storeys: number;
+    /**
+     * Unmapped Kinds
+     */
+    unmapped_kinds?: Array<string>;
+    /**
+     * Verticals M3
+     */
+    verticals_m3: number;
+    /**
+     * Views Exported
+     */
+    views_exported: number;
+    /**
+     * Views Total
+     */
+    views_total: number;
+};
+
+/**
+ * CadMaskIfcRequest
+ *
+ * Том и система координат: в двух системах одного тома стоят разные виды.
+ */
+export type CadMaskIfcRequest = {
+    /**
+     * Frame
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+};
+
+/**
  * CadMaskSiteRead
  */
 export type CadMaskSiteRead = {
@@ -9744,9 +9881,21 @@ export type CadSheetVerticalGapRead = {
  */
 export type CadSheetVerticalRead = {
     /**
+     * Counted Share
+     *
+     * Доля сечения, вошедшая в объём: остальное на другом листе или без высоты, контур целый. null — сечение посчитано целиком
+     */
+    counted_share?: number | null;
+    /**
      * Height Mm
      */
     height_mm: number;
+    /**
+     * Height Note
+     *
+     * Почему высота на этом этаже может быть меньше, чем на чертеже
+     */
+    height_note?: string | null;
     /**
      * Id
      */
@@ -21257,7 +21406,7 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
  * Реальны legacy_import и pdf_geometry_extract. Остальные объявлены как контракт и
  * не исполняются.
  */
-export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc' | 'cad_monolith_source';
+export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc' | 'cad_monolith_source' | 'cad_mask_ifc';
 
 /**
  * JointSide
@@ -32885,6 +33034,111 @@ export type EditCadDraftHeightsResponses = {
 };
 
 export type EditCadDraftHeightsResponse = EditCadDraftHeightsResponses[keyof EditCadDraftHeightsResponses];
+
+export type ReadCadMaskIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query: {
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+        /**
+         * Frame
+         */
+        frame: 'building' | 'volume';
+    };
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc';
+};
+
+export type ReadCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMaskIfcError = ReadCadMaskIfcErrors[keyof ReadCadMaskIfcErrors];
+
+export type ReadCadMaskIfcResponses = {
+    /**
+     * Response Read Cad Mask Ifc
+     *
+     * Successful Response
+     */
+    200: CadMaskIfcRead | null;
+};
+
+export type ReadCadMaskIfcResponse = ReadCadMaskIfcResponses[keyof ReadCadMaskIfcResponses];
+
+export type CreateCadMaskIfcData = {
+    body: CadMaskIfcRequest;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc';
+};
+
+export type CreateCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadMaskIfcError = CreateCadMaskIfcErrors[keyof CreateCadMaskIfcErrors];
+
+export type CreateCadMaskIfcResponses = {
+    /**
+     * Successful Response
+     */
+    202: CadMaskIfcRead;
+};
+
+export type CreateCadMaskIfcResponse = CreateCadMaskIfcResponses[keyof CreateCadMaskIfcResponses];
+
+export type DownloadCadMaskIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc/{job_id}/file';
+};
+
+export type DownloadCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadCadMaskIfcError = DownloadCadMaskIfcErrors[keyof DownloadCadMaskIfcErrors];
+
+export type DownloadCadMaskIfcResponses = {
+    /**
+     * IFC4, предварительно, не принято
+     */
+    200: Blob | File;
+};
+
+export type DownloadCadMaskIfcResponse = DownloadCadMaskIfcResponses[keyof DownloadCadMaskIfcResponses];
 
 export type ReadCadSheetBuildingData = {
     body?: never;

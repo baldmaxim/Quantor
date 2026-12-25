@@ -269,6 +269,14 @@ SheetFrame = Literal["building", "volume"]
 
 class CadSheetVerticalRead(CadMaskVerticalRead):
     height_mm: int
+    counted_share: float | None = Field(
+        default=None,
+        description="Доля сечения, вошедшая в объём: остальное на другом листе или без высоты, "
+        "контур целый. null — сечение посчитано целиком",
+    )
+    height_note: str | None = Field(
+        default=None, description="Почему высота на этом этаже может быть меньше, чем на чертеже"
+    )
 
 
 class CadSheetViewRead(BaseModel):

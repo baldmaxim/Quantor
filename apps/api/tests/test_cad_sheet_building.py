@@ -277,6 +277,18 @@ def test_gap_of_a_pack_belongs_to_its_last_floor() -> None:
     assert model.verticals_m3 + model.volume_gap_m3 == pytest.approx(6.55)
 
 
+def test_height_note_stays_on_the_last_floor_of_equal_ones() -> None:
+    # Высота обоих этажей одна: набор последнего отличается только пометкой.
+    parts = [{"share": 0.5, "height_mm": 6800}, {"share": 0.5, "reason": "no_plate_above"}]
+    plan = _plan(tops_mm=[0, 3600], floors=[1, 2], uprights={"v1": parts})
+    model = _assemble(_reference(plan=plan))
+    lower, upper = (model.verticals_m[f.verticals or ""][0] for f in model.floors)
+    assert lower.height_mm == upper.height_mm == 3400
+    assert lower.counted_share == upper.counted_share == 0.5
+    assert lower.height_note is None and "Над вертикалью нет плиты" in (upper.height_note or "")
+    assert [len(f.vertical_gaps) for f in model.floors] == [0, 1]
+
+
 def test_parts_of_the_plate_are_counted_but_not_drawn() -> None:
     elements = [
         _element("s1", "slab"),

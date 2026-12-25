@@ -1,0 +1,238 @@
+import type { CadMaskIfcReport } from '@quantor/api-client';
+import { useState, type FC } from 'react';
+
+import { Button } from '@/components/ui';
+import { cadErrorText } from '@/lib/cad/errors';
+import {
+  isMaskIfcActive,
+  useCreateMaskIfc,
+  useDownloadMaskIfc,
+  useMaskIfc,
+} from '@/lib/cad/mask-ifc-queries';
+import type { ISheetSource, SheetFrame } from '@/lib/cad/sheet-building';
+import type { ISheetVolumeState } from '@/lib/cad/sheet-building-queries';
+import { formatWhen } from '@/lib/format';
+
+import { modelSelect } from './ModelViewTools';
+
+const FRAME_NAMES: Readonly<Record<SheetFrame, string>> = {
+  building: 'Сетка здания',
+  volume: 'Свои оси тома',
+};
+const FRAMES: readonly SheetFrame[] = ['building', 'volume'];
+
+const Report: FC<{ readonly report: CadMaskIfcReport }> = ({ report }) => {
+  const elements = Object.values(report.elements).reduce((sum, count) => sum + count, 0);
+  const skipped = report.skipped ?? [];
+  return (
+    <>
+      <p className="font-medium text-warning">Предварительно, не принято</p>
+      <p>
+        Видов в файле: {report.views_exported} из {report.views_total}, элементов: {elements}
+      </p>
+      {(report.notes ?? []).map((note, index) => (
+        <p key={index} className="[overflow-wrap:anywhere]">
+          {note}
+        </p>
+      ))}
+      {skipped.length > 0 && (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+            Не вошло: {skipped.length}
+          </summary>
+          <ul aria-label="Не вошло в IFC" className="grid gap-2">
+            {skipped.map((item, index) => (
+              <li key={index} className="[overflow-wrap:anywhere]">
+                {item.floor}: {item.reason}
+                {(item.count ?? 1) > 1 ? ` (${item.count})` : ''}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+};
+
+interface IVolumeExportProps {
+  readonly projectId: string;
+  readonly source: ISheetSource;
+  readonly frame: SheetFrame;
+  /** Выпуск сетки здания, на котором том стоит сейчас. */
+  readonly gridReleaseId: string | null;
+}
+
+/** Выгрузка тома в одной системе координат: состояние задания, кнопки и отчёт о готовом файле. */
+const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridReleaseId }) => {
+  const query = useMaskIfc(projectId, source.revisionId, frame);
+  const create = useCreateMaskIfc(projectId, source.revisionId, frame);
+  const download = useDownloadMaskIfc(projectId);
+  const data = query.data ?? null;
+  const active = create.isPending || isMaskIfcActive(data);
+  // Последний готовый файл: отказ повторной выгрузки его не прячет.
+  const file = data?.file ?? null;
+  // И для своих осей: в них остаётся то, что не село на сетку, а null значит, что сетки не было.
+  const gridChanged = file !== null && (file.report.grid_release_id ?? null) !== gridReleaseId;
+  const error = create.error ?? download.error ?? query.error;
+
+  let failure: string | null = null;
+  if (error !== null) failure = cadErrorText(error);
+  else if (data?.status === 'failed') failure = data.error_message ?? 'Выгрузка не удалась';
+  else if (data?.status === 'cancelled') failure = 'Выгрузка отменена';
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          className="min-h-11"
+          disabled={active || query.isPending}
+          onClick={() => {
+            download.reset();
+            create.mutate();
+          }}
+        >
+          {active ? 'Готовим файл…' : file === null ? 'Подготовить IFC' : 'Подготовить заново'}
+        </Button>
+        {file !== null && (
+          <Button
+            variant="primary"
+            className="min-h-11"
+            disabled={download.isPending}
+            onClick={() => download.mutate(file)}
+          >
+            {download.isPending ? 'Скачиваем…' : 'Скачать IFC'}
+          </Button>
+        )}
+      </div>
+      {failure !== null && (
+        <p role="alert" className="text-danger [overflow-wrap:anywhere]">
+          {failure}
+        </p>
+      )}
+      {file !== null && (
+        <>
+          <p>Файл от {formatWhen(file.created_at)}</p>
+          {file.report.masks_job_id !== source.jobId && (
+            <p className="text-warning">Маски обновились после выгрузки, подготовьте файл заново</p>
+          )}
+          {gridChanged && (
+            <p className="text-warning">
+              Сетка здания у файла и у модели на экране разная: обновите модель и подготовьте файл
+              заново
+            </p>
+          )}
+          <Report report={file.report} />
+        </>
+      )}
+    </>
+  );
+};
+
+interface IVolumeFramesProps {
+  readonly projectId: string;
+  readonly state: ISheetVolumeState;
+  /** Том открыт отдельно: на экране его виды в своих осях. */
+  readonly alone: boolean;
+}
+
+/** Системы координат, в которых у тома есть тела. Пока модели нет, они неизвестны и ставить нечего. */
+const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone }) => {
+  const [picked, setPicked] = useState<SheetFrame | null>(null);
+  const { source, volume, loading } = state;
+  const frames = FRAMES.filter((item) => volume?.storeys.some((storey) => storey.frame === item));
+  const wanted = picked ?? (alone ? 'volume' : 'building');
+  const frame = frames.find((item) => item === wanted) ?? frames[0];
+
+  if (volume === null || frame === undefined) {
+    let reason = 'Модель тома не построена. Причина — во вкладке «Тома».';
+    if (volume !== null) reason = 'В модели тома нет ни одной плиты и вертикали, выгружать нечего.';
+    else if (loading) reason = 'Собираем модель тома, выгрузка станет доступна после неё.';
+    return (
+      <>
+        <div>
+          <Button className="min-h-11" disabled>
+            Подготовить IFC
+          </Button>
+        </div>
+        <p role="status">{reason}</p>
+      </>
+    );
+  }
+  return (
+    <>
+      {frames.length > 1 ? (
+        <label className="grid gap-2 text-sm text-text">
+          <span className="font-medium">Система координат</span>
+          <select
+            className={`${modelSelect} w-full max-lg:min-h-11`}
+            value={frame}
+            onChange={(event) =>
+              setPicked(FRAMES.find((item) => item === event.target.value) ?? null)
+            }
+          >
+            {frames.map((item) => (
+              <option key={item} value={item}>
+                {FRAME_NAMES[item]}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p>Система координат: {FRAME_NAMES[frame]}</p>
+      )}
+      <VolumeExport
+        key={frame}
+        projectId={projectId}
+        source={source}
+        frame={frame}
+        gridReleaseId={volume.gridReleaseId}
+      />
+    </>
+  );
+};
+
+interface ISheetBuildingIfcProps {
+  readonly projectId: string;
+  readonly volumes: readonly ISheetVolumeState[];
+  /** Том, открытый отдельно: он выбран по умолчанию. */
+  readonly solo: string | null;
+}
+
+/** Черновик по маскам КР в IFC: по файлу на том и систему координат. Рисуется, когда выгрузка включена. */
+export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({ projectId, volumes, solo }) => {
+  const [picked, setPicked] = useState<string | null>(null);
+  const state =
+    volumes.find(({ source }) => source.revisionId === picked) ??
+    volumes.find(({ source }) => source.revisionId === solo) ??
+    volumes[0];
+  const revisionId = state?.source.revisionId;
+  return (
+    <section aria-label="Черновик в IFC" className="grid gap-2 p-4 text-xs text-muted">
+      <p>Черновик по маскам КР, человеком не принят. Файл — на один том.</p>
+      {volumes.length > 1 && (
+        <label className="grid gap-2 text-sm text-text">
+          <span className="font-medium">Том</span>
+          <select
+            className={`${modelSelect} w-full max-lg:min-h-11`}
+            value={revisionId}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {volumes.map(({ source }) => (
+              <option key={source.revisionId} value={source.revisionId}>
+                {source.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {state && (
+        <VolumeFrames
+          key={revisionId}
+          projectId={projectId}
+          state={state}
+          alone={revisionId === solo}
+        />
+      )}
+    </section>
+  );
+};

@@ -48,6 +48,11 @@ def model_ifc_key(project_id: uuid.UUID, job_id: uuid.UUID, attempt: int) -> str
     return f"models/{project_id}/ifc-export/{job_id}/attempt-{attempt}/model.ifc"
 
 
+def cad_mask_ifc_key(project_id: uuid.UUID, job_id: uuid.UUID, attempt: int) -> str:
+    """Ключ черновой выгрузки тома по маскам КР: отдельно от выгрузки принятой модели."""
+    return f"models/{project_id}/ifc-masks/{job_id}/attempt-{attempt}/model-preliminary.ifc"
+
+
 def display_filename(filename: str) -> str:
     """Имя для показа и для заголовка скачивания.
 
