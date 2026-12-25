@@ -14,6 +14,23 @@ env:
   NODE_VERSION: '22'
 
 jobs:
+  changes:
+    name: Что изменилось
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci_scope.sh
+
   web:
     name: Фронтенд
     runs-on: ubuntu-latest
@@ -61,6 +78,8 @@ jobs:
 
   api-lint:
     name: Бэкенд — стиль и типы
+    needs: changes
+    if: needs.changes.outputs.backend != 'false'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -80,6 +99,8 @@ jobs:
   api:
     # Полный набор в одном процессе шёл 30 минут: файлы тестов делятся на части, у каждой своя база.
     name: Бэкенд — тесты ${{ matrix.shard }} из 8
+    needs: changes
+    if: needs.changes.outputs.backend != 'false'
     runs-on: ubuntu-latest
     strategy:
       # Упавшая часть не прячет ошибки остальных.

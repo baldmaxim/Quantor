@@ -179,8 +179,9 @@ ssh -o LogLevel=ERROR "$SSH_HOST" "set -e; cd $REMOTE_DIR; \
 
 # Новый update.sh сам подключает compose.pilot.ui.yml; шаг оставлен для серверной копии update.sh
 # старше этой правки (она поднимала сервисы только из docker-compose.yml и сбрасывала пилоты ADR-0055).
+# С новым update.sh шаг пропускается: он перезапустил бы сервисы, оставленные работать без изменений.
 if [ "${QUANTOR_PILOT_OVERLAY:-1}" = 1 ]; then
-  remote "cd $REMOTE_DIR; if [ -f compose.pilot.ui.yml ]; then \
+  remote "cd $REMOTE_DIR; if [ -f compose.pilot.ui.yml ] && ! grep -q compose.pilot.ui.yml update.sh; then \
     ./compose.sh -f docker-compose.yml -f compose.pilot.ui.yml up -d --no-deps cad-worker api worker >/dev/null \
     && echo '→ пилотные настройки cad-worker, api и worker возвращены'; fi"
 fi
