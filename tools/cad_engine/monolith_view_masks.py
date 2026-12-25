@@ -118,6 +118,7 @@ def fit(
     claimed: set[str] | None = None,
     check_only: bool = False,
     loose: MarkGrid | None = None,
+    plan: Window | None = None,
 ) -> tuple[ScaleInfo, dict[str, object]]:
     import monolith_axis_scale as engine
     from cad_monolith.scale import ScaleInfo
@@ -134,8 +135,15 @@ def fit(
             if sum(1 for other in unique_words if engine.labels_tick(other, tick)) != 1:
                 continue
             along = ys if tick.vertical else xs
-            if along and all(
-                min(abs(v - pt) for v in along) <= 0.25 for pt in (tick.start, tick.end)
+            # На общем плане размер через несколько осей не принадлежит соседнему пролёту:
+            # из пролётов он убирается, а проверяют его засечки.
+            through = plan is not None and any(
+                tick.start + 0.25 < v < tick.end - 0.25 for v in along
+            )
+            if (
+                not through
+                and along
+                and all(min(abs(v - pt) for v in along) <= 0.25 for pt in (tick.start, tick.end))
             ):
                 continue
             non_axis_ids.add(word.text_id)
@@ -153,6 +161,7 @@ def fit(
         view=view,
         grid=grid,
         breaks=[(x, y) for x, y in loose.get("loose_pt", ())] if loose else (),
+        plan=plan,
     )
     selected = [c for c in dimensions if engine.local_control(c, xs, ys)]
     source = "axis_grid"
@@ -245,6 +254,7 @@ def _plan_scale(
     *,
     check_only: bool = False,
     loose: MarkGrid | None = None,
+    plan: Window | None = None,
 ) -> tuple[ScaleInfo, dict[str, object]]:
     """Штамп и таблица не могут доказывать масштаб. Конфликты проверяем до отбора."""
     import monolith_axis_scale as engine
@@ -267,6 +277,7 @@ def _plan_scale(
             claimed=used,
             check_only=check_only,
             loose=loose,
+            plan=plan,
         )
 
     local = [word for word in labels if not inside(word.x, word.y)]
@@ -305,6 +316,19 @@ def _grid_box(grid: Grid) -> Window:
         corners = [turn(point, -tilt) for point in corners]
     u, v = zip(*corners, strict=True)
     return min(u), min(v), max(u), max(v)
+
+
+def _common_box(grids: dict[str, Grid]) -> Window | None:
+    """Рамка всех сеток общего плана; у плана с одной сеткой прежнее правило."""
+    if len(grids) < 2:
+        return None
+    rows = [_grid_box(g) for g in grids.values()]
+    return (
+        min(b[0] for b in rows),
+        min(b[1] for b in rows),
+        max(b[2] for b in rows),
+        max(b[3] for b in rows),
+    )
 
 
 def _tilted_scale(
@@ -906,6 +930,7 @@ def process(
                         claimed,
                         check_only=ticks.check_only,
                         loose=view.get("mark_grid"),
+                        plan=_common_box(grids),
                     )
                     key = f"{view['roi']}.{building}" if building else str(view["roi"])
                     evidence[key] = check
