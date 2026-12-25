@@ -2,6 +2,7 @@
 
 import type { FC } from 'react';
 
+import { cx } from '@/components/ui';
 import type { SlabTone } from '@/lib/cad/building-viewer-colors';
 import { floor3dTokens, type IFloor3dColors } from '@/lib/cad/floor3d-scene';
 
@@ -44,6 +45,8 @@ interface ICadFloor3dLegendProps {
   readonly hasWindows?: boolean;
   /** Среди окон есть кандидаты (вид фасада не принят). */
   readonly hasCandidateWindows?: boolean;
+  /** Стоит в панели узкого экрана, а не поверх сцены. */
+  readonly inline?: boolean;
 }
 
 /** Условные обозначения 3D-вида этажа: цвета категорий конструкций и отверстий плиты. */
@@ -51,6 +54,7 @@ export const CadFloor3dLegend: FC<ICadFloor3dLegendProps> = ({
   slabTone,
   hasWindows = false,
   hasCandidateWindows = false,
+  inline = false,
 }) => {
   const tokens = floor3dTokens(slabTone);
   const items = [
@@ -61,7 +65,11 @@ export const CadFloor3dLegend: FC<ICadFloor3dLegendProps> = ({
   return (
     <ul
       aria-label="Условные обозначения"
-      className="pointer-events-none absolute bottom-[var(--s-4)] left-[var(--s-4)] flex max-w-[calc(100%-16px)] flex-wrap gap-x-[var(--s-4)] gap-y-[var(--s-2)] rounded-[var(--radius-sm)] bg-surface/80 px-[var(--s-3)] py-[var(--s-2)] text-xs"
+      className={cx(
+        'flex flex-wrap gap-x-[var(--s-4)] gap-y-[var(--s-2)] text-xs',
+        !inline &&
+          'pointer-events-none absolute bottom-[var(--s-4)] left-[var(--s-4)] max-w-[calc(100%-16px)] rounded-[var(--radius-sm)] bg-surface/80 px-[var(--s-3)] py-[var(--s-2)]',
+      )}
     >
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-[var(--s-2)]">

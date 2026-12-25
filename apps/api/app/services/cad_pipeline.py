@@ -18,8 +18,10 @@ from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, select
+from sqlalchemy.dialects import postgresql as pg
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import Label
 
 from app.contracts.cad_constructions import CadSheetFloorTitle
 from app.contracts.cad_pipeline import (
@@ -39,6 +41,10 @@ from app.services import cad_quality, cad_sheet_state, cad_walls
 from app.services import documents as documents_service
 from app.services.cad_pins import PinnedVersions
 from app.services.cad_plan_sheets import is_plan_sheet
+
+# История заданий: события попыток и итоги прошлых попыток. Состоянию листа она не нужна, а весит
+# больше половины `payload` (на 613 листах - 15 из 23 МБ).
+_HISTORY_KEYS: Final = ("cad_attempts", "cad_results")
 
 _PIPELINE_TYPES: Final = (
     JobType.CAD_PDF_CONVERT,
@@ -378,6 +384,15 @@ def _pipeline_of(
     return CadPipelineRead(revision_id=revision_id, server_time=datetime.now(UTC), sheets=sheets)
 
 
+def light_payload() -> Label[dict[str, Any]]:
+    """`payload` без истории попыток: JSONB `payload - 'ключ' - ...`."""
+    first, second = _HISTORY_KEYS
+    expr = Job.payload.op("-", return_type=pg.JSONB)(cast(first, Text)).op(
+        "-", return_type=pg.JSONB
+    )(cast(second, Text))
+    return expr.label("payload")
+
+
 async def load_jobs(
     session: AsyncSession,
     *,
@@ -385,10 +400,24 @@ async def load_jobs(
     project_id: uuid.UUID,
     revision_ids: Sequence[uuid.UUID],
 ) -> dict[str, list[Job]]:
-    """Задания конвейера ревизий одним запросом; ключ - идентификатор ревизии строкой."""
+    """Задания конвейера ревизий одним запросом; ключ - идентификатор ревизии строкой.
+
+    Это лёгкие копии вне сессии, только для чтения: без истории попыток и остальных колонок.
+    """
     jobs_by_revision: dict[str, list[Job]] = defaultdict(list)
-    jobs = await session.scalars(
-        select(Job).where(
+    rows = await session.execute(
+        select(
+            Job.id,
+            Job.job_type,
+            Job.status,
+            Job.progress,
+            Job.stage,
+            Job.attempt,
+            Job.error_code,
+            Job.created_at,
+            Job.finished_at,
+            light_payload(),
+        ).where(
             Job.workspace_id == workspace_id,
             Job.project_id == project_id,
             Job.job_type.in_(_PIPELINE_TYPES),
@@ -397,7 +426,8 @@ async def load_jobs(
             ),
         )
     )
-    for job in jobs:
+    for row in rows.mappings():
+        job = Job(**row)
         raw = job.payload.get("revision_id")
         if isinstance(raw, str):
             jobs_by_revision[raw].append(job)

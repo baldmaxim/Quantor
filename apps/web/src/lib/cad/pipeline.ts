@@ -339,8 +339,16 @@ const failedLabel = (steps: readonly IPipelineStep[]): string => {
   return steps.some((step) => step.state === 'skipped') ? 'CAD: DXF не выпущен' : 'Ошибка';
 };
 
+/** Шаг, на котором лист ждёт решения человека. */
+const waitingStep = (steps: readonly IPipelineStep[]): IPipelineStep | undefined =>
+  steps.find((step) => step.state === 'review');
+
+/** Лист ждёт именно приёмки, а не трасс или проверки качества. */
+export const awaitsApproval = (sheet: CadPipelineSheetRead): boolean =>
+  sheet.state === 'review' && waitingStep(mainSteps(sheet))?.key === 'approval';
+
 const reviewLabel = (steps: readonly IPipelineStep[]): string => {
-  const waiting = steps.find((step) => step.state === 'review');
+  const waiting = waitingStep(steps);
   if (waiting?.key === 'approval') return 'Нужно: принять лист';
   if (waiting?.key === 'routes') return 'Нужно: принять трассы';
   const quality = steps.find((step) => (step.review ?? []).length > 0);

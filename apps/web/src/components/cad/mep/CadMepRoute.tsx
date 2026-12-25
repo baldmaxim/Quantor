@@ -81,7 +81,7 @@ export const CadMepRoute: FC<ICadMepRouteProps> = ({
           ))}
           {job.approval_revoked && (
             <p role="note" className="text-xs text-danger" data-testid="mep-approval-revoked">
-              Одобрение вида отозвано: принять эти трассы нельзя, просмотр доступен.
+              Приёмка вида отозвана: принять эти трассы нельзя, просмотр доступен.
             </p>
           )}
         </div>

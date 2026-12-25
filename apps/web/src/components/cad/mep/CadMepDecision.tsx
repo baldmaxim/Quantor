@@ -6,7 +6,7 @@ import type { FC, ReactNode } from 'react';
 import { formatTime } from '@/lib/cad/format';
 
 interface ICadMepDecisionProps {
-  /** Что решено: «Вид одобрен», «Трассы приняты». */
+  /** Что решено: «Вид принят», «Трассы приняты». */
   title: string;
   decision: CadDecisionRead;
   /** Действия под решением (отзыв). */
@@ -52,7 +52,7 @@ export const CadMepRevoked: FC<ICadMepRevokedProps> = ({ decisions }) => {
         {decisions.map((decision) => (
           <li key={decision.id} className="text-xs [overflow-wrap:anywhere]">
             <span className="block">
-              {decision.kind === 'view_approval' ? 'Вид одобрен' : 'Трассы приняты'}:{' '}
+              {decision.kind === 'view_approval' ? 'Вид принят' : 'Трассы приняты'}:{' '}
               {decision.decided_by_name ?? 'без имени'} · {formatTime(decision.decided_at)}
             </span>
             <span className="block text-muted">

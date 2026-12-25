@@ -15,6 +15,7 @@ from app.domain import DocumentKind, GeometryStatus, JobStatus, JobType
 from app.models import Document, DocumentRevision, Job, Project, Sheet, Workspace
 from app.models.cad_decision import DECISION_VIEW_APPROVAL, CadDecision
 from app.models.cad_monolith import CadMonolithSheet
+from app.services import cad_pipeline
 from tests.conftest import DEV_USER_ID, FakeObjectStorage, make_context
 from tests.doc_questions_support import add_pdf, make_project
 from tests.test_cad_queue import BASE, add_job, queue_settings
@@ -504,3 +505,41 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
                 "sheets_idle": 0,
             }
         ]
+
+
+async def test_pipeline_reads_jobs_without_attempt_history(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    workspace_id: uuid.UUID,
+) -> None:
+    """История попыток состоянию листа не нужна: копии для чтения её не несут, в базе она цела."""
+    async with build_api(make_context(), settings=queue_settings()) as api:
+        project_id = await make_project(api)
+        pid = uuid.UUID(project_id)
+        ar = await add_pdf(db_session, fake_storage, project_id, "Дом-П-АР1.pdf")
+        add_sheets(db_session, ar.id, ["План 1 этажа"])
+        job = convert_job(
+            db_session,
+            workspace_id=workspace_id,
+            project_id=pid,
+            revision_id=ar.id,
+            pages=[0],
+            status=JobStatus.SUCCEEDED,
+        )
+        job.payload = {**job.payload, "cad_attempts": [{"events": ["шаг"]}], "cad_results": [{}]}
+        await db_session.commit()
+
+        loaded = await cad_pipeline.load_jobs(
+            db_session, workspace_id=workspace_id, project_id=pid, revision_ids=[ar.id]
+        )
+        [copy] = loaded[str(ar.id)]
+        assert copy is not job
+        assert copy not in db_session
+        assert copy.id == job.id
+        assert set(copy.payload) == {"revision_id", "params", "cad_result"}
+        assert "cad_attempts" in job.payload
+
+        body = (await api.get(summary_url(project_id))).json()
+        # Конструкций ещё нет - `idle`; без итога конвертации лист был бы `failed`.
+        assert (body["sheets_total"], body["sheets_idle"]) == (1, 1)

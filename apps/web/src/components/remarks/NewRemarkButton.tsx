@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FC } from 'react';
 
 import { Button } from '@/components/ui';
+import { NEW_PARAM, NEW_REMARK } from '@/components/workspace/useNewRemarkLink';
 import { findNextReviewHref, reviewDocumentIds } from '@/lib/cad/next-review';
 import { useCadSummary } from '@/lib/cad/queue-queries';
 import { errorMessage, extractCode } from '@/lib/errors';
@@ -17,7 +18,8 @@ import { useMounted } from '@/lib/use-mounted';
 
 /**
  * Замечание ставится на листе: кнопка открывает следующий непроверенный (то же правило, что на
- * главной проекта) с разделом замечаний. Проверять нечего - самый свежий открываемый документ.
+ * главной проекта) с разделом замечаний; `new` раскрывает его панель на телефоне. Проверять нечего -
+ * самый свежий открываемый документ.
  */
 export const NewRemarkButton: FC<{ projectId: string }> = ({ projectId }) => {
   const canRemark = useHasPermission(CAD_REMARK_PERMISSION);
@@ -53,7 +55,7 @@ export const NewRemarkButton: FC<{ projectId: string }> = ({ projectId }) => {
     try {
       const href = await findNextReviewHref(client, projectId, revisionIds);
       // Пока лист искали, человек мог уйти в другой раздел: уводить его оттуда нельзя.
-      if (href && alive.current) router.push(`${href}&side=remarks`);
+      if (href && alive.current) router.push(`${href}&side=remarks&${NEW_PARAM}=${NEW_REMARK}`);
     } catch (error) {
       setFailure(errorMessage(extractCode(error)));
     } finally {

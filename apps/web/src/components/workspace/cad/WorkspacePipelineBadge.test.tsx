@@ -80,6 +80,26 @@ describe('WorkspacePipelineBadge', () => {
     expect(badge()).toHaveTextContent('Нужно: принять лист');
   });
 
+  it('рядом кнопка «Принять лист»: подпись её не повторяет, этапы открываются', () => {
+    mount({ acceptShown: true });
+    expect(badge()).toHaveAccessibleName('Обработка листа: Этапы');
+    expect(badge()).toHaveTextContent(/^Этапы$/);
+    open();
+    expect(popover()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['трассы', () => routesReviewSheet(), 'Нужно: принять трассы'],
+    [
+      'ошибка',
+      () => pipelineSheet({ convert: stage({ status: 'failed' }), views: [], state: 'failed' }),
+      'Ошибка: Вектор CAD',
+    ],
+  ])('кнопка «Принять лист» не прячет другое состояние: %s', (_, sheet, label) => {
+    mount({ acceptShown: true, pipeline: pipelineOfSheet(sheet()) });
+    expect(badge()).toHaveAccessibleName(`Обработка листа: ${label}`);
+  });
+
   it('ошибка этапа - в подписи', () => {
     const sheet = pipelineSheet({
       convert: stage({ status: 'failed' }),

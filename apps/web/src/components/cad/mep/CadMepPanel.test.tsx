@@ -134,7 +134,7 @@ describe('вкладка «Трассы»: одобрение вида', () => {
   it('открытых замечаний нет - вид можно одобрить', async () => {
     api.approveCadView.mockResolvedValue({ data: decision('view_approval') });
     mount(mep());
-    const button = screen.getByRole('button', { name: 'Одобрить вид' });
+    const button = screen.getByRole('button', { name: 'Принять вид' });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     await waitFor(() => expect(api.approveCadView).toHaveBeenCalledTimes(1));
@@ -146,19 +146,19 @@ describe('вкладка «Трассы»: одобрение вида', () => {
 
   it('открытые замечания блокируют кнопку и называют причину', () => {
     mount(mep({ openRemarks: 3 }));
-    expect(screen.getByRole('button', { name: 'Одобрить вид' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Принять вид' })).toBeDisabled();
     expect(screen.getByText(/открытые замечания \(3\)/)).toBeInTheDocument();
   });
 
   it('замечания ещё не прочитаны - кнопка заблокирована', () => {
     mount(mep({ openRemarks: null }));
-    expect(screen.getByRole('button', { name: 'Одобрить вид' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Принять вид' })).toBeDisabled();
   });
 
   it('отказ 409 показывается русским текстом', async () => {
     api.approveCadView.mockRejectedValue(failure('CAD_OPEN_REMARKS'));
     mount(mep());
-    fireEvent.click(screen.getByRole('button', { name: 'Одобрить вид' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Принять вид' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Есть открытые замечания: закройте их или отметьте проверенными.',
     );
@@ -166,8 +166,8 @@ describe('вкладка «Трассы»: одобрение вида', () => {
 
   it('одобренный вид показывает, кто и когда, и кнопки одобрения нет', () => {
     mount(mep({ approval: decision('view_approval') }));
-    expect(screen.queryByRole('button', { name: 'Одобрить вид' })).toBeNull();
-    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид одобрен');
+    expect(screen.queryByRole('button', { name: 'Принять вид' })).toBeNull();
+    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид принят');
     expect(screen.getByTestId('mep-decision')).toHaveTextContent('Инженер Иванов');
     expect(screen.queryByTestId('mep-decision-carried')).toBeNull();
   });
@@ -197,7 +197,7 @@ describe('вкладка «Трассы»: построение', () => {
   it('без одобрения формы нет, есть подсказка', () => {
     mount(mep());
     expect(screen.queryByRole('form', { name: 'Построить трассы, ЭОМ и СС' })).toBeNull();
-    expect(screen.getByText('Трассы строятся только по одобренному виду.')).toBeInTheDocument();
+    expect(screen.getByText('Трассы строятся только по принятому виду.')).toBeInTheDocument();
   });
 
   it('по умолчанию полей нет: отметка и высота определяются по документации', async () => {
@@ -243,7 +243,7 @@ describe('вкладка «Трассы»: построение', () => {
     api.createCadMepRoutes.mockRejectedValue(failure('CAD_VIEW_NOT_APPROVED'));
     mount(mep({ approval: decision('view_approval') }));
     fireEvent.click(screen.getByRole('button', { name: 'Построить трассы, ЭОМ и СС' }));
-    expect(await screen.findByText('Вид не одобрен: сначала одобрите его.')).toBeInTheDocument();
+    expect(await screen.findByText('Вид не принят: сначала примите его.')).toBeInTheDocument();
     expect(api.createCadEomRoutes).not.toHaveBeenCalled();
   });
 
@@ -256,7 +256,7 @@ describe('вкладка «Трассы»: построение', () => {
     mount(value);
     fireEvent.click(screen.getByRole('button', { name: 'Построить трассы, ЭОМ и СС' }));
     await waitFor(() => expect(value.onSelectRoute).toHaveBeenCalledWith('job-route'));
-    expect(await screen.findByText(/^ЭОМ и СС не поставлены: Вид не одобрен/)).toBeInTheDocument();
+    expect(await screen.findByText(/^ЭОМ и СС не поставлены: Вид не принят/)).toBeInTheDocument();
   });
 
   it('новое задание - без сообщения о прежнем', async () => {
@@ -349,7 +349,7 @@ describe('вкладка «Трассы»: построение', () => {
       target: { value: '3000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Построить трассы, ЭОМ и СС' }));
-    expect(await screen.findByText('Вид не одобрен: сначала одобрите его.')).toBeInTheDocument();
+    expect(await screen.findByText('Вид не принят: сначала примите его.')).toBeInTheDocument();
   });
 });
 
@@ -619,7 +619,7 @@ describe('вкладка «Трассы»: отзыв решений', () => {
   it('одобрение отзывается с подтверждением и причиной', async () => {
     api.revokeCadDecision.mockResolvedValue({ data: decision('view_approval') });
     mount(mep({ approval: decision('view_approval') }));
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать одобрение' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отозвать приёмку вида' }));
     expect(api.revokeCadDecision).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(screen.getByRole('textbox', { name: 'Причина отзыва' }), {
@@ -637,7 +637,7 @@ describe('вкладка «Трассы»: отзыв решений', () => {
   it('причина необязательна', async () => {
     api.revokeCadDecision.mockResolvedValue({ data: decision('view_approval') });
     mount(mep({ approval: decision('view_approval') }));
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать одобрение' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отозвать приёмку вида' }));
     await screen.findByRole('dialog');
     fireEvent.click(screen.getAllByRole('button', { name: 'Отозвать' }).at(-1) as HTMLElement);
     await waitFor(() => expect(api.revokeCadDecision).toHaveBeenCalledTimes(1));
@@ -647,7 +647,7 @@ describe('вкладка «Трассы»: отзыв решений', () => {
   it('отказ сервера показан в окне', async () => {
     api.revokeCadDecision.mockRejectedValue(failure('CAD_ROUTES_ACCEPTED'));
     mount(mep({ approval: decision('view_approval') }));
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать одобрение' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отозвать приёмку вида' }));
     await screen.findByRole('dialog');
     fireEvent.click(screen.getAllByRole('button', { name: 'Отозвать' }).at(-1) as HTMLElement);
     expect(await screen.findByText(/сначала отзовите принятие/)).toBeInTheDocument();
@@ -675,11 +675,11 @@ describe('вкладка «Трассы»: отзыв решений', () => {
         ],
       }),
     );
-    expect(screen.getByRole('button', { name: 'Отозвать одобрение' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отозвать приёмку вида' })).toBeDisabled();
     expect(screen.getByText(/сначала отзовите принятие/)).toBeInTheDocument();
   });
 
-  it('после отзыва снова доступно «Одобрить вид», история отзывов видна', () => {
+  it('после отзыва снова доступно «Принять вид», история отзывов видна', () => {
     const revoked = {
       ...decision('view_approval'),
       revoked_at: '2026-11-10T11:00:00Z',
@@ -687,7 +687,7 @@ describe('вкладка «Трассы»: отзыв решений', () => {
       revoke_reason: 'Кликнул случайно',
     };
     mount(mep({ approval: null, revokedDecisions: [revoked] }));
-    expect(screen.getByRole('button', { name: 'Одобрить вид' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Принять вид' })).toBeEnabled();
     expect(screen.getByTestId('mep-revoked')).toHaveTextContent('Инженер Петров');
     expect(screen.getByTestId('mep-revoked')).toHaveTextContent('Кликнул случайно');
   });
@@ -717,7 +717,7 @@ describe('вкладка «Трассы»: отзыв решений', () => {
         },
       }),
     );
-    expect(screen.getByTestId('mep-approval-revoked')).toHaveTextContent('Одобрение вида отозвано');
+    expect(screen.getByTestId('mep-approval-revoked')).toHaveTextContent('Приёмка вида отозвана');
     expect(screen.getByRole('button', { name: 'Принять трассы (этаж целиком)' })).toBeDisabled();
     expect(screen.getAllByText(/принять эти трассы нельзя/).length).toBeGreaterThan(0);
   });
@@ -879,21 +879,21 @@ describe('вкладка «Трассы»: пересчёт и история', 
 });
 
 describe('вкладка «Трассы»: одобрение и роль', () => {
-  it('без права на правку «Одобрить вид» нет, состояние вида сказано', () => {
+  it('без права на правку «Принять вид» нет, состояние вида сказано', () => {
     mount({ ...mep(), canEdit: false } as IWorkspaceCadMep);
-    expect(screen.queryByRole('button', { name: 'Одобрить вид' })).toBeNull();
-    expect(screen.getByText('Вид не одобрен.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Принять вид' })).toBeNull();
+    expect(screen.getByText('Вид не принят.')).toBeInTheDocument();
   });
 
   it('одобренный вид роль без права видит', () => {
     mount({ ...mep({ approval: decision('view_approval') }), canEdit: false } as IWorkspaceCadMep);
-    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид одобрен');
+    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид принят');
   });
 
   it('после одобрения фокус остаётся на блоке одобрения', async () => {
     api.approveCadView.mockResolvedValue({ data: decision('view_approval') });
     mount(mep());
-    const approve = screen.getByRole('button', { name: 'Одобрить вид' });
+    const approve = screen.getByRole('button', { name: 'Принять вид' });
     const block = approve.parentElement;
     approve.focus();
     fireEvent.click(approve);
@@ -907,7 +907,7 @@ describe('вкладка «Трассы» без права правки', () =>
 
   it('решения и трассы видны; отзыва, построения, пересчёта и принятия нет', () => {
     mount({ ...mep({ approval: approved, route: routeState() }), canEdit: false });
-    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид одобрен');
+    expect(screen.getByTestId('mep-decision')).toHaveTextContent('Вид принят');
     expect(screen.getByText(/Отметка пола: 10000 мм/)).toBeInTheDocument();
     expect(screen.getByText('Трассы не приняты.')).toBeInTheDocument();
     for (const name of [/Отозвать/, /Построить/, /Пересчитать/, /Принять/]) {
@@ -924,7 +924,7 @@ describe('вкладка «Трассы» без права правки', () =>
 
   it('с правом все действия есть', () => {
     mount(mep({ approval: approved, route: routeState() }));
-    for (const name of [/Отозвать одобрение/, /Построить трассы/, /Пересчитать/, /Принять/]) {
+    for (const name of [/Отозвать приёмку вида/, /Построить трассы/, /Пересчитать/, /Принять/]) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
   });
