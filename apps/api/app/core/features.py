@@ -160,6 +160,14 @@ REGISTRY: Final[MappingProxyType[str, FlagDefinition]] = MappingProxyType(
                 "объёмов выключены.",
                 stage="PDF → CAD · пилот",
             ),
+            # Выгрузка модели «Здания» в IFC (ADR-0071): отдельный выключатель поверх cad.export.
+            _pilot(
+                "cad.ifc_export",
+                "Выгрузка модели в IFC",
+                "Файл IFC4 из модели «Здания»: стены, плиты и колонны видов, одобренных "
+                "человеком. Работает вместе с «PDF → CAD».",
+                stage="PDF → CAD · пилот",
+            ),
             # Модель здания из IFC и подложка чертежа (ADR-0053): приём пакета QMP, этажи, 3D.
             _pilot(
                 "model.import",

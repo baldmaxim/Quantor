@@ -199,7 +199,7 @@ def _object_axes(axes: cad_building3d.FloorAxes) -> list[ObjectBaseAxis]:
     ]
 
 
-async def _live_coordination_and_frames(
+async def live_coordination_and_frames(
     session: AsyncSession,
     storage: ObjectStorage,
     *,
@@ -468,7 +468,7 @@ async def build_project_context(
     release_coord = await _active_release_coordination(
         session, storage, workspace_id=project.workspace_id, project_id=project.id
     )
-    live_coord, frames_by_key = await _live_coordination_and_frames(
+    live_coord, frames_by_key = await live_coordination_and_frames(
         session,
         storage,
         workspace_id=project.workspace_id,
