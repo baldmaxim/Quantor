@@ -65,6 +65,8 @@ const LINE_WIDTH = 1;
 const ACCEPTED_LINE_WIDTH = 1.5;
 const SELECTED_LINE_WIDTH = 3;
 const NOT_IN_VOR_LINE_WIDTH = 2;
+/** Добавка ореола к контуру монолита: вместе они тоньше контура выделенной конструкции. */
+const HALO_EXTRA_WIDTH = 1.4;
 const NOT_IN_VOR_DASH: readonly number[] = [5, 3];
 /** Каркасная перегородка ГКЛ: цвет кладки (токен), отличие - пунктир контура. */
 const FRAME_PARTITION_DASH: readonly number[] = [3, 2];
@@ -207,7 +209,7 @@ const drawShape = (
   context.lineJoin = 'round';
   if (monolith && !selected) {
     context.strokeStyle = data.colors.monolithHalo;
-    context.lineWidth = width + 2;
+    context.lineWidth = width + HALO_EXTRA_WIDTH;
     context.stroke();
   }
   context.strokeStyle = selected ? data.colors.accent : monolith ? data.colors.monolithLine : color;
