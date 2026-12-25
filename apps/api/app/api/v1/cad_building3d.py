@@ -35,6 +35,7 @@ from app.contracts.cad_project_context import CadProjectContextRead
 from app.contracts.cad_slab_preview import (
     CadBuildingMasksRead,
     CadMonolithVolumeRead,
+    CadSheetBuildingRead,
     CadSlabExportRequest,
 )
 from app.domain import UserKind
@@ -52,6 +53,7 @@ from app.services import (
     cad_mask_site,
     cad_monolith_estimates,
     cad_project_context,
+    cad_sheet_building,
     cad_slab_export,
 )
 from app.services import projects as projects_service
@@ -107,6 +109,28 @@ async def read_cad_building_masks(
     for draft in building.drafts:
         building.draft_heights[draft.key] = await cad_draft_heights.read(session, project, draft)
     return building
+
+
+@router.get(
+    "/projects/{project_id}/cad/building3d/masks/sheets",
+    response_model=CadSheetBuildingRead,
+    operation_id="read_cad_sheet_building",
+    summary="Черновая 3D-модель тома по маскам КР: плиты и вертикали по этажам",
+    dependencies=[require(Permission.DOCUMENT_READ)],
+)
+async def read_cad_sheet_building(
+    project_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    session: SessionDep,
+    context: AuthDep,
+    storage: StorageDep,
+) -> CadSheetBuildingRead:
+    project = await projects_service.get_project(
+        session, workspace_id=context.tenant, project_id=project_id
+    )
+    if project is None:
+        raise not_found("Проект")
+    return await cad_sheet_building.read(session, storage, project, revision_id)
 
 
 @router.post(
