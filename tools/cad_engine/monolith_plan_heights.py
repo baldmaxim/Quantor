@@ -36,7 +36,8 @@ type Zone = tuple[BaseGeometry, int | None, int | None]
 # Части здания из заголовка: («корпус», 2). Пусто — заголовок их не называет.
 type Parts = frozenset[tuple[str, int]]
 
-UPRIGHTS: Final = frozenset({"vertical", "wall", "column", "pillar"})
+# Стены у проёмов движок относит к отдельному классу, это те же вертикали.
+UPRIGHTS: Final = frozenset({"vertical", "wall", "column", "pillar", "core_candidate"})
 _ZONES: Final = frozenset({"zone", "unresolved_zone"})
 # Отметки одного уровня сходятся до 50 мм; ближе полуметра следующего перекрытия не бывает.
 _SAME_MM: Final = 50
@@ -54,6 +55,16 @@ _PART: Final = re.compile(
     re.IGNORECASE,
 )
 _BUILDINGS: Final = ("корпус", "пристро")
+# Заголовок плана самой плиты: до слова «плита» — только её определения.
+_PLATE: Final = re.compile(
+    r"\b(?:план|схема\s+расположения)\s+"
+    r"(?:(?:[а-я]+(?:ой|ых|их)|(?:верх|ниж)ней|конструкций)\s+)*пл[иа]т",
+    re.IGNORECASE,
+)
+# Арматура, закладные, узел или разрез той же плиты новой плиты не показывают.
+_DETAIL: Final = re.compile(
+    r"\bарм(?:ир|ат)|\bзакладн|^\W*(?:узел|узлы|разрез|сечени)", re.IGNORECASE
+)
 UNREAD_PACK: Final = "pack_levels_unread"
 # Чтение листа и геометрия масок отказывают по-разному; маски от этого не зависят.
 _FAULTS: Final = (
@@ -286,8 +297,14 @@ def _groups(pages: Sequence[Mapping[str, Any]]) -> list[Group]:
         if nodes:
             groups.append(Group(nodes, []))
     for page in pages:
-        for title in (page["diagnostics"].get("plan_views") or {}).get("without_masks", []):
-            loose += [Loose(int(page["page"]), z, part(title)) for z in title_levels(title)[0]]
+        seen = page["diagnostics"].get("plan_views") or {}
+        rows = [(title, "sheet_without_masks") for title in seen.get("without_masks", [])]
+        rows += [(title, "sheet_unscaled") for title in seen.get("unscaled", {}).values()]
+        for title, reason in rows:
+            # Плита без отметки в заголовке: её место даёт порядок листов.
+            plate = _PLATE.search(title) and not _DETAIL.search(title)
+            levels = title_levels(title)[0] or ([None] if plate or not title else [])
+            loose += [Loose(int(page["page"]), z, part(title), reason) for z in levels]
     known = {n.page for g in groups for n in g.nodes}
     for page in pages:
         if (page["diagnostics"].get("plan_views") or {}).get("failed"):
@@ -301,12 +318,24 @@ def _groups(pages: Sequence[Mapping[str, Any]]) -> list[Group]:
             x
             for x in loose
             if x.page in own
-            or (x.page not in known and (x.part in parts or any(x.part & p for p in parts)))
+            or (
+                x.page not in known
+                and (
+                    x.part in parts
+                    or any(x.part & p for p in parts)
+                    # Ни корпуса, ни отметки: чья это плита, по заголовку не видно.
+                    or (x.level is None and not x.part)
+                )
+            )
         ]
         for n in group.nodes:
             if n.view.get("reason") == UNREAD_PACK:
                 levels = n.view["title_mm"] or [None]
                 group.loose += [Loose(n.page, z, n.part, UNREAD_PACK) for z in levels]
+            elif n.plates and not n.tops:
+                # Плита есть, отметка не прочитана: высоту через неё не берём.
+                levels = n.view.get("title_mm") or [None]
+                group.loose += [Loose(n.page, z, n.part, "sheet_unread") for z in levels]
     return groups
 
 
@@ -455,6 +484,11 @@ def _climb(
         steps = enumerate(pairwise(node.tops))
         inner = sum(b - a - mm for i, (a, b) in steps if i not in gone)
     why = {"reason": "above_thickness_unknown", "above": node.name}
+    if node.view.get("tops_disputed"):
+        # Подписи плиты спорят: отметка заголовка — справка, у пачки не хватит и её.
+        why, guessed = {"reason": "ambiguous_levels"}, True
+        if len(node.view["floors"]) > 1:
+            return whole(why)
     if last > 0 and last in gone:
         row: Record = {"above": node.name}
         return whole({**why, "candidate_mm": inner} if guessed else {"height_mm": inner, **row})

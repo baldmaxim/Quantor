@@ -562,7 +562,7 @@ class MonolithPlanView(BaseModel):
     title: str | None = None
     floors: list[int] = Field(default_factory=list)
     tops_mm: list[int] = Field(default_factory=list)
-    source: Literal["title", "label", "label_column"] | None = None
+    source: Literal["title", "label", "label_column", "table", "section"] | None = None
     reason: str | None = None
     note: str | None = None
     # Лист без корпуса или общий для корпусов сопоставлен с листами разных корпусов.
@@ -581,6 +581,8 @@ class MonolithPlanViews(BaseModel):
 
     views: list[MonolithPlanView] = Field(default_factory=list)
     without_masks: list[str] = Field(default_factory=list)
+    # Номер рамки и заголовок: маски есть, но масштабов у вида несколько.
+    unscaled: dict[str, str] = Field(default_factory=dict)
     failed: str | None = None
 
 
