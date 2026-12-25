@@ -11,13 +11,16 @@ import {
   type ISheetBuildingWire,
 } from './sheet-building';
 
-const square = [
+const square: [number, number][] = [
   [0, 0],
   [10, 0],
   [10, 10],
   [0, 10],
   [0, 0],
-] as const;
+];
+
+/** Посадка вида на оси: страница её не читает. */
+const SEAT = { common_axes: [2, 2] as [number, number], residual_mm: 0 };
 
 const wire = (patch: Partial<ISheetBuildingWire> = {}): ISheetBuildingWire => ({
   revision_id: 'r1',
@@ -27,9 +30,15 @@ const wire = (patch: Partial<ISheetBuildingWire> = {}): ISheetBuildingWire => ({
   views_total: 3,
   views_seated: 2,
   views: [
-    { view: '4.1', title: 'Плита 2-го этажа', frame: 'building', frame_note: null },
-    { view: '5', title: null, frame: 'volume', frame_note: 'Марки только по одной стороне' },
-    { view: '12', title: null, frame: 'building', frame_note: null },
+    { view: '4.1', title: 'Плита 2-го этажа', frame: 'building', frame_note: null, ...SEAT },
+    {
+      view: '5',
+      title: null,
+      frame: 'volume',
+      frame_note: 'Марки только по одной стороне',
+      ...SEAT,
+    },
+    { view: '12', title: null, frame: 'building', frame_note: null, ...SEAT },
   ],
   floors: [
     {
@@ -45,6 +54,7 @@ const wire = (patch: Partial<ISheetBuildingWire> = {}): ISheetBuildingWire => ({
           thickness_mm: 200,
           area_m2: 100,
           volume_m3: 20,
+          holes: 0,
         },
       ],
       verticals: 'v',
@@ -64,7 +74,7 @@ const wire = (patch: Partial<ISheetBuildingWire> = {}): ISheetBuildingWire => ({
     },
   ],
   shapes_m: { s: [[square]] },
-  verticals_m: { v: [{ id: 'a', height_mm: 2800, polygons_m: [[square]] }] },
+  verticals_m: { v: [{ id: 'a', kind: 'wall', height_mm: 2800, polygons_m: [[square]] }] },
   excluded: {
     '12': ['На проверке у человека: 2 шт.'],
     '4.1': ['Стена без высоты: 1 шт.'],
@@ -133,7 +143,7 @@ describe('черновик тома по листам: разбор ответа
   });
 
   it('повторные и замыкающая точки кольца убраны, вырожденное кольцо отброшено', () => {
-    const doubled = square.flatMap((point) => [point, point]);
+    const doubled = square.flatMap((point): [number, number][] => [point, point]);
     const volume = toSheetVolume(
       wire({
         shapes_m: {

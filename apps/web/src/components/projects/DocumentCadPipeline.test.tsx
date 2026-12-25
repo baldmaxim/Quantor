@@ -634,7 +634,7 @@ describe('конвейер CAD документа: массовый запуск
         stale: [{ stage: 'convert', view: null, was: '1', now: '2' }],
       }),
     ]);
-    renderList();
+    renderList('ar');
     await user.click(await screen.findByRole('button', { name: 'Пересчитать устаревшие (1)' }));
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'а приёмку вида и трассы потребуется сделать заново',

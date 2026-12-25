@@ -1,13 +1,15 @@
 /**
  * Черновая 3D-модель тома по маскам КР: единственное место, где страница «Здание» знает поля ответа
  * `GET /projects/{id}/cad/building3d/masks/sheets`. Экран и сцена работают с `ISheetVolume`.
- *
- * ЗАМЕНИТЬ после генерации клиента: типы `ISheet*Wire` - на `CadSheetBuildingRead` и соседние из
- * `@quantor/api-client`, тело `requestSheetBuilding` - на `readCadSheetBuilding`. Имена полей уже серверные.
  */
 
-import type { CadBuildingMasksRead, CadMaskSourceRead } from '@quantor/api-client';
-import { client } from '@quantor/api-client/client';
+import {
+  readCadSheetBuilding,
+  type CadBuildingMasksRead,
+  type CadMaskSourceRead,
+  type CadSheetBuildingRead,
+  type CadSheetOmittedRead,
+} from '@quantor/api-client';
 
 import { unwrap } from '@/lib/queries';
 
@@ -15,77 +17,33 @@ import type { Point2 } from './building3d-geometry';
 
 type Rings = readonly (readonly Point2[])[];
 
-/* ------------------------------------------------------------------ ответ сервера (временные типы) */
+/* ------------------------------------------------------------------ ответ сервера */
 
 /** Чья система координат у вида: общая сетка здания или только свой том. */
-export type SheetFrame = 'building' | 'volume';
-export type SheetSlabKind = 'slab' | 'foundation';
+export type SheetFrame = CadSheetBuildingRead['views'][number]['frame'];
+export type SheetSlabKind = CadSheetBuildingRead['floors'][number]['slabs'][number]['kind'];
 
-interface ISheetViewWire {
-  readonly view: string;
-  readonly title: string | null;
-  readonly frame: SheetFrame;
-  /** Почему вид не на сетке здания, через какие виды посажен, какие марки осей спорят. */
-  readonly frame_note: string | null;
-}
-
-interface ISheetSlabWire {
-  readonly shape: string;
-  readonly kind: SheetSlabKind;
-  readonly top_mm: number;
-  readonly thickness_mm: number;
-  readonly area_m2: number;
-  readonly volume_m3: number;
-  readonly repeated_m2?: number | null;
-}
-
-interface ISheetVerticalGapWire {
-  readonly reason: string;
-  readonly count: number;
-  readonly volume_gap_m3: number | null;
-}
-
-interface ISheetFloorWire {
-  readonly view: string;
-  readonly frame: SheetFrame;
-  readonly floor: number | null;
-  readonly top_mm: number;
-  readonly slabs: readonly ISheetSlabWire[];
-  readonly verticals: string | null;
-  readonly vertical_gaps: readonly ISheetVerticalGapWire[];
-}
-
-interface ISheetVerticalWire {
-  readonly id: string;
-  readonly height_mm: number;
-  readonly polygons_m: readonly Rings[];
-}
-
-interface ISheetOmittedWire {
-  readonly count: number;
-  readonly volume_m3: number;
-  readonly without_volume: number;
-}
-
-export interface ISheetBuildingWire {
-  readonly revision_id: string;
-  readonly job_id: string;
-  readonly note: string;
-  readonly grid_release_id: string | null;
-  readonly views_total: number;
-  readonly views_seated: number;
-  readonly views: readonly ISheetViewWire[];
-  readonly floors: readonly ISheetFloorWire[];
-  readonly shapes_m: Readonly<Record<string, readonly Rings[]>>;
-  readonly verticals_m: Readonly<Record<string, readonly ISheetVerticalWire[]>>;
-  readonly excluded: Readonly<Record<string, readonly string[]>>;
-  readonly slabs_m3: number;
-  readonly verticals_m3: number;
-  readonly volume_gap_m3: number;
-  readonly omitted_zones: ISheetOmittedWire;
-  readonly omitted_beams: ISheetOmittedWire;
-  readonly omitted_capitals: ISheetOmittedWire;
-}
+/** Поля ответа, которые нужны странице: происхождение модели она не показывает. */
+export type ISheetBuildingWire = Pick<
+  CadSheetBuildingRead,
+  | 'revision_id'
+  | 'job_id'
+  | 'note'
+  | 'grid_release_id'
+  | 'views_total'
+  | 'views_seated'
+  | 'views'
+  | 'floors'
+  | 'shapes_m'
+  | 'verticals_m'
+  | 'excluded'
+  | 'slabs_m3'
+  | 'verticals_m3'
+  | 'volume_gap_m3'
+  | 'omitted_zones'
+  | 'omitted_beams'
+  | 'omitted_capitals'
+>;
 
 /* ------------------------------------------------------------------ то, с чем работает страница */
 
@@ -245,7 +203,7 @@ export const toSheetVolume = (wire: ISheetBuildingWire): ISheetVolume => {
   const drawn = new Set(storeys.map((storey) => storey.view));
   const omission = (
     kind: ISheetOmission['kind'],
-    { count, volume_m3, without_volume }: ISheetOmittedWire,
+    { count, volume_m3, without_volume }: CadSheetOmittedRead,
   ): ISheetOmission => ({ kind, count, volumeM3: volume_m3, withoutVolume: without_volume });
   return {
     revisionId: wire.revision_id,
@@ -287,8 +245,7 @@ const requestSheetBuilding = async (
   signal: AbortSignal,
 ): Promise<ISheetBuildingWire> =>
   unwrap(
-    await client.get<{ 200: ISheetBuildingWire }, unknown, true>({
-      url: '/api/v1/projects/{project_id}/cad/building3d/masks/sheets',
+    await readCadSheetBuilding({
       path: { project_id: projectId },
       query: { revision_id: revisionId },
       throwOnError: true,

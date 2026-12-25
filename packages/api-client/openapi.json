@@ -4178,12 +4178,25 @@
         "type": "object"
       },
       "CadBuilding3dWallRead": {
-        "description": "Конструкция этажа для общего вида: внешнее кольцо в целых мм системы DXF, без отверстий.",
+        "description": "Конструкция этажа для общего вида: кольца в целых мм системы DXF.",
         "properties": {
           "height_pending": {
             "default": false,
             "title": "Height Pending",
             "type": "boolean"
+          },
+          "holes": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Holes",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -11991,6 +12004,166 @@
         "title": "CadMepRoutesCreate",
         "type": "object"
       },
+      "CadModelIfcFileRead": {
+        "description": "Готовый файл: задание, которое его записало, и отчёт.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/CadModelIfcReport"
+          }
+        },
+        "required": [
+          "job_id",
+          "created_at",
+          "report"
+        ],
+        "title": "CadModelIfcFileRead",
+        "type": "object"
+      },
+      "CadModelIfcRead": {
+        "description": "Последняя выгрузка проекта и последний готовый файл (он может быть от прежней выгрузки).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadModelIfcFileRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "created_at",
+          "error_message",
+          "file"
+        ],
+        "title": "CadModelIfcRead",
+        "type": "object"
+      },
+      "CadModelIfcReport": {
+        "description": "Отчёт выгрузки: по нему видно, насколько файл полон.",
+        "properties": {
+          "elements": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Elements",
+            "type": "object"
+          },
+          "floors_exported": {
+            "title": "Floors Exported",
+            "type": "integer"
+          },
+          "floors_total": {
+            "title": "Floors Total",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/CadModelIfcSkippedRead"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "unmapped_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmapped Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "floors_total",
+          "floors_exported",
+          "elements",
+          "size",
+          "sha256"
+        ],
+        "title": "CadModelIfcReport",
+        "type": "object"
+      },
+      "CadModelIfcSkippedRead": {
+        "description": "Что не вошло в файл: этаж целиком или часть его конструкций, с причиной.",
+        "properties": {
+          "building": {
+            "title": "Building",
+            "type": "string"
+          },
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
+          "floor": {
+            "title": "Floor",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "building",
+          "floor",
+          "reason"
+        ],
+        "title": "CadModelIfcSkippedRead",
+        "type": "object"
+      },
       "CadMonolithAxesRead": {
         "description": "Координатная сетка осей листа для наложения на Canvas2D.",
         "properties": {
@@ -18270,6 +18443,280 @@
         "title": "CadSectionCheckRead",
         "type": "object"
       },
+      "CadSheetBuildingRead": {
+        "description": "Черновая 3D-модель одного тома по маскам КР. Корпус не назначается.",
+        "properties": {
+          "accepted": {
+            "const": false,
+            "default": false,
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "excluded": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Excluded",
+            "type": "object"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/CadSheetFloorRead"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "generator_version": {
+            "title": "Generator Version",
+            "type": "string"
+          },
+          "grid_release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Выпуск базы, чья сетка — система `building`. Тома с разным выпуском вместе не показывать; null — сетки нет, все виды `volume`",
+            "title": "Grid Release Id"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "masks_sha256": {
+            "title": "Masks Sha256",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "omitted_beams": {
+            "$ref": "#/components/schemas/CadSheetOmittedRead"
+          },
+          "omitted_capitals": {
+            "$ref": "#/components/schemas/CadSheetOmittedRead"
+          },
+          "omitted_zones": {
+            "$ref": "#/components/schemas/CadSheetOmittedRead",
+            "description": "Участки плит другой толщины"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Опорный вид системы `volume`; без отметки его нет в `views`. null — все посаженные виды на сетке здания",
+            "title": "Reference"
+          },
+          "residual_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Худшая невязка осей посаженных видов",
+            "title": "Residual Mm"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "shapes_m": {
+            "additionalProperties": {
+              "items": {
+                "items": {
+                  "items": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Shapes M",
+            "type": "object"
+          },
+          "slabs_m3": {
+            "title": "Slabs M3",
+            "type": "number"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "verticals_m": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/CadSheetVerticalRead"
+              },
+              "type": "array"
+            },
+            "title": "Verticals M",
+            "type": "object"
+          },
+          "verticals_m3": {
+            "title": "Verticals M3",
+            "type": "number"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/CadSheetViewRead"
+            },
+            "title": "Views",
+            "type": "array"
+          },
+          "views_seated": {
+            "title": "Views Seated",
+            "type": "integer"
+          },
+          "views_total": {
+            "description": "Все схемы тома: посаженные, непосаженные и без масок. Схема без масок и непостроенная рамка одного листа движком не связаны и могут считаться дважды",
+            "title": "Views Total",
+            "type": "integer"
+          },
+          "volume_gap_m3": {
+            "description": "Сумма известных `vertical_gaps` этажей",
+            "title": "Volume Gap M3",
+            "type": "number"
+          }
+        },
+        "required": [
+          "revision_id",
+          "job_id",
+          "document_id",
+          "filename",
+          "source_sha256",
+          "masks_sha256",
+          "generator_version",
+          "note",
+          "grid_release_id",
+          "views_total",
+          "views_seated",
+          "reference",
+          "residual_mm",
+          "views",
+          "floors",
+          "shapes_m",
+          "verticals_m",
+          "excluded",
+          "slabs_m3",
+          "verticals_m3",
+          "volume_gap_m3",
+          "omitted_zones",
+          "omitted_beams",
+          "omitted_capitals"
+        ],
+        "title": "CadSheetBuildingRead",
+        "type": "object"
+      },
+      "CadSheetFloorRead": {
+        "description": "Один этаж вида: плиты и вертикали, идущие от отметки `top_mm` вверх.",
+        "properties": {
+          "floor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Номер из заголовка; нет однозначного — null",
+            "title": "Floor"
+          },
+          "frame": {
+            "description": "Система координат тел этажа, как у его вида",
+            "enum": [
+              "building",
+              "volume"
+            ],
+            "title": "Frame",
+            "type": "string"
+          },
+          "slabs": {
+            "items": {
+              "$ref": "#/components/schemas/CadSheetSlabRead"
+            },
+            "title": "Slabs",
+            "type": "array"
+          },
+          "top_mm": {
+            "title": "Top Mm",
+            "type": "integer"
+          },
+          "vertical_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/CadSheetVerticalGapRead"
+            },
+            "title": "Vertical Gaps",
+            "type": "array"
+          },
+          "verticals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ключ `verticals_m`",
+            "title": "Verticals"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "frame",
+          "floor",
+          "top_mm",
+          "slabs",
+          "verticals",
+          "vertical_gaps"
+        ],
+        "title": "CadSheetFloorRead",
+        "type": "object"
+      },
       "CadSheetFloorTitle": {
         "description": "Заголовок плана листа из текста PDF: корпус, секция, этажи (cad_walls v1.5).\n\nОдин тип и для разбора `walls.json` (этажи там числа), и для ответов API (этажи строками).",
         "properties": {
@@ -18505,6 +18952,32 @@
         "title": "CadSheetLevelsWrite",
         "type": "object"
       },
+      "CadSheetOmittedRead": {
+        "description": "Что есть на листах, а телами не нарисовано.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "volume_m3": {
+            "description": "Без повторов; у участка — разница с его плитой, бывает < 0",
+            "title": "Volume M3",
+            "type": "number"
+          },
+          "without_volume": {
+            "description": "Сколько из `count` без объёма: движок его не определил",
+            "title": "Without Volume",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "volume_m3",
+          "without_volume"
+        ],
+        "title": "CadSheetOmittedRead",
+        "type": "object"
+      },
       "CadSheetRisersOut": {
         "properties": {
           "page_index": {
@@ -18567,6 +19040,215 @@
           "risers"
         ],
         "title": "CadSheetRisersPut",
+        "type": "object"
+      },
+      "CadSheetSlabRead": {
+        "properties": {
+          "area_m2": {
+            "title": "Area M2",
+            "type": "number"
+          },
+          "holes": {
+            "title": "Holes",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "slab",
+              "foundation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "repeated_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Посчитано на более раннем листе: в `volume_m3` не входит, контур целый",
+            "title": "Repeated M2"
+          },
+          "shape": {
+            "description": "Ключ `shapes_m`",
+            "title": "Shape",
+            "type": "string"
+          },
+          "thickness_mm": {
+            "title": "Thickness Mm",
+            "type": "integer"
+          },
+          "top_mm": {
+            "title": "Top Mm",
+            "type": "integer"
+          },
+          "volume_m3": {
+            "title": "Volume M3",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shape",
+          "kind",
+          "top_mm",
+          "thickness_mm",
+          "area_m2",
+          "volume_m3",
+          "holes"
+        ],
+        "title": "CadSheetSlabRead",
+        "type": "object"
+      },
+      "CadSheetVerticalGapRead": {
+        "description": "Вертикали этажа, поставленные ниже, чем на чертеже.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "volume_gap_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Подтверждённый, но не поставленный объём; null — высоты нет, объём неизвестен",
+            "title": "Volume Gap M3"
+          }
+        },
+        "required": [
+          "reason",
+          "count",
+          "volume_gap_m3"
+        ],
+        "title": "CadSheetVerticalGapRead",
+        "type": "object"
+      },
+      "CadSheetVerticalRead": {
+        "properties": {
+          "height_mm": {
+            "title": "Height Mm",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "polygons_m": {
+            "items": {
+              "items": {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Polygons M",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "polygons_m",
+          "height_mm"
+        ],
+        "title": "CadSheetVerticalRead",
+        "type": "object"
+      },
+      "CadSheetViewRead": {
+        "description": "Вид, посаженный на общие оси.",
+        "properties": {
+          "common_axes": {
+            "description": "Согласные марки осей по X и по Y",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Common Axes",
+            "type": "array"
+          },
+          "frame": {
+            "description": "`building` — на сетке здания, `volume` — на опорном виде тома: координаты разных систем, вместе не показывать",
+            "enum": [
+              "building",
+              "volume"
+            ],
+            "title": "Frame",
+            "type": "string"
+          },
+          "frame_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Почему вид не на сетке здания, через какие виды посажен, какие марки спорят",
+            "title": "Frame Note"
+          },
+          "residual_mm": {
+            "title": "Residual Mm",
+            "type": "number"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "title",
+          "common_axes",
+          "residual_mm",
+          "frame",
+          "frame_note"
+        ],
+        "title": "CadSheetViewRead",
         "type": "object"
       },
       "CadSheetVolumeGapRead": {
@@ -20293,6 +20975,53 @@
         "title": "CadStairRead",
         "type": "object"
       },
+      "CadStyleHatchSample": {
+        "additionalProperties": false,
+        "description": "Рисунок штриховки образца: краска, доли длины по направлениям 0, 15, … 165° и плотность.",
+        "properties": {
+          "density_per_pt": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Density Per Pt",
+            "type": "number"
+          },
+          "directions": {
+            "items": {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 12,
+            "minItems": 12,
+            "title": "Directions",
+            "type": "array"
+          },
+          "gray": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Gray",
+            "type": "number"
+          },
+          "negative": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative"
+          }
+        },
+        "required": [
+          "gray",
+          "directions",
+          "density_per_pt"
+        ],
+        "title": "CadStyleHatchSample",
+        "type": "object"
+      },
       "CadStyleHatchSignature": {
         "additionalProperties": false,
         "description": "Подпись штриховки монолита: цвет RGB (0..1), перо, угол и шаг в pt.",
@@ -20316,11 +21045,13 @@
           },
           "pen": {
             "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
             "title": "Pen",
             "type": "number"
           },
           "pitch_pt": {
             "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
             "title": "Pitch Pt",
             "type": "number"
           }
@@ -20632,6 +21363,17 @@
             "title": "Concrete Hatch Gray",
             "type": "array"
           },
+          "concrete_hatch_pattern_marks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concrete Hatch Pattern Marks"
+          },
           "concrete_hatch_signatures": {
             "items": {
               "$ref": "#/components/schemas/CadStyleHatchSignature"
@@ -20657,6 +21399,19 @@
           "masonry_acceptance": {
             "$ref": "#/components/schemas/CadStyleMasonryAcceptance"
           },
+          "masonry_face_min_pen_pt": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masonry Face Min Pen Pt"
+          },
           "masonry_hatch_gray": {
             "items": {
               "maximum": 1.0,
@@ -20666,6 +21421,36 @@
             "maxItems": 16,
             "title": "Masonry Hatch Gray",
             "type": "array"
+          },
+          "masonry_hatch_samples": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CadStyleHatchSample"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masonry Hatch Samples"
+          },
+          "masonry_speckle_signatures": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CadStyleSpeckleSignature"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masonry Speckle Signatures"
           },
           "monolith_fill_gray": {
             "items": {
@@ -20860,6 +21645,42 @@
           "mm_per_pt"
         ],
         "title": "CadStyleSamplesSource",
+        "type": "object"
+      },
+      "CadStyleSpeckleSignature": {
+        "additionalProperties": false,
+        "description": "Подпись точечного крапа кладки: цвет RGB (0..1), перо в pt и число точек на кв. pt.",
+        "properties": {
+          "color": {
+            "items": {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Color",
+            "type": "array"
+          },
+          "dots_per_pt2": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Dots Per Pt2",
+            "type": "number"
+          },
+          "pen": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Pen",
+            "type": "number"
+          }
+        },
+        "required": [
+          "color",
+          "pen",
+          "dots_per_pt2"
+        ],
+        "title": "CadStyleSpeckleSignature",
         "type": "object"
       },
       "CadStyleVersionBrief": {
@@ -38165,7 +38986,8 @@
           "sheet_register_extract",
           "plan_align",
           "tender_base_release",
-          "project_volumes"
+          "project_volumes",
+          "cad_model_ifc"
         ],
         "title": "JobType",
         "type": "string"
@@ -58012,6 +58834,152 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/cad/building3d/ifc": {
+      "get": {
+        "operationId": "read_cad_model_ifc",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CadModelIfcRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Cad Model Ifc"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Последняя выгрузка модели «Здания» в IFC: состояние и отчёт",
+        "tags": [
+          "cad-model-ifc"
+        ]
+      },
+      "post": {
+        "operationId": "create_cad_model_ifc",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadModelIfcRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Поставить выгрузку модели «Здания» в IFC; активное задание возвращается",
+        "tags": [
+          "cad-model-ifc"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/building3d/ifc/{job_id}/file": {
+      "get": {
+        "operationId": "download_cad_model_ifc",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-step": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "IFC4"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Файл IFC готовой выгрузки",
+        "tags": [
+          "cad-model-ifc"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/cad/building3d/masks": {
       "get": {
         "operationId": "read_cad_building_masks",
@@ -58272,6 +59240,59 @@
           }
         },
         "summary": "Перестроить высоты пробной сборки или отменить правку уровня",
+        "tags": [
+          "cad-building3d"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/building3d/masks/sheets": {
+      "get": {
+        "operationId": "read_cad_sheet_building",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadSheetBuildingRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Черновая 3D-модель тома по маскам КР: плиты и вертикали по этажам",
         "tags": [
           "cad-building3d"
         ]

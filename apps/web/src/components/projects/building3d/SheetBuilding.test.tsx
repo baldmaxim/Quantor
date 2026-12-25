@@ -51,6 +51,8 @@ const model = (id: string, frame: SheetFrame = 'building'): ISheetBuildingWire =
       title: 'Плита на отм. +3,000',
       frame,
       frame_note: frame === 'volume' ? 'Марки осей только по одной стороне' : null,
+      common_axes: [2, 2],
+      residual_mm: 0,
     },
   ],
   floors: [
@@ -67,6 +69,7 @@ const model = (id: string, frame: SheetFrame = 'building'): ISheetBuildingWire =
           thickness_mm: 200,
           area_m2: 100,
           volume_m3: 20,
+          holes: 0,
         },
       ],
       verticals: null,
