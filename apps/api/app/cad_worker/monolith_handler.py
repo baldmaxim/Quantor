@@ -25,6 +25,7 @@ import shutil
 import tempfile
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Final
@@ -630,6 +631,36 @@ def _effective_pages(
         return pages
     plan_pages = sorted(p for p, ctx in region_contexts.items() if ctx.plan_regions_norm)
     return plan_pages or None
+
+
+def _divided_regions(
+    document: MonolithPagesFile, regions: Mapping[int, list[list[float]]]
+) -> dict[int, list[list[float]]]:
+    """Листы, где движок разделил общую рамку нескольких планов на колонки.
+
+    Замена рамки принимается, только если колонки закрывают её целиком и без наложений. Иначе
+    рамки остаются прежними, и несовпадение находит сверка осей.
+    """
+    result: dict[int, list[list[float]]] = {}
+    for page in document.pages:
+        whole = regions.get(page.page, [])
+        views = [view.bounds_norm for view in page.diagnostics.region_candidates]
+        if len(views) <= len(whole):
+            continue
+        rest = iter(views)
+        for left, top, right, bottom in whole:
+            edge = left
+            while edge < right:
+                part = next(rest, None)
+                if part is None or part[:2] != [edge, top] or part[2] <= edge or part[3] != bottom:
+                    break
+                edge = part[2]
+            if edge != right:
+                break
+        else:
+            if next(rest, None) is None:
+                result[page.page] = views
+    return result
 
 
 def _check_region_axes(
@@ -1727,6 +1758,12 @@ async def execute_cad_monolith(
                 roi_files, roi_document = _verified_output(
                     roi_out, roi_pages, job.payload.get("generator_version")
                 )
+                divided = _divided_regions(roi_document, region_pages)
+                region_pages |= divided
+                region_contexts |= {
+                    n: replace(region_contexts[n], plan_regions_norm=views)
+                    for n, views in divided.items()
+                }
                 supported_pages = _check_region_axes(roi_document, region_pages)
                 multi_grid_pages = [
                     p.page
