@@ -136,6 +136,34 @@ def volume_grid(sheets: Iterable[tuple[Mapping[str, object], float]]) -> Grid:
     return grid
 
 
+def linked_grid(grid: Grid, sheets: Iterable[tuple[Mapping[str, object], float]]) -> Grid:
+    """Сетка, продолженная листами другого тома: каждый садится на уже известные марки.
+
+    Нормаль новой марки берётся из посадки: ряд `x_pt` соседа бывает рядом `y_pt` своей сетки.
+    """
+    wide, rest, size = dict(grid), list(sheets), 0
+    while size != len(wide):
+        size = len(wide)
+        for item in list(rest):
+            axes, k = item
+            if (place := seat(axes, wide, k)) is None:
+                continue
+            rest.remove(item)
+            swap = axes.get("rotation_deg") == 90
+            for name in ("x_pt", "y_pt"):
+                first = (name == "x_pt") != swap
+                nx, ny = (place[0] / k, place[2] / k) if first else (place[1] / k, place[3] / k)
+                # У марок одного ряда нормаль одна и та же, знак — как у основных осей сетки.
+                sign = -1.0 if nx + ny < 0 else 1.0
+                nx, ny = sign * nx, sign * ny
+                for label, value in _axis(axes, name).items():
+                    x, y = (value, 0.0) if first else (0.0, value)
+                    px = place[0] * x + place[1] * y + place[4]
+                    py = place[2] * x + place[3] * y + place[5]
+                    wide.setdefault(_norm(label), (nx, ny, nx * px + ny * py))
+    return wide
+
+
 def centre_line(band: Sequence[Sequence[Sequence[float]]]) -> Polygon | None:
     """Область внутри спорного края: полоса сужается обратно до своей средней линии."""
     outer = Polygon(band[0]).buffer(0).buffer(-_BAND_PT, join_style="mitre")
@@ -222,6 +250,55 @@ def page_views(
     return found
 
 
+def common_marks(
+    axes: Mapping[str, object], grid: Grid, place: Affine | None = None
+) -> tuple[int, int, float]:
+    """Сколько марок листа знает сетка в каждом ряду и их наибольшая невязка, мм.
+
+    С посадкой считаются только марки в пределах допуска: остальные она отбросила.
+    """
+    swap = axes.get("rotation_deg") == 90
+    counts, worst = [0, 0], 0.0
+    for row, name in enumerate(("x_pt", "y_pt")):
+        for label, value in _axis(axes, name).items():
+            known = grid.get(_norm(label))
+            if known is None:
+                continue
+            if place is not None:
+                x, y = (value, 0.0) if (name == "x_pt") != swap else (0.0, value)
+                px = place[0] * x + place[1] * y + place[4]
+                py = place[2] * x + place[3] * y + place[5]
+                residual = abs(known[0] * px + known[1] * py - known[2])
+                if residual > _AXIS_TOL_MM:
+                    continue
+                worst = max(worst, residual)
+            counts[row] += 1
+    return counts[0], counts[1], worst
+
+
+def sheet_of(
+    volume: str,
+    page: int,
+    view: int | None,
+    order: int,
+    elements: Sequence[Mapping[str, object]],
+    place: Affine,
+    levels_mm: Sequence[float] = (),
+) -> Sheet:
+    """Посаженный лист или вид из его элементов."""
+    return Sheet(
+        volume=volume,
+        page=page,
+        view=view,
+        order=order,
+        levels_mm=tuple(levels_mm),
+        plates=outline(_shapes(elements, _PLATES, place)),
+        disputed=tuple((name, affine_transform(g, place)) for name, g in _disputed(elements)),
+        walls=tuple(_shapes(elements, _WALLS, place)),
+        place=place,
+    )
+
+
 def load_volume(
     volume: str,
     pages: Iterable[Mapping[str, object]],
@@ -237,18 +314,6 @@ def load_volume(
         if place is None:
             continue
         number = int(str(page["page"]))
-        disputed = [(name, affine_transform(g, place)) for name, g in _disputed(elements)]
-        sheets.append(
-            Sheet(
-                volume=volume,
-                page=number,
-                view=view,
-                order=order,
-                levels_mm=tuple((levels_mm or {}).get(str(number), ())),
-                plates=outline(_shapes(elements, _PLATES, place)),
-                disputed=tuple(disputed),
-                walls=tuple(_shapes(elements, _WALLS, place)),
-                place=place,
-            )
-        )
+        levels = (levels_mm or {}).get(str(number), ())
+        sheets.append(sheet_of(volume, number, view, order, elements, place, levels))
     return sheets

@@ -1388,6 +1388,8 @@ def main() -> None:
     # Решение владельца: неподтверждённый край в объём не входит. Без аргумента край,
     # который подтвердили соседние листы, остаётся спорным, рядом пишется основание.
     parser.add_argument("--accept-supported-edges", action="store_true")
+    # Маски других томов: край, совпавший с их принятой плитой, подтверждён.
+    parser.add_argument("--neighbour-masks", type=Path, action="append", default=[])
     args = parser.parse_args()
     sys.path[:0] = [
         str(Path(__file__).resolve().parent),
@@ -1699,6 +1701,22 @@ def main() -> None:
             ev["tops_mm"][str(c.floor)] = c.top
             ev.update(source="section", section=proof)
         add_plan_views(pdf, list(pages.values()), _lines_of)
+        # Только здесь есть виды с заголовком и отметки их плит.
+        if args.neighbour_masks:
+            from monolith_edge_neighbours import confirm, read_neighbours
+
+            rows = confirm(
+                pdf,
+                params,
+                pages,
+                read_neighbours(args.neighbour_masks),
+                accepted=args.accept_supported_edges,
+                kept=protected,
+                pdf_sha256=digest,
+            )
+            if any(row["accepted"] for row in rows):
+                # Сведения вида ссылались на спорный край, а его заменила плита.
+                add_plan_views(pdf, list(pages.values()), _lines_of)
     masks["sections"] = sections
     masks["pages"] = list(pages.values())
     args.out.write_text(

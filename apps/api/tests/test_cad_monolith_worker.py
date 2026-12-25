@@ -1085,6 +1085,9 @@ def path(flag):
     return pathlib.Path(sys.argv[sys.argv.index(flag)+1])
 assert '--axes' not in sys.argv and str(path('--line-pages')) == '1'
 assert path('--line-scales').name == 'axis_scales'
+masks = [b for a, b in zip(sys.argv, sys.argv[1:]) if a == '--neighbour-masks']
+seen = [hashlib.sha256(pathlib.Path(m).read_bytes()).hexdigest() for m in masks]
+pathlib.Path(__file__).with_name('neighbours.json').write_text(json.dumps(seen))
 data = json.loads(path('--masks').read_bytes())
 data['pages'][0] = page
 data['source'] = {'pdf_sha256': hashlib.sha256(path('--pdf').read_bytes()).hexdigest()}
@@ -1268,6 +1271,13 @@ path('--out').write_text(json.dumps(data))
         )
         other = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
         assert other.status is JobStatus.SUCCEEDED, other.error_message
+        # Второй том получил опубликованные маски первого; первому соседей ещё не было.
+        assert result["neighbour_masks"] == []
+        first_sha = result["monolith_pages_sha256"]
+        assert json.loads((tmp_path / "neighbours.json").read_bytes()) == [first_sha]
+        assert cad_service.result_of(other)["neighbour_masks"] == [
+            {"revision_id": revision, "job_id": str(job.id), "sha256": first_sha}
+        ]
         response = (await api.get(url)).json()
         assert not response["assembly_holds"]
         (assembly,) = response["assemblies"]
@@ -1340,6 +1350,7 @@ import hashlib, json, pathlib, sys
 def path(flag):
     return pathlib.Path(sys.argv[sys.argv.index(flag)+1])
 assert sys.flags.isolated
+assert "--accept-supported-edges" in sys.argv
 data = json.loads(path("--masks").read_bytes())
 data["source"] = {"pdf_sha256": hashlib.sha256(path("--pdf").read_bytes()).hexdigest()}
 params = json.loads(path("--params").read_bytes())
