@@ -144,11 +144,13 @@ jobs:
           set -o pipefail
           python ../../scripts/ci_test_shard.py ${{ matrix.shard }} 8 > shard.txt
           test -s shard.txt
-          xargs -a shard.txt pytest -q -rs --durations=15 2>&1 | tee pytest.log
+          xargs -a shard.txt pytest -q -rs --durations=15 --junitxml=junit.xml 2>&1 | tee pytest.log
           if grep -q "PostgreSQL недоступен" pytest.log; then
             echo "::error::Тесты базы данных пропущены — база в CI недоступна"
             exit 1
           fi
+      - name: Время по файлам
+        run: python ../../scripts/ci_test_shard.py times junit.xml
 
   vision:
     name: ML-контур, датасет и лицензии
