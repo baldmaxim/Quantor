@@ -144,7 +144,8 @@ PlanSwift GT → малая сегментация / SAM 2 / Qwen3-VL + Unsloth 
 - Пользовательские архивы недоверенные: защита от path traversal и zip-бомб обязательна.
 - `crop_url` из legacy-пакета сервер **не загружает** никогда.
 - Контракт API один — OpenAPI. Ручные TypeScript-DTO запрещены.
-- Тяжёлые зависимости просмотрщика (`pdfjs-dist`, WebGL) грузятся только на маршруте рабочей области.
+- Тяжёлые зависимости просмотрщика (`pdfjs-dist`, WebGL) грузятся только на маршруте рабочей области; исключение — фрагмент листа
+  на «Замечаниях» ([ADR-0070](docs/adr/0070-fragment-lista-na-zamechaniyah.md)).
 - Панорамирование и зум не проходят через состояние React ([ADR-0004](docs/adr/0004-arhitektura-prosmotrshchika.md)).
 - Бизнес-логика не зависит от имени конкретной модели ([ADR-0006](docs/adr/0006-shlyuz-modelej.md)).
 - Флаг пилотной возможности проверяется и интерфейсом, и сервером ([ADR-0023](docs/adr/0023-pilotnyj-flag-zakryvaet-vozmozhnost-na-servere.md)).

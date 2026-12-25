@@ -21,6 +21,9 @@ export const reviewDocumentIds = (
   return [...waiting].sort((a, b) => place(a) - place(b));
 };
 
+/** Маски, которые человек ещё не принял: `ready` значит только «движок построил без замечаний». */
+const UNREVIEWED_MASKS: ReadonlySet<string> = new Set(['ready', 'needs_review']);
+
 /** Листы ревизии с масками КР и их статус. Масок у ревизии может не быть вовсе - это не ошибка. */
 const maskStatuses = async (
   projectId: string,
@@ -89,7 +92,7 @@ export const findNextReviewHref = async (
     }
     const pages = [
       ...waiting.map((sheet) => sheet.page_index),
-      ...[...masks].filter(([, status]) => status === 'needs_review').map(([page]) => page),
+      ...[...masks].filter(([, status]) => UNREVIEWED_MASKS.has(status)).map(([page]) => page),
     ];
     if (!held && pages.length > 0) held = { revision, pageIndex: Math.min(...pages) };
   }
