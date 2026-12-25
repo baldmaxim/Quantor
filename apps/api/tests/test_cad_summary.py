@@ -490,14 +490,15 @@ async def test_summary_includes_kr_monolith_sheets_per_document(
 
         body = (await api.get(summary_url(project_id))).json()
         assert body["sheets_total"] == 3
-        assert body["sheets_done"] == 2
-        assert body["sheets_review"] == 1
+        # Маски без замечаний движка (`ready`) ждут человека наравне с `needs_review`.
+        assert body["sheets_done"] == 1
+        assert body["sheets_review"] == 2
         assert body["documents"] == [
             {
                 "document_id": str(kr.document_id),
                 "sheets_total": 3,
-                "sheets_done": 2,
-                "sheets_review": 1,
+                "sheets_done": 1,
+                "sheets_review": 2,
                 "sheets_running": 0,
                 "sheets_failed": 0,
                 "sheets_idle": 0,

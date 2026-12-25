@@ -26,9 +26,10 @@ _NOT_READY: Final = (GeometryStatus.PENDING, GeometryStatus.EXTRACTING, Geometry
 
 
 def _monolith_sheet_state(mask_status: str) -> SheetState:
-    if mask_status in ("ready", "approved"):
+    if mask_status == "approved":
         return "done"
-    if mask_status == "needs_review":
+    # `ready` - движок построил маски без замечаний, но человек их ещё не принял.
+    if mask_status in ("ready", "needs_review"):
         return "review"
     if mask_status == "pending":
         return "running"
