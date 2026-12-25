@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CadPipelineSheetRead } from '@quantor/api-client';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, useSyncExternalStore, type FC, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Queries from '@/lib/queries';
 
 import { CadDraftsContext, useCadDraft } from '@/components/workspace/cad/cad-drafts';
@@ -27,8 +27,10 @@ const mocks = vi.hoisted(() => ({
   documentName: null as string | null,
   pipelineSheets: [] as CadPipelineSheetRead[],
   pipelineSheet: null as CadPipelineSheetRead | null,
+  pipelineSteps: [] as { readonly state: string }[],
   pipelinePending: false,
   pipelineError: false,
+  approval: null as null | { pending: boolean; reviewed: boolean },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -120,12 +122,13 @@ vi.mock('@/components/workspace/WorkspaceShell', () => ({
 }));
 vi.mock('@/components/workspace/cad/FloorCheck', () => ({ useFloorCheck: () => null }));
 vi.mock('@/components/workspace/cad/useSheetApproval', () => ({
-  useSheetApproval: () => ({ pending: false }),
+  useSheetApproval: () => mocks.approval,
 }));
 vi.mock('@/components/workspace/cad/useWorkspaceCadPipeline', () => ({
   useWorkspaceCadPipeline: () => ({
     sheets: mocks.pipelineSheets,
     sheet: mocks.pipelineSheet,
+    steps: mocks.pipelineSteps,
     isPending: mocks.pipelinePending,
     isError: mocks.pipelineError,
     startAutoZones: vi.fn(),
@@ -134,8 +137,17 @@ vi.mock('@/components/workspace/cad/useWorkspaceCadPipeline', () => ({
   }),
 }));
 vi.mock('@/components/workspace/cad/WorkspacePipelineBadge', () => ({
-  WorkspacePipelineBadge: ({ canEdit }: { canEdit: boolean }) => (
-    <p>обработка: {canEdit ? 'запуски' : 'чтение'}</p>
+  WorkspacePipelineBadge: ({
+    canEdit,
+    acceptShown,
+  }: {
+    canEdit: boolean;
+    acceptShown: boolean;
+  }) => (
+    <>
+      <p>обработка: {canEdit ? 'запуски' : 'чтение'}</p>
+      <p>кнопка «Принять» рядом: {acceptShown ? 'да' : 'нет'}</p>
+    </>
   ),
 }));
 vi.mock('@/components/workspace/cad/WorkspaceCadBar', () => ({
@@ -146,7 +158,7 @@ vi.mock('@/components/workspace/cad/WorkspaceCadBar', () => ({
     actions,
   }: {
     editMode: IEditModeToggleProps | null;
-    approval: { canApprove?: boolean };
+    approval: { canApprove?: boolean } | null;
     lead: ReactNode;
     actions: ReactNode;
   }) => (
@@ -154,7 +166,7 @@ vi.mock('@/components/workspace/cad/WorkspaceCadBar', () => ({
       {lead}
       {actions}
       {editMode && <EditModeToggle {...editMode} />}
-      <p>одобрение: {approval.canApprove ? 'есть' : 'нет'}</p>
+      <p>одобрение: {approval?.canApprove ? 'есть' : 'нет'}</p>
     </div>
   ),
 }));
@@ -196,8 +208,10 @@ const CAD = {
     },
     zones: { drawing: false, shapeEdit: null, saving: false },
     constructions: null,
+    viewLoading: false,
+    monolith: null as unknown,
   },
-  bar: {},
+  bar: {} as object | null,
   left: null,
   painter: null,
   pageOpacity: 1,
@@ -251,6 +265,31 @@ const click = (x: number, y: number) => {
   fireEvent.pointerDown(viewport, at);
   fireEvent.pointerUp(viewport, at);
 };
+
+const UNREVIEWED = { pending: false, reviewed: false };
+
+/** Узкий экран: `matches` меняется, как при повороте планшета. */
+const stubWidth = (initial: boolean) => {
+  let matches = initial;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return matches;
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  return (next: boolean) =>
+    act(() => {
+      matches = next;
+      for (const listener of listeners) listener();
+    });
+};
+
+beforeEach(() => {
+  mocks.approval = UNREVIEWED;
+});
+afterEach(() => vi.unstubAllGlobals());
 
 const SHEET_PATHS: readonly (readonly [string, () => void])[] = [
   ['стрелка «Следующий лист»', () => fireEvent.click(button('Следующий лист'))],
@@ -611,5 +650,208 @@ describe('рабочая область: строка листа, разделы
     mount();
     expect(useWorkspaceStore.getState().mode).toBe(screenParam);
     expect(query().get('screen')).toBe(screenParam);
+  });
+});
+
+describe('ссылка «Новое на листе»', () => {
+  const LINK = 'revision=r1&page=1&tab=cad&side=remarks&new=remark';
+  const pane = () => useWorkspaceStore.getState().compactPane;
+  const flag = () => new URLSearchParams(mocks.url).get('new');
+  const mark = { marking: false, markDisabledReason: null, draft: null, onMarkingChange: vi.fn() };
+
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    mark.onMarkingChange.mockReset();
+    mocks.permissions = ['cad.remark'];
+    mocks.url = LINK;
+    mocks.replace.mockReset().mockImplementation(goTo);
+    CAD.side.view.remarks = mark;
+    CAD.bar = {};
+    useWorkspaceStore.setState({
+      mode: 'cad',
+      leftTab: 'documents',
+      compactPane: null,
+      rightCollapsed: false,
+    });
+  });
+  afterEach(() => {
+    CAD.side.view.remarks = null;
+    CAD.side.viewLoading = false;
+    CAD.side.monolith = null;
+    useWorkspaceStore.setState({ compactPane: null });
+  });
+
+  it('на узком открывает панель на «Замечаниях» один раз: листание и поворот её не возвращают', () => {
+    const resize = stubWidth(true);
+    mount();
+    expect(pane()).toBe('right');
+    expect(screen.getByText('раздел: remarks')).toBeInTheDocument();
+    expect(flag()).toBeNull();
+    expect(new URLSearchParams(mocks.url).get('side')).toBe('remarks');
+    // Участок человек отмечает сам: лист может оказаться не тем.
+    expect(mark.onMarkingChange).not.toHaveBeenCalled();
+
+    act(() => useWorkspaceStore.getState().setCompactPane(null));
+    fireEvent.click(button('Следующий лист'));
+    expect(page()).toBe('2');
+    resize(false);
+    resize(true);
+    expect(pane()).toBeNull();
+  });
+
+  it('ждёт данных листа; ушли с листа раньше - на другом панель не открывается', () => {
+    const resize = stubWidth(true);
+    CAD.side.viewLoading = true;
+    mount();
+    expect(pane()).toBeNull();
+    expect(flag()).toBe('remark');
+    fireEvent.click(button('Следующий лист'));
+    expect(flag()).toBeNull();
+    CAD.side.viewLoading = false;
+    resize(false);
+    resize(true);
+    expect(pane()).toBeNull();
+  });
+
+  it('данные пришли - панель открывается', () => {
+    stubWidth(true);
+    CAD.side.viewLoading = true;
+    mount();
+    CAD.side.viewLoading = false;
+    act(() => goTo(`?${mocks.url}&z=1`));
+    expect(pane()).toBe('right');
+    expect(flag()).toBeNull();
+  });
+
+  it('замену адреса затёрла другая: признак убирается повторно, закрытая панель не открывается', () => {
+    stubWidth(true);
+    mocks.replace.mockImplementation(() => undefined);
+    mount();
+    expect(pane()).toBe('right');
+    act(() => useWorkspaceStore.getState().setCompactPane(null));
+    mocks.replace.mockReset().mockImplementation(goTo);
+    act(() => goTo(`?${LINK}&screen=cad`));
+    expect(flag()).toBeNull();
+    expect(pane()).toBeNull();
+  });
+
+  it('на широком признак только убирается', () => {
+    stubWidth(false);
+    mount();
+    expect(flag()).toBeNull();
+    expect(pane()).toBeNull();
+    expect(screen.getByText('раздел: remarks')).toBeInTheDocument();
+  });
+
+  it('лист с масками КР: открыта «Проверка», комментарии там', () => {
+    stubWidth(true);
+    CAD.side.monolith = { sheet: { has_masks: true }, review: {} };
+    mount();
+    expect(pane()).toBe('right');
+    expect(screen.getByText('раздел: review')).toBeInTheDocument();
+  });
+});
+
+describe('луч над чертежом', () => {
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    mocks.permissions = ['document.upload'];
+    mocks.url = 'revision=r1&page=1&screen=cad';
+    mocks.replace.mockReset().mockImplementation(goTo);
+    CAD.bar = {};
+    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
+  });
+  afterEach(() => {
+    mocks.pipelineSteps = [];
+    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
+  });
+
+  it('идёт, пока лист обрабатывается; в «Правке» и в очереди его нет', () => {
+    mocks.pipelineSteps = [{ state: 'running' }];
+    mount();
+    expect(screen.getByTestId('scan-beam')).toBeInTheDocument();
+    fireEvent.click(button('Правка'));
+    expect(screen.queryByTestId('scan-beam')).toBeNull();
+    cleanup();
+    mocks.pipelineSteps = [{ state: 'queued' }, { state: 'done' }];
+    mount();
+    expect(screen.queryByTestId('scan-beam')).toBeNull();
+  });
+});
+
+describe('бейдж обработки: стоит ли рядом «Принять лист»', () => {
+  const beside = () => screen.getByText(/кнопка «Принять» рядом/).textContent?.split(': ')[1];
+
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    mocks.permissions = ['document.upload'];
+    mocks.url = 'revision=r1&page=1&screen=cad';
+    mocks.replace.mockReset().mockImplementation(goTo);
+    CAD.bar = {};
+    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
+  });
+  afterEach(() => useWorkspaceStore.setState({ mode: 'cad', compactPane: null }));
+
+  it('непроверенный вид, право есть - стоит; в «Правке» и в «Исходнике» - нет', () => {
+    mount();
+    expect(beside()).toBe('да');
+    fireEvent.click(button('Правка'));
+    expect(beside()).toBe('нет');
+    fireEvent.click(button('Готово'));
+    expect(beside()).toBe('да');
+    fireEvent.click(screen.getByRole('radio', { name: 'Исходник' }));
+    expect(beside()).toBe('нет');
+  });
+
+  it.each([
+    ['вид уже принят', () => void (mocks.approval = { pending: false, reviewed: true })],
+    ['решать нечего', () => void (mocks.approval = null)],
+    ['роль без права', () => void (mocks.permissions = [])],
+    ['строки листа нет', () => void (CAD.bar = null)],
+  ])('%s - не стоит', (_name, arrange) => {
+    arrange();
+    mount();
+    expect(beside()).toBe('нет');
+  });
+
+  it('на узком экране строки листа нет, пока открыта панель', () => {
+    stubWidth(true);
+    mount();
+    expect(beside()).toBe('да');
+    act(() => useWorkspaceStore.getState().openRight());
+    expect(beside()).toBe('нет');
+    act(() => useWorkspaceStore.getState().setCompactPane('left'));
+    expect(beside()).toBe('да');
+  });
+});
+
+describe('ссылка из ВОР: группа и раздел не переходят на другой лист', () => {
+  const GROUP = 'revision=r1&page=1&tabs=1%2C2&screen=cad&side=zones&group=finish%7Cwall';
+  const params = () => new URLSearchParams(mocks.url);
+
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    mocks.permissions = [];
+    mocks.replace.mockReset().mockImplementation(goTo);
+    CAD.bar = {};
+    useWorkspaceStore.setState({ mode: 'cad' });
+  });
+
+  it.each(SHEET_PATHS)('%s убирает `group` и `side`', (_name, leave) => {
+    mocks.url = GROUP;
+    mount();
+    expect(params().get('side')).toBe('zones');
+    leave();
+    expect(page()).toBe('2');
+    expect(params().get('group')).toBeNull();
+    expect(params().get('side')).toBeNull();
+  });
+
+  it('без `group` раздел в адресе остаётся', () => {
+    mocks.url = START;
+    mount();
+    fireEvent.click(button('Следующий лист'));
+    expect(page()).toBe('2');
+    expect(params().get('side')).toBe('zones');
   });
 });

@@ -258,10 +258,11 @@ describe('WorkspaceCadPipeline', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('На виде уже есть зоны');
   });
 
-  it('конструкции и зоны готовы: «Перейти к одобрению» открывает «Трассы»', () => {
+  it('конструкции и зоны готовы: «Перейти к приёмке» открывает «Трассы»', () => {
     const onOpenPanel = vi.fn();
     mount(pipelineOfSheet(pipelineSheet()), { onOpenPanel });
-    fireEvent.click(screen.getByRole('button', { name: 'Перейти к одобрению' }));
+    expect(screen.getByText(/проверьте и примите вид/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Перейти к приёмке' }));
     expect(onOpenPanel).toHaveBeenCalledWith('mep');
     expect(screen.queryByRole('button', { name: 'Проверить трассы' })).toBeNull();
   });
@@ -279,7 +280,7 @@ describe('WorkspaceCadPipeline', () => {
 
   it('раздела «Трассы» нет: действие не показывается', () => {
     mount(pipelineOfSheet(pipelineSheet()), { openablePanels: [] });
-    expect(screen.queryByRole('button', { name: 'Перейти к одобрению' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Перейти к приёмке' })).toBeNull();
   });
 
   it('идущий шаг: ход показан, кнопок нет', () => {

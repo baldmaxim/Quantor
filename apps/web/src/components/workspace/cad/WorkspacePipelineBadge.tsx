@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 
 import { StatusBadge, type BadgeTone } from '@/components/ui';
-import { shortStateLabel } from '@/lib/cad/pipeline';
+import { awaitsApproval, hasRunningStep, shortStateLabel } from '@/lib/cad/pipeline';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
 
@@ -27,9 +27,12 @@ export interface IWorkspacePipelineBadgeProps {
   readonly monolith?: CadMonolithSheetRead | null;
   /** Роль может запускать обработку листа. */
   readonly canEdit?: boolean;
+  /** Над чертежом стоит кнопка «Принять лист»: бейдж не повторяет её подпись. */
+  readonly acceptShown?: boolean;
 }
 
 export const NOT_PROCESSED_LABEL = 'Лист не обрабатывался';
+const STEPS_LABEL = 'Этапы';
 
 const monolithBadgeOf = (
   monolith: CadMonolithSheetRead | null | undefined,
@@ -181,6 +184,7 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   onOpenPanel,
   monolith = null,
   canEdit = true,
+  acceptShown = false,
 }) => {
   const scaleTool = useWorkspaceStore((state) => state.tool === 'scale');
   const compact = useCompact();
@@ -206,8 +210,12 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   if (!cadOn || pipeline.isPending || pipeline.isError) return null;
   const hasCadConvert = pipeline.sheet !== null && pipeline.sheet.convert !== null;
   const monolithBadge = !hasCadConvert ? monolithBadgeOf(monolith) : null;
-  const tone = monolithBadge?.tone ?? pipeline.summary?.tone ?? 'neutral';
-  const label = monolithBadge?.label ?? pipeline.summary?.label ?? NOT_PROCESSED_LABEL;
+  const repeatsAccept = acceptShown && pipeline.sheet !== null && awaitsApproval(pipeline.sheet);
+  const summary = repeatsAccept
+    ? { tone: 'neutral' as const, label: STEPS_LABEL }
+    : pipeline.summary;
+  const tone = monolithBadge?.tone ?? summary?.tone ?? 'neutral';
+  const label = monolithBadge?.label ?? summary?.label ?? NOT_PROCESSED_LABEL;
   return (
     <>
       <button
@@ -220,7 +228,9 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
         className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center rounded-[var(--radius-xs)] px-[var(--s-3)] transition-colors duration-150 hover:bg-surface-muted aria-expanded:bg-surface-muted motion-reduce:transition-none lg:min-h-8"
       >
         {/* На узком экране место нужнее названию листа: этап виден в окне обработки. */}
-        <StatusBadge tone={tone}>{compact ? shortStateLabel(label) : label}</StatusBadge>
+        <StatusBadge tone={tone} busy={monolithBadge === null && hasRunningStep(pipeline.steps)}>
+          {compact ? shortStateLabel(label) : label}
+        </StatusBadge>
       </button>
       {open && (
         <PipelinePopover

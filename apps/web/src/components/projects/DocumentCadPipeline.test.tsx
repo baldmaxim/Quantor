@@ -561,4 +561,21 @@ describe('конвейер CAD документа: массовый запуск
       body: { stage_mode: 'axes_only', force: true },
     });
   });
+
+  it('пересчёт устаревших: сказано, что приёмку вида придётся сделать заново', async () => {
+    const user = userEvent.setup();
+    respond([
+      sheet(0, {
+        convert: stage(),
+        views: [doneView],
+        state: 'review',
+        stale: [{ stage: 'convert', view: null, was: '1', now: '2' }],
+      }),
+    ]);
+    renderList();
+    await user.click(await screen.findByRole('button', { name: 'Пересчитать устаревшие (1)' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'а приёмку вида и трассы потребуется сделать заново',
+    );
+  });
 });

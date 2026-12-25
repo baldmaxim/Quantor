@@ -36,7 +36,7 @@ const STAGE_META: Readonly<Record<number, IStageDisplay>> = {
   },
   4: {
     title: 'Приёмка и 3D-модель',
-    subtitle: 'Одобрение видов и сборка модели',
+    subtitle: 'Приёмка видов и сборка модели',
   },
 };
 
@@ -152,7 +152,7 @@ export const rowView = (row: ProjectAiSheetRow, stage: number): IRowView | null 
   }
   const s = row.stage4;
   if (!s) return null;
-  if (s.approved) return { badge: { tone: 'success', label: 'Одобрен' }, detail: null };
+  if (s.approved) return { badge: { tone: 'success', label: 'Принят' }, detail: null };
   return {
     badge: { tone: 'warning', label: 'Ждёт приёмки' },
     detail: s.open_remarks > 0 ? `Открытых замечаний: ${s.open_remarks}` : null,

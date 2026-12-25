@@ -4,11 +4,23 @@ import Link from 'next/link';
 import { ViewTransition } from 'react';
 
 import { TopBar } from '@/components/shell/TopBar';
-import { Button, Field, StatusBadge } from '@/components/ui';
+import { Button, Field, SegmentedControl, StatusBadge } from '@/components/ui';
 import { QUEUE_ACCESS_PERMISSION } from '@/lib/jobs/permissions';
+import {
+  applyMotionChoice,
+  useMotionChoice,
+  useSystemReducesMotion,
+  type MotionChoice,
+} from '@/lib/motion';
 import { useMeta } from '@/lib/queries';
 import { useHasPermission } from '@/lib/session';
 import { toggleTheme, useTheme } from '@/lib/theme';
+
+const MOTION_OPTIONS: readonly { value: MotionChoice; label: string }[] = [
+  { value: 'system', label: 'Как в системе' },
+  { value: 'on', label: 'Включена' },
+  { value: 'off', label: 'Выключена' },
+];
 
 /**
  * Настройки.
@@ -19,6 +31,8 @@ import { toggleTheme, useTheme } from '@/lib/theme';
 const SettingsPage = () => {
   const meta = useMeta();
   const theme = useTheme();
+  const motion = useMotionChoice();
+  const systemReduces = useSystemReducesMotion();
   const isAdmin = useHasPermission(QUEUE_ACCESS_PERMISSION);
 
   return (
@@ -37,6 +51,22 @@ const SettingsPage = () => {
               <Button className="flex-none sm:ml-auto" onClick={() => toggleTheme()}>
                 Переключить
               </Button>
+            </div>
+            <div className="mt-[var(--s-5)] flex flex-col items-start gap-[var(--s-4)] border-t border-border pt-[var(--s-5)] sm:flex-row sm:items-center sm:gap-[var(--s-6)]">
+              <p className="text-sm text-muted">
+                Анимация.{' '}
+                {systemReduces
+                  ? 'Ваша система просит меньше движения: так бывает и при работе через удалённый рабочий стол.'
+                  : 'Система движение не ограничивает.'}
+              </p>
+              <SegmentedControl
+                label="Анимация"
+                layout="wrap"
+                value={motion}
+                options={MOTION_OPTIONS}
+                onChange={applyMotionChoice}
+                className="flex-none sm:ml-auto"
+              />
             </div>
           </section>
 

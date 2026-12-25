@@ -188,6 +188,7 @@ describe('WorkspaceCadConvert', () => {
       fireEvent.click(againButton());
       const dialog = screen.getByRole('dialog');
       expect(dialog).toHaveTextContent('Преобразовать лист заново?');
+      expect(dialog).toHaveTextContent('Приёмку вида и трассы нужно будет сделать заново');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Преобразовать заново' }));
     };
     const succeed = (job: unknown) => {

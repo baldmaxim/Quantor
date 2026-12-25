@@ -58,6 +58,8 @@ export interface IWorkspaceCadSideEdit {
   readonly blocked: boolean;
   /** Конструкция, у которой нажали «Править»: форма параметров открыта сразу. */
   readonly formFor: string | null;
+  /** Раздел правки, открытый в проверке ссылкой на группу: виден без правки. */
+  readonly linked: string | null;
   /** Меняется при отказе от несохранённого: формы начинаются заново. */
   readonly session: number;
   readonly drafts: CadDrafts | null;
@@ -77,6 +79,7 @@ const REVIEW_ONLY: IWorkspaceCadSideEdit = {
   viewing: false,
   blocked: false,
   formFor: null,
+  linked: null,
   session: 0,
   drafts: null,
   onEditConstruction: () => undefined,
@@ -122,6 +125,7 @@ export const WorkspaceCadSide: FC<
   const isSectionPage = sections?.isSectionPage ?? false;
   const edit = pageEdit ?? REVIEW_ONLY;
   const { editing, session } = edit;
+  const readOnly = (id: string) => edit.viewing || edit.linked === id;
   // Режимом и разделом владеет страница - своего выбора у панели нет: он был бы из другого режима.
   const wantedTab = sideTabProp ?? (pageEdit ? null : innerTab);
   const shownView = state !== 'none' && job !== null ? view : null;
@@ -209,7 +213,7 @@ export const WorkspaceCadSide: FC<
     remarks: shownView !== null && !monolith?.review,
   };
   const idsOf = (mode: 'review' | 'edit') =>
-    sideTabOrder(mode, monolith !== null, edit.viewing).filter((id) => present[id]);
+    sideTabOrder(mode, monolith !== null, edit.viewing, edit.linked).filter((id) => present[id]);
   const shownIds = idsOf(editing ? 'edit' : 'review');
   const needsReview = present.review && maskSheet?.mask_status !== 'approved';
   const reviewDefault = present.sections
@@ -232,7 +236,8 @@ export const WorkspaceCadSide: FC<
   const cardPlace = constructionCard?.place ?? null;
 
   // Авторазметка - запись: роли без права на правку её не предлагаем.
-  const autoZones = edit.viewing ? null : (zones?.autoZones ?? null);
+  const zonesReadOnly = readOnly('zones');
+  const autoZones = zonesReadOnly ? null : (zones?.autoZones ?? null);
   const zonesTab: ICadSideTab | null = zones
     ? {
         id: 'zones',
@@ -249,11 +254,16 @@ export const WorkspaceCadSide: FC<
                 activeId={zones.activeId}
                 onActivate={zones.onActivate}
                 recreate={autoZones}
-                canEdit={!edit.viewing}
+                canEdit={!zonesReadOnly}
               />
             )}
-            {!edit.viewing && <ZoneContourTools zones={zones} />}
-            <CadZonesPanel key={session} {...zones} autoZones={autoZones} canEdit={!edit.viewing} />
+            {!zonesReadOnly && <ZoneContourTools zones={zones} />}
+            <CadZonesPanel
+              key={session}
+              {...zones}
+              autoZones={autoZones}
+              canEdit={!zonesReadOnly}
+            />
           </div>
         ),
       }
@@ -352,10 +362,14 @@ export const WorkspaceCadSide: FC<
       content: (
         <CadMepPanel
           {...shownView.mep}
-          canEdit={!edit.viewing}
+          canEdit={!readOnly('mep')}
           // Реестр стояков по ИОС - вход построения трасс (ADR-0041).
           risers={
-            <CadRisersPanel key={session} parent={shownView.mep.parent} canEdit={!edit.viewing} />
+            <CadRisersPanel
+              key={session}
+              parent={shownView.mep.parent}
+              canEdit={!readOnly('mep')}
+            />
           }
         />
       ),

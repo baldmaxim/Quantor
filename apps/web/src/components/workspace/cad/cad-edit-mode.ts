@@ -40,13 +40,20 @@ const READER_TABS: readonly string[] = CAD_SIDE_TABS.review.flatMap((id) =>
   id === 'layers' ? [id, 'zones'] : id === 'roof' ? [id, 'mep'] : [id],
 );
 
-/** Порядок разделов режима. У листа КР «Просмотр» стоит рядом с «Проверкой». */
+/**
+ * Порядок разделов режима. У листа КР «Просмотр» стоит рядом с «Проверкой». `linked` - раздел правки,
+ * открытый в проверке ссылкой на группу: стоит там же, где его видит роль без права.
+ */
 export const sideTabOrder = (
   mode: CadSideMode,
   maskSheet: boolean,
   reader = false,
+  linked: string | null = null,
 ): readonly string[] => {
-  const order = reader && mode === 'review' ? READER_TABS : CAD_SIDE_TABS[mode];
+  const order =
+    mode === 'review'
+      ? READER_TABS.filter((id) => reader || id === linked || tabOwner(id) !== 'edit')
+      : CAD_SIDE_TABS[mode];
   if (!maskSheet || !order.includes('job')) return order;
   return order.flatMap((id) => (id === 'job' ? [] : id === 'review' ? ['review', 'job'] : [id]));
 };
@@ -58,35 +65,48 @@ export interface ICadModeState {
   readonly tabs: Readonly<Record<CadSideMode, string | null>>;
   /** Конструкция, у которой нажали «Править»: её форма открыта сразу. */
   readonly formFor: string | null;
+  /** Раздел правки, открытый в проверке для чтения ссылкой на группу; тогда он же в `tabs.review`. */
+  readonly linked: string | null;
   /** Номер правки: растёт при отказе от несохранённого, формы начинаются заново. */
   readonly session: number;
 }
 
-/** Начальное состояние по `?side=`: разделы правки открывают лист сразу в «Правке». */
-export const initialMode = (side: string | null, session = 0): ICadModeState => {
-  const editing = side !== null && tabOwner(side) === 'edit';
+/**
+ * Начальное состояние по `?side=`: разделы правки открывают лист сразу в «Правке», а со ссылкой на
+ * группу (`?group=`) - в проверке: человек пришёл посмотреть, откуда число.
+ */
+export const initialMode = (side: string | null, toGroup: boolean, session = 0): ICadModeState => {
+  const editTab = side !== null && tabOwner(side) === 'edit' ? side : null;
+  const editing = editTab !== null && !toGroup;
   return {
     editing,
-    tabs: { review: editing ? null : side, edit: editing ? side : null },
+    tabs: { review: editing ? null : side, edit: editTab },
     formFor: null,
+    linked: editing ? null : editTab,
     session,
   };
 };
 
+/** Убрать из проверки раздел, открытый ссылкой на группу: дальше состав разделов обычный. */
+export const dropLinked = (state: ICadModeState): ICadModeState =>
+  state.linked === null ? state : { ...state, linked: null, tabs: { ...state.tabs, review: null } };
+
 /** Открыть раздел, не меняя режима: чужой раздел запоминается за своим режимом. */
-export const openTab = (state: ICadModeState, id: string, shown: CadSideMode): ICadModeState => ({
-  ...state,
-  tabs: { ...state.tabs, [tabOwner(id) ?? shown]: id },
-});
+export const openTab = (state: ICadModeState, id: string, shown: CadSideMode): ICadModeState => {
+  if (id === state.linked) return state;
+  const base = dropLinked(state);
+  return { ...base, tabs: { ...base.tabs, [tabOwner(id) ?? shown]: id } };
+};
 
 export const enterEdit = (
   state: ICadModeState,
   tab: string | null = null,
   formFor: string | null = null,
 ): ICadModeState => {
-  const { review, edit } = state.tabs;
+  const base = dropLinked(state);
+  const { review, edit } = base.tabs;
   return {
-    ...state,
+    ...base,
     editing: true,
     tabs: {
       review: review !== null && DOCUMENT_TABS.has(review) ? null : review,
@@ -158,7 +178,7 @@ export const enterBlock = (
   { view, monolith }: SideWork,
   approvalPending: boolean,
 ): string | null => {
-  if (approvalPending) return 'Дождитесь ответа по одобрению.';
+  if (approvalPending) return 'Дождитесь ответа по приёмке листа.';
   if (view?.remarks?.marking) return 'Сначала закончите отметку участка в «Замечаниях».';
   if (monolith?.review?.draft) return 'Сначала сохраните или отмените рамку на листе.';
   return null;

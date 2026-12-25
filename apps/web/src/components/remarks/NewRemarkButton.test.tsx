@@ -79,7 +79,9 @@ describe('NewRemarkButton', () => {
     mount();
     fireEvent.click(button() as HTMLElement);
     await found('/projects/p1/workspace?revision=r1');
-    expect(mocks.push).toHaveBeenCalledWith('/projects/p1/workspace?revision=r1&side=remarks');
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/projects/p1/workspace?revision=r1&side=remarks&new=remark',
+    );
   });
 
   it('пока лист искали, компонент сняли - на лист не уводим', async () => {

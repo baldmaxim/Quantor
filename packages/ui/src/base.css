@@ -612,6 +612,10 @@
 
 /* Токены → утилиты Tailwind. inline, чтобы значения оставались ссылками
    на переменные и продолжали меняться вместе с темой. */
+/* Движение решает `data-motion` (`motion.ts`), а не прямой запрос к системе. */
+@custom-variant motion-safe (&:where([data-motion='full'] *));
+@custom-variant motion-reduce (&:where([data-motion='reduce'] *));
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -925,6 +929,30 @@
   }
 }
 
+/* Индикатор работы, когда просят меньше движения: только яркость. */
+@keyframes process-fade {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Полоса состояний листов вырастает слева при первом показе. */
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Луч над чертежом: слой высотой с окно, светлая кромка - его низ. */
+@keyframes scan-beam {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(40%);
+  }
+}
+
 @layer components {
   .dialog-scrim {
     background-color: var(--scrim);
@@ -976,6 +1004,21 @@
 
   .animate-process-sweep {
     animation: process-sweep 1.8s var(--ease-in-out) infinite;
+  }
+
+  .animate-bar-grow {
+    transform-origin: left;
+    animation: bar-grow 400ms var(--ease-out) both;
+  }
+
+  .scan-beam {
+    border-bottom: 2px solid var(--accent);
+    background: linear-gradient(
+      to bottom,
+      transparent 60%,
+      color-mix(in srgb, var(--accent) 26%, transparent)
+    );
+    animation: scan-beam 2.8s linear infinite;
   }
 
   /* Нажатие на контрол. Отдача под пальцем важнее, чем на мыши: на телефоне
@@ -1071,26 +1114,38 @@
    инвертируют порядок слоёв — важное вне слоя перебивает важное в любом
    из них. Этот предохранитель обязан выигрывать всегда. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not([data-motion]),
+  :root:not([data-motion]) *,
+  :root:not([data-motion]) *::before,
+  :root:not([data-motion]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
 
-  /* Кольцо индикатора иначе замирает в случайном положении: длительность
-     сведена к 0,01 мс, но анимация формально продолжается. */
-  .spinner,
-  .animate-process-sweep {
-    animation: none !important;
-  }
+/* Итог выбора в портале и настройки системы (`motion.ts`). Правило выше - на случай, если скрипт
+   в <head> не выполнился. */
+:root[data-motion='reduce'],
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 
-  /* Переходы между страницами тоже отключаем: они самые заметные. */
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
+/* Меньше движения - не значит «не видно, что идёт работа»: индикатор не вращается, а медленно
+   меняет яркость. Иначе кольцо замирало бы в случайном положении. */
+:root[data-motion='reduce'] :is(.spinner, .animate-process-sweep) {
+  animation: process-fade 1.8s ease-in-out infinite !important;
+}
+
+/* Переходы между страницами тоже отключаем: они самые заметные. */
+:root[data-motion='reduce']::view-transition-group(*),
+:root[data-motion='reduce']::view-transition-old(*),
+:root[data-motion='reduce']::view-transition-new(*) {
+  animation: none !important;
 }

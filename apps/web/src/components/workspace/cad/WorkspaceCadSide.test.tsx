@@ -169,6 +169,7 @@ const EDIT: IWorkspaceCadSideEdit = {
   viewing: false,
   blocked: false,
   formFor: null,
+  linked: null,
   session: 0,
   drafts: null,
   onEditConstruction: vi.fn(),

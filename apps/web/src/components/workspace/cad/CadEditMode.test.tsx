@@ -12,6 +12,10 @@ import { useWorkspaceStore } from '@/store/workspace';
 const mocks = vi.hoisted(() => ({
   permissions: ['document.upload'] as string[],
   planMounts: 0,
+  query: '',
+}));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/lib/session', () => ({
   useHasPermission: (name: string) => mocks.permissions.includes(name),
@@ -34,7 +38,7 @@ vi.mock('@/components/cad/viewer/CadRemarksPanel', () => ({
 vi.mock('@/components/cad/mep/CadMepPanel', () => ({
   CadMepPanel: ({ risers, canEdit = true }: { risers?: ReactNode; canEdit?: boolean }) => (
     <div>
-      {canEdit && <button type="button">Одобрить вид</button>}
+      {canEdit && <button type="button">Принять вид</button>}
       {risers}
     </div>
   ),
@@ -230,6 +234,7 @@ describe('режим «Правка» листа CAD', () => {
   beforeEach(() => {
     mocks.permissions = ['document.upload'];
     mocks.planMounts = 0;
+    mocks.query = '';
     useWorkspaceStore.setState({ rightCollapsed: false, tool: 'pointer' });
   });
 
@@ -265,6 +270,63 @@ describe('режим «Правка» листа CAD', () => {
     fireEvent.click(button('Готово'));
     expect(onLeave).toHaveBeenCalledTimes(1);
     expect(tabs()).toEqual(REVIEW_TABS);
+  });
+
+  describe('ссылка на группу: ?side=zones&group=', () => {
+    const LINKED_TABS = ['Итог', 'Слои', 'Зоны', 'Конструкции', 'Замечания', 'Лист'];
+    const autoZones = {} as IWorkspaceCadZones['autoZones'];
+    const link = (page = 1) => `revision=r1&page=${page}&side=zones&group=finish%7Cwall`;
+    beforeEach(() => {
+      mocks.query = link();
+    });
+
+    it('проверка с разделом «Зоны» только для чтения; «Правка» ведёт в правку на «Зоны»', () => {
+      render(<Harness sideParam="zones" sheet={{ zones: zones({ autoZones }) }} />);
+      expect(tabs()).toEqual(LINKED_TABS);
+      expect(openTabName()).toBe('Зоны');
+      expect(screen.getByText('панель зон')).toBeVisible();
+      expect(button(/Принять лист/)).toBeInTheDocument();
+      expect(noButton('Отрисовать зону')).toBeNull();
+      expect(noButton('Разметить автоматически')).toBeNull();
+      fireEvent.click(button('Правка'));
+      expect(tabs()).toEqual(EDIT_TABS);
+      expect(openTabName()).toBe('Зоны');
+      expect(button('Отрисовать зону')).toBeInTheDocument();
+      expect(button('Разметить автоматически')).toBeInTheDocument();
+      fireEvent.click(button('Готово'));
+      expect(tabs()).toEqual(REVIEW_TABS);
+      expect(openTabName()).toBe('Итог');
+    });
+
+    it('ушли с раздела - состав обычный; щелчок по нему самому ничего не меняет', () => {
+      render(<Harness sideParam="zones" />);
+      fireEvent.click(screen.getByRole('tab', { name: 'Зоны' }));
+      expect(tabs()).toEqual(LINKED_TABS);
+      fireEvent.click(screen.getByRole('tab', { name: 'Слои' }));
+      expect(tabs()).toEqual(REVIEW_TABS);
+      expect(openTabName()).toBe('Слои');
+    });
+
+    it('ушли с листа - состав обычный, хотя ссылка осталась в адресе', () => {
+      const { rerender } = render(<Harness sideParam="zones" />);
+      mocks.query = `${link()}&screen=cad`;
+      rerender(<Harness sideParam="zones" />);
+      expect(tabs()).toEqual(LINKED_TABS);
+      mocks.query = link(2);
+      rerender(<Harness sideParam="zones" />);
+      expect(tabs()).toEqual(REVIEW_TABS);
+      expect(openTabName()).toBe('Итог');
+      expect(button('Правка')).toBeInTheDocument();
+    });
+
+    it('роль без права видит свой обычный состав с открытыми «Зонами»', () => {
+      mocks.permissions = [];
+      render(<Harness sideParam="zones" />);
+      expect(openTabName()).toBe('Зоны');
+      expect(tabs()).toContain('Трассы');
+      fireEvent.click(screen.getByRole('tab', { name: 'Слои' }));
+      expect(tabs()).toContain('Зоны');
+    });
   });
 
   it('ссылка ?side=remarks остаётся проверкой; новая ссылка на открытом листе действует', () => {
@@ -428,17 +490,20 @@ describe('режим «Правка» листа CAD', () => {
     render(<Harness approval={{ onApprove }} />);
     fireEvent.click(button('Принять лист → лист 7'));
     expect(onApprove).toHaveBeenCalledTimes(1);
-    expect(noButton('Одобрить вид')).toBeNull();
+    expect(noButton('Принять вид')).toBeNull();
     fireEvent.click(button('Правка'));
     expect(screen.queryByRole('group', { name: 'Решение по листу' })).toBeNull();
     expect(noButton(/Принять лист/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Трассы' }));
-    expect(button('Одобрить вид')).toBeVisible();
+    expect(button('Принять вид')).toBeVisible();
   });
 
   it('решение отправлено или участок отмечают: в правку пока нельзя', () => {
     const { rerender } = render(<Harness approval={{ pending: true }} />);
     expect(button('Правка')).toBeDisabled();
+    expect(button('Правка')).toHaveAccessibleDescription(
+      expect.stringContaining('Дождитесь ответа по приёмке листа.'),
+    );
     rerender(
       <Harness
         sheet={{
@@ -560,7 +625,7 @@ describe('режим «Правка» листа CAD', () => {
     expect(screen.getByTestId('construction-card')).toBeInTheDocument();
     expect(noButton('Принять')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Трассы' }));
-    expect(noButton('Одобрить вид')).toBeNull();
+    expect(noButton('Принять вид')).toBeNull();
   });
 
   it('причина блокировки - строкой под рядом: кнопку «Готово» она не двигает', () => {

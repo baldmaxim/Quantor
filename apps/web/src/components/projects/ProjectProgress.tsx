@@ -5,12 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState, type FC } from 'react';
 
-import { Button, cx } from '@/components/ui';
+import { Button, Skeleton, cx } from '@/components/ui';
 import { findNextReviewHref, reviewDocumentIds } from '@/lib/cad/next-review';
 import { errorMessage, extractCode } from '@/lib/errors';
 import { progressSegments, progressTitle } from '@/lib/project-progress';
 import { useMounted } from '@/lib/use-mounted';
 
+import { ChangePop } from './ChangePop';
 import { PROGRESS_FILLS, SheetStatesBar } from './SheetStatesBar';
 
 interface IProjectProgressProps {
@@ -21,6 +22,21 @@ interface IProjectProgressProps {
   /** Последняя открываемая ревизия документа; `null` - открывать нечего. */
   readonly openRevisionOf: (documentId: string) => string | null;
 }
+
+const CARD =
+  'flex flex-col gap-[var(--s-5)] rounded-[var(--radius-md)] border border-border-strong bg-surface px-[var(--s-6)] py-[var(--s-6)] md:px-[var(--s-7)]';
+
+/** Место блока, пока сводка по листам считается: страница под ним не сдвигается. */
+export const ProjectProgressSkeleton: FC = () => (
+  <section role="status" aria-label="Загружается ход проверки листов" className={CARD}>
+    <div className="flex flex-col items-start gap-x-[var(--s-7)] gap-y-[var(--s-5)] md:flex-row md:items-center md:justify-between">
+      <Skeleton className="h-[26px] w-[260px] max-w-full" />
+      <Skeleton className="h-[44px] w-[238px] max-w-full" />
+    </div>
+    <Skeleton className="h-[16px] w-full" />
+    <Skeleton className="h-[21px] w-[420px] max-w-full max-md:h-[50px]" />
+  </section>
+);
 
 /** Верх главной проекта: сколько листов посчитано, их состояния и переход к следующей проверке. */
 export const ProjectProgress: FC<IProjectProgressProps> = ({
@@ -57,10 +73,7 @@ export const ProjectProgress: FC<IProjectProgressProps> = ({
   };
 
   return (
-    <section
-      aria-label="Проверка листов"
-      className="flex flex-col gap-[var(--s-5)] rounded-[var(--radius-md)] border border-border-strong bg-surface px-[var(--s-6)] py-[var(--s-6)] md:px-[var(--s-7)]"
-    >
+    <section aria-label="Проверка листов" className={CARD}>
       <div className="flex flex-col items-start gap-x-[var(--s-7)] gap-y-[var(--s-5)] md:flex-row md:items-center md:justify-between">
         <h2 className="m-0 text-xl leading-tight font-semibold md:text-[26px]">
           {progressTitle(summary)}
@@ -75,15 +88,21 @@ export const ProjectProgress: FC<IProjectProgressProps> = ({
           {pending ? 'Открываем…' : 'Проверить следующий лист'}
         </Button>
       </div>
-      <SheetStatesBar segments={segments} className="h-[16px] rounded-[5px]" />
+      <SheetStatesBar segments={segments} className="h-[16px] rounded-[5px]" live />
       <ul className="m-0 flex list-none flex-wrap gap-x-[var(--s-7)] gap-y-[var(--s-4)] p-0 text-md">
         {segments.map((segment) => (
           <li key={segment.key} className="flex items-center gap-[var(--s-4)]">
             <span
               aria-hidden="true"
-              className={cx('size-[12px] rounded-[3px]', PROGRESS_FILLS[segment.key])}
-            />
-            <span className="tabular font-semibold">{segment.count}</span>
+              className={cx('relative size-[12px] rounded-[3px]', PROGRESS_FILLS[segment.key])}
+            >
+              {segment.key === 'running' && (
+                <span className="absolute inset-0 rounded-[3px] bg-accent motion-safe:animate-ping motion-reduce:hidden" />
+              )}
+            </span>
+            <ChangePop value={segment.count} className="tabular font-semibold">
+              {segment.count}
+            </ChangePop>
             {segment.label}
           </li>
         ))}
