@@ -92,6 +92,8 @@ def fill_workbook(
             text = _sources_text(labels) if labels else (note or "")
             if item.sources and note is not None:
                 text = f"{note}. {text}"
+            if item.note is not None:
+                text = f"{text}. {item.note}" if text else item.note
             if item.incomplete:
                 text = f"{_INCOMPLETE_NOTE} {text}".rstrip()
             if text:
@@ -131,6 +133,8 @@ def _write_unlinked(
         sheet.cell(row=row, column=unit_col, value=UNIT_LABELS[unit])
         sheet.cell(row=row, column=first_extra, value=value)
         text = _sources_text([source.label for source in obj.sources])
+        if obj.note is not None:
+            text = f"{text}. {obj.note}"
         if obj.incomplete:
             text = f"{_INCOMPLETE_NOTE} {text}"
         sheet.cell(row=row, column=first_extra + 2, value=text)

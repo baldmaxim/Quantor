@@ -26,6 +26,8 @@ class ProjectVolumeObjectRead(BaseModel):
     quantities: list[VorQuantityRead]
     incomplete: bool
     sources: list[VorObjectSourceRead]
+    # В итогах, сохранённых раньше, пояснения нет.
+    note: str | None = None
 
 
 class ProjectVolumeGroupRead(BaseModel):

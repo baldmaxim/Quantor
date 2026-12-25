@@ -4,7 +4,7 @@
 - группы конструкций листа (`CadConstructionGroupRead`, ключ как у связей конструкций);
 - двери - проёмы `kind=door` результата конструкций, группа «тип x ширина x высота»;
 - отделка зон МОП - слои ведомости отделки, группа «поверхность x работа x материал»;
-- кровля - слои принятых участков (ADR-0064), группа «работа x материал x толщина».
+- кровля и рампы - слои принятых участков (ADR-0064), группа «работа x материал x толщина».
 
 Количества Заказчика ни во что не подставляются: они стоят рядом с количеством Quantor. Цен нет.
 Модуль чистый: листы читает вызывающий (API), сюда приходят готовые результаты.
@@ -32,7 +32,7 @@ from app.contracts.cad_constructions import (
     CadOpeningRead,
 )
 from app.contracts.cad_finishes import CadFinishZoneRead, FinishSurface
-from app.contracts.cad_roof import CadRoofSheetRead
+from app.contracts.cad_roof import CadRoofLayerRead, CadRoofSheetRead
 from app.contracts.cad_vor import MAX_SUGGESTIONS, CadVorLinkRead, CadVorSuggestionRead
 from app.contracts.vor_fill import (
     MATCH_TOLERANCE,
@@ -47,6 +47,7 @@ from app.contracts.vor_fill import (
 )
 from app.models import CadVorItem
 from app.services import cad_vor as vor_service
+from app.services.cad_roof import rise_assumed
 
 if TYPE_CHECKING:
     from app.services.cad_constructions import SheetResult
@@ -238,7 +239,9 @@ class RoofObjects:
 
     @property
     def accepted_m2(self) -> float:
-        return self.sheet.accepted_m2 or 0.0
+        """Принятые кровля и рампы листа."""
+        ramps = self.sheet.ramps
+        return (self.sheet.accepted_m2 or 0.0) + (0.0 if ramps is None else ramps.accepted_m2)
 
 
 def _m2(value: float) -> str:
@@ -262,7 +265,7 @@ def _duplicate_roof_warnings(roofs: Sequence[RoofObjects]) -> list[str]:
         f"{_m2(one.area_m2)} м²."
         for (left, first, one), (right, second, other) in combinations(accepted, 2)
         if left != right
-        and (one.low_mm, one.high_mm) == (other.low_mm, other.high_mm)
+        and (one.kind, one.low_mm, one.high_mm) == (other.kind, other.low_mm, other.high_mm)
         and abs(one.area_m2 - other.area_m2)
         <= DUPLICATE_AREA_TOLERANCE * max(one.area_m2, other.area_m2)
     ]
@@ -274,10 +277,32 @@ def roof_incomplete(roofs: Sequence[RoofObjects]) -> bool:
         roof.sheet.status in (None, "missing", "partial")
         or bool(roof.sheet.unreviewed_m2)
         or bool(roof.sheet.no_template_m2)
+        or (
+            roof.sheet.ramps is not None
+            and bool(roof.sheet.ramps.unreviewed_m2 or roof.sheet.ramps.no_template_m2)
+        )
         or bool(roof.sheet.lost_decisions)
         or any(area.conflict or area.outdated_m2 is not None for area in roof.sheet.areas)
         for roof in roofs
     )
+
+
+def _labels_conflict(sheet: CadRoofSheetRead) -> str | None:
+    """Чему противоречат подписи уклона: зависит от того, по чему посчитан подъём участков."""
+    disputed = {
+        area_id
+        for warning in sheet.warnings
+        if warning.code == "slope_labels_conflict"
+        for area_id in warning.area_ids
+    }
+    if not disputed:
+        return None
+    bases = {area.rise.basis for area in sheet.areas if area.id in disputed and area.rise}
+    if bases <= {"marks", "mixed"}:
+        return "подписанный уклон не сходится с отметками, объём посчитан по отметкам"
+    if bases == {"labels"}:
+        return "подписи уклона противоречат друг другу"
+    return "подписанный уклон не сходится с поверхностью кровли"
 
 
 def roof_warnings(roofs: Sequence[RoofObjects]) -> list[str]:
@@ -291,14 +316,29 @@ def roof_warnings(roofs: Sequence[RoofObjects]) -> list[str]:
         )
 
     result: list[str] = []
-    if any(roof.accepted_m2 for roof in roofs):
-        result.append("Кровля: заходы на парапеты в строки не входят.")
+    accepted = [area for r in roofs for area in r.sheet.areas if area.decision == "accepted"]
+    upstands = [any(p.upstand_mm is not None for p in area.layers) for area in accepted]
+    if bare := upstands.count(False):
+        result.append(
+            f"Кровля: завод на стены и парапеты не задан и в строки не входит, участков: {bare}."
+        )
+    if any(upstands):
+        result.append(
+            "Кровля: завод на стены и парапеты посчитан по всей границе участка, в том числе там, "
+            "где стены нет."
+        )
+    ramps = [r.sheet.ramps for r in roofs if r.sheet.ramps is not None]
     for text, value in (
-        ("не проверена и в объёмы не входит", sum(r.sheet.unreviewed_m2 or 0.0 for r in roofs)),
-        ("принята без состава", sum(r.sheet.no_template_m2 or 0.0 for r in roofs)),
+        (
+            "Кровля не проверена и в объёмы не входит",
+            sum(r.sheet.unreviewed_m2 or 0.0 for r in roofs),
+        ),
+        ("Кровля принята без состава", sum(r.sheet.no_template_m2 or 0.0 for r in roofs)),
+        ("Рампы не проверены и в объёмы не входят", sum(r.unreviewed_m2 for r in ramps)),
+        ("Рампы приняты без состава", sum(r.no_template_m2 for r in ramps)),
     ):
         if value:
-            result.append(f"Кровля {text}: {_m2(value)} м².")
+            result.append(f"{text}: {_m2(value)} м².")
     for text, code in (
         ("Кровля не посчитана на листах", "roof_not_computed"),
         ("Кровля посчитана не полностью на листах", "roof_partial"),
@@ -306,9 +346,17 @@ def roof_warnings(roofs: Sequence[RoofObjects]) -> list[str]:
         ("Кровля: два решения на участок на листах", "decision_conflict"),
         ("Кровля: контур изменился после решения на листах", "decision_outdated"),
         ("Кровля листов выхода на кровлю может повторять план кровли", "roof_exit_sheet"),
+        ("Кровля: слой по уклону толще заданного предела на листах", "slope_over_limit"),
     ):
         if found := labels(code):
             result.append(f"{text}: {found}.")
+    conflicts: dict[str, list[str]] = {}
+    for roof in roofs:
+        if (conflict := _labels_conflict(roof.sheet)) is not None:
+            conflicts.setdefault(conflict, []).append(roof.source.label)
+    result.extend(
+        f"Кровля: {text}. Листы: {'; '.join(found)}." for text, found in conflicts.items()
+    )
     result.extend(_duplicate_roof_warnings(roofs))
     return result
 
@@ -323,6 +371,12 @@ class _Acc:
     quantities: dict[VorQuantityUnit, float] = field(default_factory=dict)
     incomplete: bool = False
     sources: list[SheetSource] = field(default_factory=list)
+    # Завод на стены и парапет в составе м²: высота (мм) - площадь.
+    upstands: dict[float, float] = field(default_factory=dict)
+    # Слой по уклону с толщиной, заданной по участку: толщина (мм) - площадь.
+    lows: dict[float, float] = field(default_factory=dict)
+    # Участки, чей подъём посчитан с допущением и вошёл в объём: номер листа и id участка.
+    assumed: set[tuple[int, str]] = field(default_factory=set)
 
     def add(self, unit: VorQuantityUnit, value: float | None, floors: int = 1) -> None:
         if value is None:
@@ -333,6 +387,43 @@ class _Acc:
     def touch(self, source: SheetSource) -> None:
         if source not in self.sources:
             self.sources.append(source)
+
+    def add_roof_layer(self, part: CadRoofLayerRead) -> None:
+        """Площадь и объём слоя вместе с заводом на стены; допущения видны в пояснении."""
+        if part.thickness_by_area and part.thickness_mm is not None:
+            self.lows[part.thickness_mm] = self.lows.get(part.thickness_mm, 0.0) + part.area_m2
+        self.add("m2", part.area_m2)
+        if part.by_slope or part.volume_m3 is not None:
+            self.add("m3", part.volume_m3)
+        if part.upstand_mm is not None and part.upstand_area_m2 is not None:
+            self.add("m2", part.upstand_area_m2)
+            if part.upstand_volume_m3 is not None:
+                self.add("m3", part.upstand_volume_m3)
+            self.upstands[part.upstand_mm] = (
+                self.upstands.get(part.upstand_mm, 0.0) + part.upstand_area_m2
+            )
+
+    def note(self) -> str | None:
+        size = vor_service.format_thickness
+        parts = [
+            f"в т. ч. завод {size(height)} мм — из состава, по всей границе участка: {_m2(area)} м²"
+            for height, area in sorted(self.upstands.items())
+        ]
+        parts += [
+            f"на {_m2(area)} м² наименьшая толщина {size(low)} мм задана по участку"
+            for low, area in sorted(self.lows.items())
+        ]
+        if self.assumed:
+            parts.append(f"подъём с допущением: {_areas_count(len(self.assumed))}")
+        return "; ".join(parts) or None
+
+
+def _areas_count(count: int) -> str:
+    """«1 участок», «2 участка», «5 участков»."""
+    if count % 10 == 1 and count % 100 != 11:
+        return f"{count} участок"
+    few = count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14)
+    return f"{count} участка" if few else f"{count} участков"
 
 
 def _digest(text: str, size: int) -> str:
@@ -395,20 +486,31 @@ def finish_title(surface: FinishSurface, work: str, material: str | None) -> str
 
 
 def roof_key(
-    work: str, material: str | None, thickness_mm: float | None, by_slope: bool = False
+    work: str,
+    material: str | None,
+    thickness_mm: float | None,
+    by_slope: bool = False,
+    ramp: bool = False,
 ) -> str:
+    """Завод и предел толщины в ключ не входят: они не меняют работу, связь со строкой остаётся."""
     thickness = "" if thickness_mm is None else vor_service.format_thickness(thickness_mm)
     layer = f"{work}|{material or ''}|{thickness}"
-    # Слой по уклону без объёма не складывается с ровным той же толщины.
+    # Слой по уклону не складывается с ровным той же толщины, слой рампы - со слоем кровли.
     if by_slope:
         layer += "|by_slope"
+    if ramp:
+        layer += "|ramp"
     return f"roof|{_digest(layer, 10)}"
 
 
 def roof_title(
-    work: str, material: str | None, thickness_mm: float | None, by_slope: bool = False
+    work: str,
+    material: str | None,
+    thickness_mm: float | None,
+    by_slope: bool = False,
+    ramp: bool = False,
 ) -> str:
-    parts = [f"Кровля: {work}"]
+    parts = [f"{'Рампа' if ramp else 'Кровля'}: {work}"]
     if material:
         parts.append(material)
     if thickness_mm is not None:
@@ -468,19 +570,26 @@ def build_objects(
                 )
                 entry.touch(finish.source)
                 entry.add("m2", layer.area_m2, finish.source.floors)
-    for roof in roofs:
+    for sheet_no, roof in enumerate(roofs):
         # Этажность листа кровлю не умножает; участок без решения и исключённый не входят.
         for area in roof.sheet.areas:
             if area.decision != "accepted":
                 continue
             for part in area.layers:
-                composition = (part.work, part.material, part.thickness_mm, part.by_slope)
+                composition = (
+                    part.work,
+                    part.material,
+                    # Толщина по участку строку не меняет: состав тот же, она - в пояснении.
+                    part.template_thickness_mm,
+                    part.by_slope,
+                    area.kind == "ramp",
+                )
                 key = roof_key(*composition)
                 entry = acc.setdefault(key, _Acc("roof", roof_title(*composition)))
                 entry.touch(roof.source)
-                entry.add("m2", part.area_m2)
-                if part.by_slope or part.volume_m3 is not None:
-                    entry.add("m3", part.volume_m3)
+                entry.add_roof_layer(part)
+                if part.by_slope and part.volume_m3 is not None and rise_assumed(area):
+                    entry.assumed.add((sheet_no, area.id))
     # Неизвестно, какого состава непринятая или непосчитанная площадь: неполны все слои кровли.
     if roof_incomplete(roofs):
         for entry in acc.values():
@@ -497,6 +606,7 @@ def build_objects(
             ],
             incomplete=entry.incomplete,
             sources=[source.read() for source in entry.sources],
+            note=entry.note(),
         )
         for key, entry in sorted(
             acc.items(), key=lambda pair: (pair[1].kind, pair[1].title, pair[0])
@@ -617,6 +727,7 @@ def compare(
                 group_keys=keys,
                 missing_group_keys=missing,
                 sources=_unique_sources(present),
+                note="; ".join(obj.note for obj in present if obj.note) or None,
             )
         )
     rows.sort(key=lambda row: (row.item.sheet, row.item.row_no))

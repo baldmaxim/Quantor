@@ -37,6 +37,7 @@ export const VorFillObjects: FC<IObjectsProps> = ({
               {OBJECT_KIND_LABELS[object.kind]} · {objectQuantitiesText(object)} · листов:{' '}
               {object.sources.length}
             </span>
+            {object.note && <span className="block text-muted">{object.note}</span>}
             <SheetLinks
               projectId={projectId}
               sources={object.sources}

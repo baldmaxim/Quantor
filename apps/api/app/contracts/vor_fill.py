@@ -50,6 +50,8 @@ class VorObjectRead(BaseModel):
     # Часть листов дала неопределённую величину: сумма неполная.
     incomplete: bool
     sources: list[VorObjectSourceRead]
+    # Допущения в количестве: завод ковра на стены, толщина, заданная по участку.
+    note: str | None = None
 
 
 class VorKindUnavailableRead(BaseModel):
@@ -77,6 +79,8 @@ class VorFillItemRead(BaseModel):
     missing_group_keys: list[str]
     # Листы связанных объектов без повторов.
     sources: list[VorObjectSourceRead]
+    # Пояснения связанных объектов.
+    note: str | None = None
 
 
 class VorFillRead(BaseModel):

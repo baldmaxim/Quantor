@@ -56,10 +56,16 @@ describe('редактор состава кровли', () => {
     typeInto('Название состава', ' Плоская ');
     typeInto('Работа: слой 1', 'Стяжка');
     typeInto('Толщина, мм: слой 1', '12,5');
+    typeInto('Завод на стены и парапет, мм: слой 1', '300');
     click('Добавить слой');
     typeInto('Работа: слой 2', 'Утепление');
     typeInto('Материал: слой 2', 'XPS');
     fireEvent.click(screen.getByRole('checkbox', { name: 'По уклону: слой 2' }));
+    // У слоя по уклону - наименьшая толщина и предел, числа слоёв и завода нет.
+    expect(screen.queryByRole('textbox', { name: 'Число слоёв: слой 2' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /Завод.*слой 2/ })).toBeNull();
+    typeInto('Наименьшая толщина, мм: слой 2', '50');
+    typeInto('Предел толщины, мм: слой 2', '200');
     click('Выше: слой 2');
     click('Добавить слой');
     click('Удалить слой 3');
@@ -71,11 +77,41 @@ describe('редактор состава кровли', () => {
       body: {
         name: 'Плоская',
         layers: [
-          { work: 'Утепление', material: 'XPS', thickness_mm: null, coats: 1, by_slope: true },
-          { work: 'Стяжка', material: null, thickness_mm: 12.5, coats: 1, by_slope: false },
+          {
+            work: 'Утепление',
+            material: 'XPS',
+            thickness_mm: 50,
+            coats: 1,
+            by_slope: true,
+            thickness_max_mm: 200,
+            upstand_mm: null,
+          },
+          {
+            work: 'Стяжка',
+            material: null,
+            thickness_mm: 12.5,
+            coats: 1,
+            by_slope: false,
+            thickness_max_mm: null,
+            upstand_mm: 300,
+          },
         ],
       },
     });
+  });
+
+  it('второй слой по уклону: замечание сразу, запрос не уходит', () => {
+    renderEditor();
+    typeInto('Название состава', 'А');
+    typeInto('Работа: слой 1', 'Разуклонка');
+    click('Добавить слой');
+    typeInto('Работа: слой 2', 'Керамзит');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'По уклону: слой 1' }));
+    expect(screen.queryByText(/может быть только один/)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'По уклону: слой 2' }));
+    expect(screen.getByText(/может быть только один/)).toBeInTheDocument();
+    click('Создать состав');
+    expect(api.createCadRoofTemplate).not.toHaveBeenCalled();
   });
 
   it('правка шлёт PATCH; 409 - у поля названия', async () => {

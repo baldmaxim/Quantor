@@ -4,7 +4,7 @@ import { useState, type FC } from 'react';
 
 import type { CadRoofTemplateRead } from '@quantor/api-client';
 
-import { Button } from '@/components/ui';
+import { Button, cx } from '@/components/ui';
 import { ClearableInput } from '@/components/ui/ClearableInput';
 import { cadErrorText } from '@/lib/cad/errors';
 import {
@@ -13,6 +13,7 @@ import {
   draftFromRoofTemplate,
   emptyRoofDraft,
   emptyRoofLayer,
+  isExtraSlopeLayer,
   isRoofDraftValid,
   roofLayerProblems,
   roofNameProblem,
@@ -178,26 +179,61 @@ export const RoofTemplateEditor: FC<IRoofTemplateEditorProps> = ({
               disabled={pending}
               onChange={(material) => patch(layer.key, { material })}
             />
-            <div className="grid grid-cols-2 gap-[var(--s-2)]">
+            {/* Длинные подписи слоя по уклону в две колонки на 360 px не помещаются. */}
+            <div className={cx('grid gap-[var(--s-2)]', !layer.bySlope && 'grid-cols-2')}>
               <Field
-                label={`Толщина, мм: слой ${number}`}
-                title="Толщина, мм"
+                label={`${layer.bySlope ? 'Наименьшая толщина' : 'Толщина'}, мм: слой ${number}`}
+                title={layer.bySlope ? 'Наименьшая толщина, мм' : 'Толщина, мм'}
                 value={layer.thickness}
                 problem={problems.thickness}
                 numeric
                 disabled={pending}
                 onChange={(thickness) => patch(layer.key, { thickness })}
               />
-              <Field
-                label={`Число слоёв: слой ${number}`}
-                title="Число слоёв"
-                value={layer.coats}
-                problem={problems.coats}
-                numeric
-                disabled={pending}
-                onChange={(coats) => patch(layer.key, { coats })}
-              />
+              {layer.bySlope ? (
+                <Field
+                  label={`Предел толщины, мм: слой ${number}`}
+                  title="Предел толщины, мм"
+                  value={layer.thicknessMax}
+                  problem={problems.thicknessMax}
+                  numeric
+                  disabled={pending}
+                  onChange={(thicknessMax) => patch(layer.key, { thicknessMax })}
+                />
+              ) : (
+                <Field
+                  label={`Число слоёв: слой ${number}`}
+                  title="Число слоёв"
+                  value={layer.coats}
+                  problem={problems.coats}
+                  numeric
+                  disabled={pending}
+                  onChange={(coats) => patch(layer.key, { coats })}
+                />
+              )}
             </div>
+            {layer.bySlope ? (
+              <p className="text-micro text-muted">
+                Наименьшая толщина — в самом низком месте участка, подъём добавится по чертежу.
+                Предел — из проекта, можно не заполнять.
+              </p>
+            ) : (
+              <>
+                <Field
+                  label={`Завод на стены и парапет, мм: слой ${number}`}
+                  title="Завод на стены и парапет, мм"
+                  value={layer.upstand}
+                  problem={problems.upstand}
+                  numeric
+                  disabled={pending}
+                  onChange={(upstand) => patch(layer.key, { upstand })}
+                />
+                <p className="text-micro text-muted">
+                  Можно не заполнять. Считается по всей границе участка, даже где стены нет; если
+                  высоты в проекте нет — это ваше допущение.
+                </p>
+              </>
+            )}
             <label className="flex min-h-[44px] cursor-pointer items-center gap-[var(--s-3)] text-xs">
               <input
                 type="checkbox"
@@ -209,6 +245,11 @@ export const RoofTemplateEditor: FC<IRoofTemplateEditorProps> = ({
               />
               По уклону
             </label>
+            {isExtraSlopeLayer(draft, layer.key) && (
+              <span role="alert" className={ERROR}>
+                Слой по уклону в составе может быть только один
+              </span>
+            )}
             <div className="flex flex-wrap gap-[var(--s-2)]">
               <Button
                 compact

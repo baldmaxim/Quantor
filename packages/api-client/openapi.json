@@ -16614,6 +16614,14 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "roof",
+              "ramp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "layers": {
             "items": {
               "$ref": "#/components/schemas/CadRoofLayerRead"
@@ -16631,6 +16639,17 @@
               }
             ],
             "title": "Low Mm"
+          },
+          "low_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Thickness Mm"
           },
           "other_marks_mm": {
             "items": {
@@ -16654,6 +16673,17 @@
             "title": "Perimeter M",
             "type": "number"
           },
+          "previous_low_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Low Thickness Mm"
+          },
           "previous_template_id": {
             "anyOf": [
               {
@@ -16665,6 +16695,16 @@
               }
             ],
             "title": "Previous Template Id"
+          },
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadRoofRiseRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "shell": {
             "items": {
@@ -16682,6 +16722,10 @@
             },
             "title": "Shell",
             "type": "array"
+          },
+          "slope_area_m2": {
+            "title": "Slope Area M2",
+            "type": "number"
           },
           "slopes_permille": {
             "items": {
@@ -16724,7 +16768,10 @@
         },
         "required": [
           "id",
+          "kind",
           "area_m2",
+          "slope_area_m2",
+          "rise",
           "perimeter_m",
           "holes_perimeter_m",
           "shell",
@@ -16740,8 +16787,10 @@
           "template_id",
           "template_name",
           "layers",
+          "low_thickness_mm",
           "outdated_m2",
-          "previous_template_id"
+          "previous_template_id",
+          "previous_low_thickness_mm"
         ],
         "title": "CadRoofAreaRead",
         "type": "object"
@@ -16757,6 +16806,20 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "low_thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Наименьшая толщина слоя по уклону на этом участке вместо заданной в составе; у состава без такого слоя не применяется. Поля нет в запросе - прежняя толщина действующего решения остаётся, `null` - снимается",
+            "title": "Low Thickness Mm"
           },
           "template_id": {
             "anyOf": [
@@ -16787,11 +16850,11 @@
       },
       "CadRoofLayer": {
         "additionalProperties": false,
-        "description": "Слой состава кровли: работа, материал, толщина, число слоёв, признак «по уклону».",
+        "description": "Слой состава кровли, как он хранится. Связи полей проверяет запись (`CadRoofLayerWrite`):\nсостав, сохранённый до появления правила, должен читаться.",
         "properties": {
           "by_slope": {
             "default": false,
-            "description": "Слой по уклону: объём не определён (до этапа Э3)",
+            "description": "Слой по уклону: объём = площадь x наименьшая толщина + подъём участка",
             "title": "By Slope",
             "type": "boolean"
           },
@@ -16815,6 +16878,20 @@
             ],
             "title": "Material"
           },
+          "thickness_max_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Предел толщины слоя по уклону из документации",
+            "title": "Thickness Max Mm"
+          },
           "thickness_mm": {
             "anyOf": [
               {
@@ -16826,8 +16903,22 @@
                 "type": "null"
               }
             ],
-            "description": "Толщина одного слоя",
+            "description": "Толщина одного слоя; у слоя по уклону - наименьшая, в низшей точке участка",
             "title": "Thickness Mm"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1500.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Высота завода на стены и парапет по всей границе участка",
+            "title": "Upstand Mm"
           },
           "work": {
             "maxLength": 200,
@@ -16867,6 +16958,32 @@
             ],
             "title": "Material"
           },
+          "template_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Thickness Mm"
+          },
+          "thickness_by_area": {
+            "title": "Thickness By Area",
+            "type": "boolean"
+          },
+          "thickness_max_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness Max Mm"
+          },
           "thickness_mm": {
             "anyOf": [
               {
@@ -16877,6 +16994,39 @@
               }
             ],
             "title": "Thickness Mm"
+          },
+          "upstand_area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Area M2"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Mm"
+          },
+          "upstand_volume_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Volume M3"
           },
           "volume_m3": {
             "anyOf": [
@@ -16889,6 +17039,25 @@
             ],
             "title": "Volume M3"
           },
+          "volume_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_thickness",
+                  "rise_not_computed",
+                  "rise_missing",
+                  "slope_coats",
+                  "slope_layers",
+                  "ramp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Reason"
+          },
           "work": {
             "title": "Work",
             "type": "string"
@@ -16898,12 +17067,239 @@
           "work",
           "material",
           "thickness_mm",
+          "template_thickness_mm",
+          "thickness_by_area",
           "coats",
           "by_slope",
+          "thickness_max_mm",
+          "upstand_mm",
           "area_m2",
-          "volume_m3"
+          "volume_m3",
+          "volume_reason",
+          "upstand_area_m2",
+          "upstand_volume_m3"
         ],
         "title": "CadRoofLayerRead",
+        "type": "object"
+      },
+      "CadRoofLayerWrite": {
+        "additionalProperties": false,
+        "description": "Слой при записи состава.",
+        "properties": {
+          "by_slope": {
+            "default": false,
+            "description": "Слой по уклону: объём = площадь x наименьшая толщина + подъём участка",
+            "title": "By Slope",
+            "type": "boolean"
+          },
+          "coats": {
+            "default": 1,
+            "description": "Число слоёв (раз)",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Coats",
+            "type": "integer"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "thickness_max_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Предел толщины слоя по уклону из документации",
+            "title": "Thickness Max Mm"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Толщина одного слоя; у слоя по уклону - наименьшая, в низшей точке участка",
+            "title": "Thickness Mm"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1500.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Высота завода на стены и парапет по всей границе участка",
+            "title": "Upstand Mm"
+          },
+          "work": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Work",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work"
+        ],
+        "title": "CadRoofLayerWrite",
+        "type": "object"
+      },
+      "CadRoofRampsRead": {
+        "description": "Рампы листа, м² по наклонной поверхности: в суммы кровли не входят.",
+        "properties": {
+          "accepted_m2": {
+            "title": "Accepted M2",
+            "type": "number"
+          },
+          "excluded_m2": {
+            "title": "Excluded M2",
+            "type": "number"
+          },
+          "no_template_m2": {
+            "title": "No Template M2",
+            "type": "number"
+          },
+          "unreviewed_m2": {
+            "title": "Unreviewed M2",
+            "type": "number"
+          }
+        },
+        "required": [
+          "accepted_m2",
+          "unreviewed_m2",
+          "excluded_m2",
+          "no_template_m2"
+        ],
+        "title": "CadRoofRampsRead",
+        "type": "object"
+      },
+      "CadRoofRiseRead": {
+        "description": "Подъём поверхности над низшей точкой участка (без наименьшей толщины слоя).",
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "marks",
+                  "labels",
+                  "mixed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "drains": {
+            "title": "Drains",
+            "type": "integer"
+          },
+          "label_conflicts": {
+            "title": "Label Conflicts",
+            "type": "integer"
+          },
+          "max_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Mm"
+          },
+          "mean_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Mm"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "residual_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual Mm"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "partial",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "volume_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume M3"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "volume_m3",
+          "mean_mm",
+          "max_mm",
+          "residual_mm",
+          "drains",
+          "basis",
+          "label_conflicts"
+        ],
+        "title": "CadRoofRiseRead",
         "type": "object"
       },
       "CadRoofSheetRead": {
@@ -16972,6 +17368,16 @@
             "title": "Page Index",
             "type": "integer"
           },
+          "ramps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadRoofRampsRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision_id": {
             "format": "uuid",
             "title": "Revision Id",
@@ -17034,6 +17440,7 @@
           "unreviewed_m2",
           "excluded_m2",
           "no_template_m2",
+          "ramps",
           "lost_decisions",
           "warnings"
         ],
@@ -17048,7 +17455,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/CadRoofLayer"
+                  "$ref": "#/components/schemas/CadRoofLayerWrite"
                 },
                 "maxItems": 20,
                 "minItems": 1,
@@ -17127,7 +17534,7 @@
         "properties": {
           "layers": {
             "items": {
-              "$ref": "#/components/schemas/CadRoofLayer"
+              "$ref": "#/components/schemas/CadRoofLayerWrite"
             },
             "maxItems": 20,
             "minItems": 1,
@@ -17167,7 +17574,10 @@
               "lines_unreviewed",
               "decision_outdated",
               "roof_exit_sheet",
-              "parapets_not_included"
+              "parapets_not_included",
+              "slope_over_limit",
+              "rise_assumed",
+              "slope_labels_conflict"
             ],
             "title": "Code",
             "type": "string"
@@ -43265,6 +43675,17 @@
             "title": "Incomplete",
             "type": "boolean"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "quantities": {
             "items": {
               "$ref": "#/components/schemas/VorQuantityRead"
@@ -50301,6 +50722,17 @@
             "title": "Missing Group Keys",
             "type": "array"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "quantor_quantity": {
             "anyOf": [
               {
@@ -50483,6 +50915,17 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "quantities": {
             "items": {

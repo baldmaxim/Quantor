@@ -51,6 +51,7 @@ export const VorFillTable: FC<ITableProps> = ({ projectId, objects, items }) => 
                   sources={row.sources}
                   groupFor={(source) => groupOnSheet(row.group_keys, objects, source)}
                 />
+                {row.note && <span className="block text-muted">{row.note}</span>}
                 {row.missing_group_keys.length > 0 && (
                   <span className="block text-warning">
                     Связанных объектов нет в проекте: {row.missing_group_keys.length}

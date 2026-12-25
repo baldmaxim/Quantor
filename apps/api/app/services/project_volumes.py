@@ -138,7 +138,7 @@ _OBJECT_REASONS: Final[Mapping[VolumeKind, str]] = {
     "partition": "у части конструкций нет высоты или толщины",
     "door": "часть величин не определена",
     "finish": "не определена площадь части зон",
-    "roof": "часть кровли не принята, не посчитана или без состава",
+    "roof": "часть кровли не принята, не посчитана, без состава или без объёма по уклону",
 }
 
 
@@ -198,6 +198,7 @@ def build_volumes(
                         quantities=[q for q in obj.quantities if q.value],
                         incomplete=obj.incomplete,
                         sources=obj.sources,
+                        note=obj.note,
                     )
                     for obj in own
                 ],

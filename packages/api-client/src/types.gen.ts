@@ -8261,6 +8261,10 @@ export type CadRoofAreaRead = {
      */
     id: string;
     /**
+     * Kind
+     */
+    kind: 'roof' | 'ramp';
+    /**
      * Layers
      */
     layers: Array<CadRoofLayerRead>;
@@ -8268,6 +8272,10 @@ export type CadRoofAreaRead = {
      * Low Mm
      */
     low_mm: number | null;
+    /**
+     * Low Thickness Mm
+     */
+    low_thickness_mm: number | null;
     /**
      * Other Marks Mm
      */
@@ -8281,9 +8289,14 @@ export type CadRoofAreaRead = {
      */
     perimeter_m: number;
     /**
+     * Previous Low Thickness Mm
+     */
+    previous_low_thickness_mm: number | null;
+    /**
      * Previous Template Id
      */
     previous_template_id: string | null;
+    rise: CadRoofRiseRead | null;
     /**
      * Shell
      */
@@ -8291,6 +8304,10 @@ export type CadRoofAreaRead = {
         number,
         number
     ]>;
+    /**
+     * Slope Area M2
+     */
+    slope_area_m2: number;
     /**
      * Slopes Permille
      */
@@ -8320,6 +8337,12 @@ export type CadRoofDecisionWrite = {
      */
     decision: 'accepted' | 'excluded';
     /**
+     * Low Thickness Mm
+     *
+     * Наименьшая толщина слоя по уклону на этом участке вместо заданной в составе; у состава без такого слоя не применяется. Поля нет в запросе - прежняя толщина действующего решения остаётся, `null` - снимается
+     */
+    low_thickness_mm?: number | null;
+    /**
      * Template Id
      */
     template_id?: string | null;
@@ -8334,13 +8357,14 @@ export type CadRoofDecisionWrite = {
 /**
  * CadRoofLayer
  *
- * Слой состава кровли: работа, материал, толщина, число слоёв, признак «по уклону».
+ * Слой состава кровли, как он хранится. Связи полей проверяет запись (`CadRoofLayerWrite`):
+ * состав, сохранённый до появления правила, должен читаться.
  */
 export type CadRoofLayer = {
     /**
      * By Slope
      *
-     * Слой по уклону: объём не определён (до этапа Э3)
+     * Слой по уклону: объём = площадь x наименьшая толщина + подъём участка
      */
     by_slope?: boolean;
     /**
@@ -8354,11 +8378,23 @@ export type CadRoofLayer = {
      */
     material?: string | null;
     /**
+     * Thickness Max Mm
+     *
+     * Предел толщины слоя по уклону из документации
+     */
+    thickness_max_mm?: number | null;
+    /**
      * Thickness Mm
      *
-     * Толщина одного слоя
+     * Толщина одного слоя; у слоя по уклону - наименьшая, в низшей точке участка
      */
     thickness_mm?: number | null;
+    /**
+     * Upstand Mm
+     *
+     * Высота завода на стены и парапет по всей границе участка
+     */
+    upstand_mm?: number | null;
     /**
      * Work
      */
@@ -8386,17 +8422,159 @@ export type CadRoofLayerRead = {
      */
     material: string | null;
     /**
+     * Template Thickness Mm
+     */
+    template_thickness_mm: number | null;
+    /**
+     * Thickness By Area
+     */
+    thickness_by_area: boolean;
+    /**
+     * Thickness Max Mm
+     */
+    thickness_max_mm: number | null;
+    /**
      * Thickness Mm
      */
     thickness_mm: number | null;
+    /**
+     * Upstand Area M2
+     */
+    upstand_area_m2: number | null;
+    /**
+     * Upstand Mm
+     */
+    upstand_mm: number | null;
+    /**
+     * Upstand Volume M3
+     */
+    upstand_volume_m3: number | null;
     /**
      * Volume M3
      */
     volume_m3: number | null;
     /**
+     * Volume Reason
+     */
+    volume_reason: 'no_thickness' | 'rise_not_computed' | 'rise_missing' | 'slope_coats' | 'slope_layers' | 'ramp' | null;
+    /**
      * Work
      */
     work: string;
+};
+
+/**
+ * CadRoofLayerWrite
+ *
+ * Слой при записи состава.
+ */
+export type CadRoofLayerWrite = {
+    /**
+     * By Slope
+     *
+     * Слой по уклону: объём = площадь x наименьшая толщина + подъём участка
+     */
+    by_slope?: boolean;
+    /**
+     * Coats
+     *
+     * Число слоёв (раз)
+     */
+    coats?: number;
+    /**
+     * Material
+     */
+    material?: string | null;
+    /**
+     * Thickness Max Mm
+     *
+     * Предел толщины слоя по уклону из документации
+     */
+    thickness_max_mm?: number | null;
+    /**
+     * Thickness Mm
+     *
+     * Толщина одного слоя; у слоя по уклону - наименьшая, в низшей точке участка
+     */
+    thickness_mm?: number | null;
+    /**
+     * Upstand Mm
+     *
+     * Высота завода на стены и парапет по всей границе участка
+     */
+    upstand_mm?: number | null;
+    /**
+     * Work
+     */
+    work: string;
+};
+
+/**
+ * CadRoofRampsRead
+ *
+ * Рампы листа, м² по наклонной поверхности: в суммы кровли не входят.
+ */
+export type CadRoofRampsRead = {
+    /**
+     * Accepted M2
+     */
+    accepted_m2: number;
+    /**
+     * Excluded M2
+     */
+    excluded_m2: number;
+    /**
+     * No Template M2
+     */
+    no_template_m2: number;
+    /**
+     * Unreviewed M2
+     */
+    unreviewed_m2: number;
+};
+
+/**
+ * CadRoofRiseRead
+ *
+ * Подъём поверхности над низшей точкой участка (без наименьшей толщины слоя).
+ */
+export type CadRoofRiseRead = {
+    /**
+     * Basis
+     */
+    basis: 'marks' | 'labels' | 'mixed' | null;
+    /**
+     * Drains
+     */
+    drains: number;
+    /**
+     * Label Conflicts
+     */
+    label_conflicts: number;
+    /**
+     * Max Mm
+     */
+    max_mm: number | null;
+    /**
+     * Mean Mm
+     */
+    mean_mm: number | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Residual Mm
+     */
+    residual_mm: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'partial' | 'missing';
+    /**
+     * Volume M3
+     */
+    volume_m3: number | null;
 };
 
 /**
@@ -8437,6 +8615,7 @@ export type CadRoofSheetRead = {
      * Page Index
      */
     page_index: number;
+    ramps: CadRoofRampsRead | null;
     /**
      * Revision Id
      */
@@ -8472,7 +8651,7 @@ export type CadRoofTemplatePatch = {
     /**
      * Layers
      */
-    layers?: Array<CadRoofLayer> | null;
+    layers?: Array<CadRoofLayerWrite> | null;
     /**
      * Name
      */
@@ -8516,7 +8695,7 @@ export type CadRoofTemplateWrite = {
     /**
      * Layers
      */
-    layers: Array<CadRoofLayer>;
+    layers: Array<CadRoofLayerWrite>;
     /**
      * Name
      */
@@ -8534,7 +8713,7 @@ export type CadRoofWarningRead = {
     /**
      * Code
      */
-    code: 'roof_not_computed' | 'roof_partial' | 'decision_lost' | 'decision_conflict' | 'no_template' | 'lines_unreviewed' | 'decision_outdated' | 'roof_exit_sheet' | 'parapets_not_included';
+    code: 'roof_not_computed' | 'roof_partial' | 'decision_lost' | 'decision_conflict' | 'no_template' | 'lines_unreviewed' | 'decision_outdated' | 'roof_exit_sheet' | 'parapets_not_included' | 'slope_over_limit' | 'rise_assumed' | 'slope_labels_conflict';
 };
 
 /**
@@ -22090,6 +22269,10 @@ export type ProjectVolumeObjectRead = {
      */
     incomplete: boolean;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Quantities
      */
     quantities: Array<VorQuantityRead>;
@@ -25828,6 +26011,10 @@ export type VorFillItemRead = {
      */
     missing_group_keys: Array<string>;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Quantor Quantity
      */
     quantor_quantity: number | null;
@@ -25917,6 +26104,10 @@ export type VorObjectRead = {
      * Kind
      */
     kind: 'construction' | 'door' | 'finish' | 'roof';
+    /**
+     * Note
+     */
+    note?: string | null;
     /**
      * Quantities
      */

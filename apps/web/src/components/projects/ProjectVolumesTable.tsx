@@ -91,6 +91,7 @@ const GroupRows: FC<IGroupProps> = ({ projectId, group }) => {
                   <span className="block text-muted tabular-nums">
                     {objectQuantitiesText(object)}
                   </span>
+                  {object.note && <span className="block text-muted">{object.note}</span>}
                   <SheetLinks
                     projectId={projectId}
                     sources={object.sources}
