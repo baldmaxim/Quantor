@@ -688,14 +688,15 @@ const WorkspacePage = ({ params }: IPageProps) => {
     navigate: setQuery,
   });
 
-  // Решение по виду над чертежом. Листы с масками КР в очередь не входят: их принимают по маскам.
+  // Приёмка листа над чертежом: одна очередь для АР и КР, лист с контурами КР решают по ним.
   const monolithPages = cad.monolithSheetsByPageIndex;
-  const approvalSheets = useMemo(
-    () => pipeline.sheets.filter((row) => !monolithPages.get(row.page_index)?.has_masks),
-    [pipeline.sheets, monolithPages],
-  );
   const approval = useSheetApproval({
-    sheets: approvalSheets,
+    sheets: pipeline.sheets,
+    masks: monolithPages,
+    mask: mode === 'cad' && !control ? cad.side.monolith : null,
+    volumeRunning: cad.monolithJobActive,
+    publication: cad.monolithPublication,
+    pages: sheets.data?.items,
     params: mode === 'cad' && !control ? cad.viewParams : null,
     onOpen: (target) =>
       goToPage(
@@ -878,7 +879,11 @@ const WorkspacePage = ({ params }: IPageProps) => {
         actions={compact ? null : remarkButton}
         approval={approval && { ...approval, canApprove: cadMode.allowed }}
         editMode={editControls.toggle}
-        approved={isViewApproved(pipeline.sheet, cad.bar.diagnostics?.job_id ?? null, cad.bar.view)}
+        approved={
+          approval?.byMask
+            ? approval.reviewed
+            : isViewApproved(pipeline.sheet, cad.bar.diagnostics?.job_id ?? null, cad.bar.view)
+        }
       />
     ) : null;
   // У листа без вида CAD строки над чертежом нет, а зоны на нём править можно.
@@ -982,7 +987,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <ToolButton
                     wide
                     label="3D листа"
-                    hint="Открыть маски КР в 3D"
+                    hint="Открыть контуры листа в 3D"
                     onClick={cad.openMask3d}
                   >
                     3D листа

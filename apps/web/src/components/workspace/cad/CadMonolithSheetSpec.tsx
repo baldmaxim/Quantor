@@ -14,7 +14,9 @@ import {
   type MonolithLayerKey,
   viewGrids,
 } from '@/lib/cad/monolith-painter';
+import { mergedSheetState } from '@/lib/cad/sheet-state';
 import { formatNumber, NO_VALUE } from '@/lib/cad/view-format';
+import { sheetStatusOf } from '@/lib/sheet-status';
 
 export interface ICadMonolithSheetSpecProps {
   readonly sheet: CadMonolithSheetRead;
@@ -81,17 +83,6 @@ const compareClasses = (a: string, b: string): number => {
   if (indexA !== -1) return -1;
   if (indexB !== -1) return 1;
   return a.localeCompare(b, 'ru');
-};
-
-const statusHeadingOf = (status: string): string => {
-  switch (status) {
-    case 'approved':
-      return 'Принят (монолит КР)';
-    case 'needs_review':
-      return 'На проверке (монолит КР)';
-    default:
-      return 'Лист размечен (монолит КР)';
-  }
 };
 
 const formatElevation = (elevation: number): string => {
@@ -290,12 +281,11 @@ export const CadMonolithSheetSpec: FC<ICadMonolithSheetSpecProps> = ({
   const sheetAxes = masks?.region_grids?.length && !grids.length ? masks.axes : null;
 
   return (
-    <section
-      aria-label="Спецификация обводок монолита КР"
-      className="flex min-w-0 flex-col gap-[var(--s-3)]"
-    >
+    <section aria-label="Спецификация листа" className="flex min-w-0 flex-col gap-[var(--s-3)]">
       <div className="flex flex-col gap-[var(--s-1)]">
-        <p className="m-0 text-sm font-medium text-text">{statusHeadingOf(sheet.mask_status)}</p>
+        <p className="m-0 text-sm font-medium text-text">
+          {sheetStatusOf(mergedSheetState(null, sheet, false)).label}
+        </p>
         {sheet.title && (
           <p className="m-0 text-xs text-text [overflow-wrap:anywhere]">{sheet.title}</p>
         )}

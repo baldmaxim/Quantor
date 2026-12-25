@@ -6,8 +6,6 @@ import { CadBulkLaunchBar, type ICadBulkLaunchBarProps } from './CadBulkLaunchBa
 
 const bar = (overrides: Partial<ICadBulkLaunchBarProps> = {}) => {
   const props: ICadBulkLaunchBarProps = {
-    plansCount: 5,
-    withoutCadCount: 3,
     launchableCount: 3,
     selectedCount: 0,
     running: false,
@@ -28,17 +26,15 @@ const bar = (overrides: Partial<ICadBulkLaunchBarProps> = {}) => {
 };
 
 describe('панель массового запуска', () => {
-  it('сводка и кнопка с числом выбранных; пока ничего не выбрано - неактивна', () => {
+  it('кнопка с числом выбранных; пока ничего не выбрано - неактивна', () => {
     bar();
-    expect(screen.getByText('Планов: 5 · запускались: 2 · без обработки: 3')).toBeInTheDocument();
-    expect(screen.getByText('2 / 5 запускались')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустить конвейер (0)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Построить CAD (0)' })).toBeDisabled();
   });
 
-  it('когда все планы запускались: выводится единая сводка без «без обработки»', () => {
-    bar({ plansCount: 5, withoutCadCount: 0, launchableCount: 0 });
-    expect(screen.getByText('Планов: 5 · запускались все')).toBeInTheDocument();
-    expect(screen.getByText('5 / 5 запускались')).toBeInTheDocument();
+  it('второй способ на странице: кнопка названа по источнику', () => {
+    bar({ secondary: true, selectedCount: 2 });
+    expect(screen.getByRole('button', { name: 'Построить по планам АР (2)' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Построить CAD/ })).toBeNull();
   });
 
   it('частичный выбор: чекбокс неопределённый, «выбрать все» выбирает все доступные', async () => {
@@ -71,7 +67,7 @@ describe('панель массового запуска', () => {
   it('запуск: кнопка вызывает обработчик', async () => {
     const user = userEvent.setup();
     const { props } = bar({ selectedCount: 2 });
-    await user.click(screen.getByRole('button', { name: 'Запустить конвейер (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
     expect(props.onLaunch).toHaveBeenCalledTimes(1);
   });
 
@@ -79,7 +75,7 @@ describe('панель массового запуска', () => {
     const user = userEvent.setup();
     const { props } = bar({ selectedCount: 3, running: true, total: 3, finished: 1 });
     expect(screen.getByText('Листов: закончено 1 из 3, идёт 2')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Запустить конвейер/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Построить/ })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Выбрать все доступные' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'Остановить' }));
@@ -94,13 +90,9 @@ describe('панель массового запуска', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('устаревшие листы: счётчик, фильтр и «Пересчитать устаревшие»', async () => {
+  it('устаревшие листы: фильтр и «Пересчитать устаревшие»', async () => {
     const user = userEvent.setup();
     const { props } = bar({ staleCount: 4, staleRecomputableCount: 3 });
-    expect(
-      screen.getByText('Планов: 5 · запускались: 2 · без обработки: 3 · устарело: 4'),
-    ).toBeInTheDocument();
-
     await user.click(screen.getByRole('checkbox', { name: 'Только устаревшие' }));
     expect(props.onStaleOnlyChange).toHaveBeenCalledWith(true);
     await user.click(screen.getByRole('button', { name: 'Пересчитать устаревшие (3)' }));

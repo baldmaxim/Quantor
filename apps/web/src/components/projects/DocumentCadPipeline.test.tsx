@@ -3,6 +3,7 @@ import type {
   CadMonolithRevisionRead,
   CadMonolithSheetMasksRead,
   CadMonolithSheetRead,
+  CadMonolithVolumeRead,
   CadPipelineSheetRead,
   CadPipelineStageRead,
   CadPipelineViewRead,
@@ -10,6 +11,7 @@ import type {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type * as Session from '@/lib/session';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   monolithMasks: vi.fn(),
   updateMonolithSheet: vi.fn(),
   createMonolithJob: vi.fn(),
+  volumes: vi.fn(),
 }));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
@@ -31,6 +34,12 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   readCadMonolithSheetMasks: mocks.monolithMasks,
   updateCadMonolithSheet: mocks.updateMonolithSheet,
   createCadMonolithJob: mocks.createMonolithJob,
+  listCadMonolithVolumes: mocks.volumes,
+}));
+
+vi.mock('@/lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof Session>()),
+  useHasPermission: () => true,
 }));
 
 import type { SectionId } from '@/lib/documentSections';
@@ -123,10 +132,29 @@ const respondMonolith = (
     approved_count: sheets.filter((s) => s.mask_status === 'approved').length,
     failed_count: sheets.filter((s) => s.mask_status === 'failed').length,
     sheets,
+    current_generator_version: 'cad_monolith.v0.20',
     ...overrides,
   };
   mocks.monolithSheets.mockResolvedValue({ data });
 };
+
+const respondVolumes = (overrides: Partial<CadMonolithVolumeRead> | null = null) =>
+  mocks.volumes.mockResolvedValue({
+    data: overrides
+      ? [
+          {
+            revision_id: 'rev-1',
+            filename: 'КР.pdf',
+            can_start: true,
+            published_job_id: null,
+            sheet_count: 0,
+            status: null,
+            suggested: true,
+            ...overrides,
+          },
+        ]
+      : [],
+  });
 
 const makeMonolithMasks = (
   overrides: Partial<CadMonolithSheetMasksRead> = {},
@@ -182,6 +210,7 @@ describe('конвейер CAD документа: массовый запуск
     mocks.createMonolithJob.mockReset();
     mocks.sheets.mockResolvedValue({ data: { items: [], total: 0 } });
     respondMonolith([]);
+    respondVolumes();
   });
 
   afterEach(() => {
@@ -194,7 +223,7 @@ describe('конвейер CAD документа: массовый запуск
       sheet(1, { convert: stage(), scale_source: 'auto' }),
       sheet(0, { is_plan: false, convert: stage(), calibrated: true }),
     ]);
-    renderList();
+    renderList('ar');
 
     expect(
       await screen.findByText('Планов: 2 · запускались: 1 · без обработки: 1'),
@@ -208,6 +237,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.getByText('План 5 этажа')).toBeInTheDocument();
 
     const manualRow = checkbox('1').closest('li') as HTMLElement;
+    expect(within(manualRow).getByRole('link').getAttribute('href')).toContain('job=job-9');
     expect(within(manualRow).getByText('Масштаб: ручной')).toBeInTheDocument();
     expect(within(manualRow).getByText('Отрисован')).toBeInTheDocument();
 
@@ -227,7 +257,7 @@ describe('конвейер CAD документа: массовый запуск
       sheet(2, { convert: unconfirmed }),
       sheet(3, { convert: unconfirmed, calibrated: true }),
     ]);
-    renderList();
+    renderList('ar');
 
     await screen.findByText('Планов: 4 · запускались: 3 · без обработки: 1');
     expect(checkbox('1')).toBeEnabled();
@@ -239,14 +269,14 @@ describe('конвейер CAD документа: массовый запуск
   it('выбор листов обновляет кнопку; «Выбрать все» берёт только доступные', async () => {
     const user = userEvent.setup();
     respond([sheet(0), sheet(1, { convert: stage() }), sheet(2)]);
-    renderList();
+    renderList('ar');
 
     await screen.findByText('Планов: 3 · запускались: 1 · без обработки: 2');
-    const launch = screen.getByRole('button', { name: /Запустить конвейер/ });
+    const launch = screen.getByRole('button', { name: /^Построить CAD/ });
     expect(launch).toBeDisabled();
 
     await user.click(checkbox('1'));
-    expect(screen.getByRole('button', { name: 'Запустить конвейер (1)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Построить CAD (1)' })).toBeEnabled();
     expect(
       screen.getByRole<HTMLInputElement>('checkbox', { name: 'Выбрать все доступные' })
         .indeterminate,
@@ -255,7 +285,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.queryByRole('list', { name: 'Шаги листа' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    expect(screen.getByRole('button', { name: 'Запустить конвейер (2)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Построить CAD (2)' })).toBeEnabled();
     expect(checkbox('2').checked).toBe(false);
   });
 
@@ -271,11 +301,11 @@ describe('конвейер CAD документа: массовый запуск
       ]);
       return Promise.resolve({ data: { job_id: 'job-new' } });
     });
-    renderList();
+    renderList('ar');
 
     await screen.findByText('Планов: 3 · запускались: 1 · без обработки: 2');
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    await user.click(screen.getByRole('button', { name: 'Запустить конвейер (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
 
     await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(2));
     const bodies = mocks.createJob.mock.calls.map((call) => (call[0] as { body: unknown }).body);
@@ -292,7 +322,7 @@ describe('конвейер CAD документа: массовый запуск
 
   it('лист с готовым преобразованием и не начатыми конструкциями выбираем', async () => {
     respond([sheet(0, { convert: stage(), views: [{ ...doneView }] })]);
-    renderList();
+    renderList('ar');
 
     await screen.findByText('Планов: 1 · запускались все');
     expect(checkbox('1')).toBeEnabled();
@@ -309,11 +339,11 @@ describe('конвейер CAD документа: массовый запуск
       respond([sheet(0, { convert: stage({ status: 'running', progress: 0.1 }) }), sheet(1)]);
       return Promise.resolve({ data: { job_id: 'job-new' } });
     });
-    renderList();
+    renderList('ar');
 
     await screen.findByText('Планов: 2 · запускались: 0 · без обработки: 2');
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    await user.click(screen.getByRole('button', { name: 'Запустить конвейер (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Листов с ошибкой: 1');
@@ -367,7 +397,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.getByText('Лист 3')).toBeInTheDocument();
   });
 
-  it('объединяет листы конструктива КР в общий список: дорожка шагов, бейдж маски, сводка и встроенный Canvas2D-предпросмотр', async () => {
+  it('объединяет листы конструктива КР в общий список: дорожка шагов, бейдж контуров, сводка и встроенный Canvas2D-предпросмотр', async () => {
     const user = userEvent.setup();
     respond([]);
     respondMonolith([
@@ -395,10 +425,6 @@ describe('конвейер CAD документа: массовый запуск
       }),
     ]);
     mocks.monolithMasks.mockResolvedValue({ data: makeMonolithMasks({ page_index: 1 }) });
-    mocks.updateMonolithSheet.mockResolvedValue({
-      data: makeMonolithSheet({ page_index: 1, mask_status: 'approved' }),
-    });
-
     const fillSpy = vi.fn();
     const fakeContext = {
       clearRect: vi.fn(),
@@ -436,13 +462,13 @@ describe('конвейер CAD документа: массовый запуск
     const steps = within(firstRow).getByRole('list', { name: 'Шаги конвейера' });
     expect(within(steps).getByText('оси')).toBeInTheDocument();
     expect(within(steps).getByText('вектор')).toBeInTheDocument();
-    expect(within(steps).getByText('маска')).toBeInTheDocument();
+    expect(within(steps).getByText('контуры')).toBeInTheDocument();
 
     const secondRow = screen.getByText('Стены подвала').closest('li') as HTMLElement;
     expect(within(secondRow).getByText('С ошибкой')).toBeInTheDocument();
     expect(within(secondRow).getByText('растр')).toBeInTheDocument();
     expect(within(secondRow).getByText('Не отрисован')).toBeInTheDocument();
-    expect(within(secondRow).getByRole('button', { name: 'Маска' })).toBeDisabled();
+    expect(within(secondRow).getByRole('button', { name: 'Контуры' })).toBeDisabled();
 
     // Фильтры «Готовые», «Ошибки» и «Требуют запуска» учитывают статусы монолита.
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
@@ -451,17 +477,17 @@ describe('конвейер CAD документа: массовый запуск
     expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('1');
     expect(within(filters).getByRole('button', { name: /Требуют запуска/ })).toHaveTextContent('1');
 
-    // Открытие встроенного предпросмотра Canvas2D по кнопке «Маска».
-    const maskBtn = within(firstRow).getByRole('button', { name: 'Маска' });
+    // Открытие встроенного предпросмотра Canvas2D по кнопке «Контуры».
+    const maskBtn = within(firstRow).getByRole('button', { name: 'Контуры' });
     expect(maskBtn).toBeEnabled();
     await user.click(maskBtn);
 
-    expect(await within(firstRow).findByLabelText('Холст масок листа 1')).toBeInTheDocument();
+    expect(await within(firstRow).findByLabelText('Холст контуров листа 1')).toBeInTheDocument();
     expect(within(firstRow).getByText(/Проверить проём у оси Б/)).toBeInTheDocument();
     await waitFor(() => expect(fillSpy).toHaveBeenCalledTimes(1));
 
-    await user.click(within(firstRow).getByRole('button', { name: 'Принять маску' }));
-    await waitFor(() => expect(mocks.updateMonolithSheet).toHaveBeenCalledTimes(1));
+    // Принимают лист только в рабочей области.
+    expect(within(firstRow).queryByRole('button', { name: /Принять/ })).toBeNull();
   });
 
   it('индикаторы отрисовки одинаковы для листа с CAD и маской и растрового КР; лист с маской не требует запуска', async () => {
@@ -490,6 +516,9 @@ describe('конвейер CAD документа: массовый запуск
     const bothRow = checkbox('1').closest('li') as HTMLElement;
     expect(within(bothRow).getByText('Масштаб: оси')).toBeInTheDocument();
     expect(within(bothRow).getByText('Отрисован')).toBeInTheDocument();
+
+    // Задание CAD в адресе увело бы 3D от контуров листа.
+    expect(within(bothRow).getByRole('link').getAttribute('href')).not.toContain('job=');
 
     const rasterRow = checkbox('2').closest('li') as HTMLElement;
     expect(within(rasterRow).getByText('Масштаб: оси')).toBeInTheDocument();
@@ -532,7 +561,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.queryByText(/^Раздел/)).toBeNull();
   });
 
-  it('показывает 4-этапную панель маскирования монолита КР над списком листов и запускает этапы', async () => {
+  it('показывает этапы тома КР над списком листов и запускает этапы', async () => {
     const user = userEvent.setup();
     respond([sheet(0)]);
     respondMonolith(
@@ -581,9 +610,7 @@ describe('конвейер CAD документа: массовый запуск
 
     renderList();
 
-    const stagesSection = await screen.findByRole('region', {
-      name: 'Этапность маскирования монолита КР',
-    });
+    const stagesSection = await screen.findByRole('region', { name: 'Этапы тома' });
     expect(within(stagesSection).getByText('ROI планов: 2')).toBeInTheDocument();
     expect(within(stagesSection).getByText('Черновик зонда (0)')).toBeInTheDocument();
     expect(within(stagesSection).getByText('Заморожен')).toBeInTheDocument();
@@ -595,5 +622,127 @@ describe('конвейер CAD документа: массовый запуск
       path: { project_id: 'p-1', revision_id: 'rev-1' },
       body: { stage_mode: 'axes_only', force: true },
     });
+  });
+
+  const launchBlock = async () =>
+    within(await screen.findByRole('region', { name: 'Построение CAD' }));
+  const other = (block: Awaited<ReturnType<typeof launchBlock>>) =>
+    block.getByText('Другой способ построения').closest('details') as HTMLDetailsElement;
+
+  it('документ АР: главная кнопка строит по листам, том КР - в свёрнутом блоке', async () => {
+    respond([sheet(0)]);
+    renderList('ar');
+    const block = await launchBlock();
+    const details = other(block);
+    expect(details.open).toBe(false);
+    expect(details).not.toContainElement(
+      block.getByRole('button', { name: 'Построить CAD (0)', hidden: true }),
+    );
+    expect(await within(details).findByText('Построить по схемам КР')).toBeInTheDocument();
+    expect(block.getAllByText(/^Построить CAD/)).toHaveLength(1);
+    expect(checkbox('1')).toBeEnabled();
+  });
+
+  it('документ КР: главная кнопка строит том прежним вызовом, листы - в свёрнутом блоке', async () => {
+    respond([sheet(0)]);
+    mocks.createMonolithJob.mockResolvedValue({ data: { job_id: 'job-1', status: 'queued' } });
+    renderList('kr');
+    const block = await launchBlock();
+    const main = await block.findByRole('button', { name: 'Построить CAD' });
+    const details = other(block);
+    expect(details.open).toBe(false);
+    expect(details).not.toContainElement(main);
+    expect(within(details).getByText('Построить по планам АР (0)')).toBeInTheDocument();
+
+    await userEvent.click(main);
+    await waitFor(() => expect(mocks.createMonolithJob).toHaveBeenCalledTimes(1));
+    expect(mocks.createMonolithJob).toHaveBeenCalledWith({
+      throwOnError: true,
+      path: { project_id: 'p-1', revision_id: 'rev-1' },
+      body: { stage_mode: 'auto_masks' },
+    });
+    expect(mocks.createJob).not.toHaveBeenCalled();
+  });
+
+  it('раздел не узнан, но сервер узнал том КР: способ - по схемам КР без вопроса', async () => {
+    respond([sheet(0)]);
+    respondVolumes({});
+    renderList('other');
+    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Как построить CAD' })).toBeNull();
+  });
+
+  it.each([[null], ['other' as const]])(
+    'раздел %s и тома КР нет: до запуска человек выбирает способ',
+    async (section) => {
+      respond([sheet(0)]);
+      renderList(section);
+      const choice = within(await screen.findByRole('group', { name: 'Как построить CAD' }));
+      expect(screen.queryByRole('button', { name: /^Построить/ })).toBeNull();
+      expect(checkbox('1')).toBeDisabled();
+      expect(choice.getByRole('button', { name: 'По схемам КР' })).toBeEnabled();
+
+      await userEvent.click(choice.getByRole('button', { name: 'По планам АР' }));
+      expect(screen.getByRole('button', { name: 'Построить CAD (0)' })).toBeInTheDocument();
+      expect(checkbox('1')).toBeEnabled();
+      expect(mocks.createJob).not.toHaveBeenCalled();
+      expect(mocks.createMonolithJob).not.toHaveBeenCalled();
+    },
+  );
+
+  it('сервер не знает тома КР (404): выбор способа всё равно появляется', async () => {
+    respond([sheet(0)]);
+    mocks.monolithSheets.mockRejectedValue({ status: 404 });
+    renderList(null);
+    expect(await screen.findByRole('group', { name: 'Как построить CAD' })).toBeInTheDocument();
+  });
+
+  it('документ КР с устаревшими листами: фильтр и пересчёт на виду', async () => {
+    respond([
+      sheet(0, {
+        convert: stage(),
+        views: [doneView],
+        state: 'review',
+        stale: [
+          {
+            stage: 'convert',
+            view: null,
+            was: '2026.11.18+f80883e8ef80',
+            now: '2026.11.18+f0c7f14eb2cb',
+          },
+          { stage: 'walls', view: 1, was: 'cad_walls.v1.22', now: 'cad_walls.v1.23' },
+        ],
+      }),
+    ]);
+    renderList('kr');
+    const block = await launchBlock();
+    expect(other(block).open).toBe(true);
+    expect(block.getByRole('checkbox', { name: 'Только устаревшие' })).toBeInTheDocument();
+    expect(block.getByRole('button', { name: /Пересчитать устаревшие/ })).toBeInTheDocument();
+  });
+
+  it('без раздела можно выбрать том КР', async () => {
+    respond([sheet(0)]);
+    renderList(null);
+    await userEvent.click(await screen.findByRole('button', { name: 'По схемам КР' }));
+    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeEnabled();
+  });
+
+  it('принятые листы: том не перестроить, причина - рядом с кнопкой', async () => {
+    respond([]);
+    respondMonolith([makeMonolithSheet({ mask_status: 'approved' })]);
+    renderList('kr');
+    const block = await launchBlock();
+    expect(await block.findByRole('button', { name: 'Построить CAD заново' })).toBeDisabled();
+    expect(block.getByText(/Принятые листы не перестраиваются/)).toBeInTheDocument();
+  });
+
+  it('выбор листов в томе КР раскрывает построение по планам АР', async () => {
+    respond([sheet(0)]);
+    renderList('kr');
+    const block = await launchBlock();
+    await userEvent.click(checkbox('1'));
+    expect(other(block).open).toBe(true);
+    expect(block.getByRole('button', { name: 'Построить по планам АР (1)' })).toBeEnabled();
   });
 });

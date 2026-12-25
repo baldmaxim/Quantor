@@ -13,6 +13,8 @@ export interface IMonolithLaunchProps {
   readonly projectId: string;
   readonly revisionId: string;
   readonly title?: string;
+  /** Способ не главный на странице: кнопка обычная и названа по источнику. */
+  readonly secondary?: boolean;
   /** Версия контуров открытого листа; нет — версия всего тома. `null` — ещё не загружена. */
   readonly sheetVersion?: Pick<IEngineVersionInput, 'built' | 'builtAt'> | null;
   readonly className?: string;
@@ -33,6 +35,7 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
   projectId,
   revisionId,
   title,
+  secondary = false,
   sheetVersion,
   className,
   canEdit = true,
@@ -48,7 +51,7 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
     return (
       <div className={box} role="status">
         <span className="text-muted">
-          {loading || !failed ? 'Загружаем состояние масок КР…' : 'Состояние масок КР не загружено'}
+          {loading || !failed ? 'Загружаем состояние CAD…' : 'Состояние CAD не загружено'}
         </span>
         {failed && (
           <Button compact className="self-start" onClick={refetch}>
@@ -64,6 +67,9 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
     sheetVersion === undefined
       ? { built: report.generator_version, builtAt: report.masks_built_at }
       : sheetVersion;
+  const label = secondary
+    ? `Построить по схемам КР${launch.rebuild ? ' заново' : ''}`
+    : launch.label;
   const run = () => {
     setConfirming(false);
     start();
@@ -83,23 +89,24 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
         {canEdit && (
           <Button
             compact
-            variant={launch.rebuild ? 'default' : 'primary'}
+            variant={launch.rebuild || secondary ? 'default' : 'primary'}
+            className="max-md:h-[44px]"
             disabled={launch.blocked !== null || pending}
             onClick={launch.rebuild ? () => setConfirming(true) : run}
           >
-            {pending ? 'Запускаем…' : launch.label}
+            {pending ? 'Запускаем…' : label}
           </Button>
         )}
       </div>
+      {canEdit && launch.blocked && (
+        <p className="m-0 text-muted [overflow-wrap:anywhere]">{launch.blocked}</p>
+      )}
       {launch.statusText && (
         <div role="status" className="min-w-0">
           <StatusBadge tone={TONES[launch.status]} wrap>
             <span className="[overflow-wrap:anywhere]">{launch.statusText}</span>
           </StatusBadge>
         </div>
-      )}
-      {canEdit && launch.blocked && (
-        <p className="m-0 text-muted [overflow-wrap:anywhere]">{launch.blocked}</p>
       )}
       {error && (
         <p role="alert" className="m-0 text-danger [overflow-wrap:anywhere]">
@@ -109,7 +116,7 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
       <Dialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        title="Построить маски КР заново?"
+        title="Построить CAD заново?"
         description={current ? `Весь том, движок ${shortEngineVersion(current)}` : undefined}
         footer={
           <DialogActions>

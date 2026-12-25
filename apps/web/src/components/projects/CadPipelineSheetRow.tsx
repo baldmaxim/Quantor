@@ -125,7 +125,7 @@ const monolithSteps = (monolith: CadMonolithSheetRead, state: SheetState): IPipe
   return [
     step('calibration', 'done', 'оси'),
     step('convert', 'done', convertDetail),
-    step('walls', monolithWallsState(state, monolith.has_masks), 'маска'),
+    step('walls', monolithWallsState(state, monolith.has_masks), 'контуры'),
     step('zones', 'skipped'),
     step('approval', state === 'done' || state === 'review' ? state : 'todo'),
     step('routes', 'skipped'),
@@ -188,7 +188,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
   const href = workspaceCadHref(projectId, {
     revision: revisionId,
     position,
-    job: sheet.convert?.job_id ?? null,
+    // Лист с контурами КР открывается так же, как из списка листов: 3D - по контурам.
+    job: monolith?.has_masks ? null : (sheet.convert?.job_id ?? null),
     view: null,
   });
 
@@ -305,7 +306,7 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
             onClick={() => setMaskOpen((value) => !value)}
             className="flex-none"
           >
-            Маска
+            Контуры
           </Button>
         )}
         <ButtonLink

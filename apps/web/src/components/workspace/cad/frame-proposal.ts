@@ -263,7 +263,7 @@ export function frameProposal(
     JSON.stringify(original.polygons_pt[0]) !== JSON.stringify(q.original) ||
     !validChange(q, masks, frame)
   )
-    return { message: 'Проверьте рамку, исходную маску и границы изменения.' };
+    return { message: 'Проверьте рамку, исходный контур и границы изменения.' };
   return {
     original,
     risks: q.schema === 'review.hole.v1' ? q.risks : undefined,

@@ -41,11 +41,15 @@ export const SheetApproval: FC<ISheetApprovalProps> = ({
   loading,
   geometryShown,
   canApprove = true,
+  closes = [],
+  hint = null,
+  canSkip = false,
   several = false,
 }) => {
   const subject = several ? 'вид' : 'лист';
   const reason =
     block ?? (loading || geometryShown ? null : 'Построенный чертёж не показан: принимать нечего.');
+  const ready = !reviewed && canApprove && reason === null;
   return (
     <div
       tabIndex={-1}
@@ -70,6 +74,24 @@ export const SheetApproval: FC<ISheetApprovalProps> = ({
         <span role="note" className="text-xs text-muted">
           {reason}
         </span>
+      )}
+      {ready && closes.length > 0 && (
+        <div role="group" aria-label="Приёмка закроет замечания" className="min-w-0 text-xs">
+          <strong className="text-warning">{`Приёмка закроет замечания · ${closes.length}`}</strong>
+          <ul className="m-0 max-h-[72px] list-none overflow-auto overscroll-contain p-0 text-muted">
+            {closes.map((text) => (
+              <li key={text} className="[overflow-wrap:anywhere]">
+                {text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {ready && hint !== null && <span className="text-xs text-muted">{hint}</span>}
+      {!reviewed && canSkip && nextLabel !== null && (
+        <Button className="max-md:h-[44px]" disabled={pending} onClick={single(onNext)}>
+          {`Следующий: ${nextLabel}`}
+        </Button>
       )}
       {!reviewed && hasOpenRemarks && (
         <Button className="max-md:h-[44px]" onClick={onOpenRemarks}>

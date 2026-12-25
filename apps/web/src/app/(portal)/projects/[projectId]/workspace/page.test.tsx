@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   pipelinePending: false,
   pipelineError: false,
   approvalPages: [] as number[],
+  approvalMasks: [] as number[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -121,8 +122,15 @@ vi.mock('@/components/workspace/WorkspaceShell', () => ({
 }));
 vi.mock('@/components/workspace/cad/FloorCheck', () => ({ useFloorCheck: () => null }));
 vi.mock('@/components/workspace/cad/useSheetApproval', () => ({
-  useSheetApproval: ({ sheets }: { sheets: readonly CadPipelineSheetRead[] }) => {
+  useSheetApproval: ({
+    sheets,
+    masks,
+  }: {
+    sheets: readonly CadPipelineSheetRead[];
+    masks: ReadonlyMap<number, { has_masks: boolean }>;
+  }) => {
     mocks.approvalPages = sheets.map((row) => row.page_index);
+    mocks.approvalMasks = [...masks].filter(([, row]) => row.has_masks).map(([page]) => page);
     return { pending: false };
   },
 }));
@@ -432,7 +440,7 @@ describe('рабочая область: строка листа, разделы
     expect(screen.getByRole('region', { name: 'Не проверены' })).toHaveTextContent('Лист 1');
   });
 
-  it('приёмка вида: исключён только лист с контурами КР, строка маски без контуров - нет', () => {
+  it('очередь приёмки одна: в неё идут все листы и строки КР', () => {
     mocks.pipelineSheets.push(
       pipelineSheet({ page_index: 0, state: 'review' }),
       pipelineSheet({ page_index: 1, state: 'review' }),
@@ -442,7 +450,8 @@ describe('рабочая область: строка листа, разделы
       [1, { mask_status: 'ready', has_masks: true }],
     ]);
     mount();
-    expect(mocks.approvalPages).toEqual([0]);
+    expect(mocks.approvalPages).toEqual([0, 1]);
+    expect(mocks.approvalMasks).toEqual([1]);
     expect(screen.getByText('проверено 0 из 2')).toBeInTheDocument();
   });
 

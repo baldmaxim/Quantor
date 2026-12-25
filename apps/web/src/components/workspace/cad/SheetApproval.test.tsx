@@ -110,4 +110,28 @@ describe('SheetApproval', () => {
     fireEvent.click(approve);
     expect(screen.getByRole('group', { name: 'Решение по листу' })).toHaveFocus();
   });
+
+  it('приёмка КР перечисляет замечания, которые закроет, и предупреждает о томе', () => {
+    const patch = { closes: ['№1 · Край плиты', '№3 · Проём'], hint: 'Том не перестроить.' };
+    mount(patch);
+    const list = screen.getByRole('group', { name: 'Приёмка закроет замечания' });
+    expect(list).toHaveTextContent('№1 · Край плиты');
+    expect(list).toHaveTextContent('№3 · Проём');
+    expect(screen.getByText('Том не перестроить.')).toBeVisible();
+    expect(screen.getByRole('button', { name: /Принять лист/ })).toBeEnabled();
+  });
+
+  it('роль без права не видит ни кнопки, ни списка закрываемых замечаний', () => {
+    mount({ canApprove: false, closes: ['№1 · Край плиты'], hint: 'Том не перестроить.' });
+    expect(screen.queryByRole('group', { name: 'Приёмка закроет замечания' })).toBeNull();
+    expect(screen.queryByText('Том не перестроить.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
+  });
+
+  it('лист на доработке можно пропустить, не принимая', () => {
+    const { onNext, onApprove } = mount({ canSkip: true, block: 'Сначала сверьте лист.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Следующий: лист 7' }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onApprove).not.toHaveBeenCalled();
+  });
 });

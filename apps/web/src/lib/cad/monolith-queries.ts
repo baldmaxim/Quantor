@@ -173,7 +173,7 @@ export const useCadMonolithSheetMasks = (
         }),
       );
       if (result.revision_id !== revisionId || result.page_index !== pageIndex) {
-        throw new Error('Маски не относятся к выбранному листу');
+        throw new Error('Контуры не относятся к выбранному листу');
       }
       return result;
     },

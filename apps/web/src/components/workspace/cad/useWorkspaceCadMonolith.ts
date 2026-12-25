@@ -8,7 +8,7 @@ import type {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { cadErrorText } from '@/lib/cad/errors';
-import { reviewOrder, reviewState, reviewSteps } from '@/lib/cad/manual-mask-review';
+import { reviewState, reviewSteps } from '@/lib/cad/manual-mask-review';
 import { maskRect, resolveMaskLink, sourceContour, type MaskLink } from '@/lib/cad/mask-review';
 import {
   DEFAULT_MONOLITH_VISIBLE_LAYERS,
@@ -63,6 +63,8 @@ export interface IWorkspaceCadMonolithState {
   readonly sheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
   /** Задание тома КР в очереди или идёт. */
   readonly jobActive: boolean;
+  /** Действующая публикация тома КР; нет - том построен прежним способом. */
+  readonly publication?: string;
 }
 
 /**
@@ -255,9 +257,7 @@ export const useWorkspaceCadMonolith = ({
       result[key] = !preset || preset.layers.includes(key);
     return result;
   }, [step, layers]);
-  const queue = useMemo(() => {
-    const recheck: CadMonolithSheetRead[] = [];
-    const open: CadMonolithSheetRead[] = [];
+  const progress = useMemo(() => {
     let total = 0;
     let accepted = 0;
     for (const sheet of sheetsByPageIndex.values()) {
@@ -265,19 +265,9 @@ export const useWorkspaceCadMonolith = ({
       if (state === 'blocked') continue;
       total++;
       if (state === 'approved') accepted++;
-      if (state === 'recheck') recheck.push(sheet);
-      if (state === 'open') open.push(sheet);
     }
-    const pending = [...recheck.sort(reviewOrder), ...open.sort(reviewOrder)];
-    const at = pending.findIndex((s) => s.page_index === monolithPageIndex);
-    const next = pending[at + 1] ?? pending[0];
-    return {
-      accepted,
-      total,
-      snapshotId,
-      next: next?.page_index === monolithPageIndex ? undefined : next?.page_index,
-    };
-  }, [sheetsByPageIndex, monolithPageIndex, snapshotId]);
+    return { accepted, total, snapshotId };
+  }, [sheetsByPageIndex, snapshotId]);
   const submitting = useRef(false);
   const target = focus.version === version ? focus.target : undefined;
   const linked =
@@ -383,7 +373,14 @@ export const useWorkspaceCadMonolith = ({
   const sheet = currentSheet ?? (frame?.rect ? { ...frame.sheet, has_masks: false } : null);
   if (sheet === null) {
     const volume = load && isKr && revisionId !== null ? { projectId, revisionId } : null;
-    return { paintData: null, side: null, volume, sheetsByPageIndex, jobActive };
+    return {
+      paintData: null,
+      side: null,
+      volume,
+      sheetsByPageIndex,
+      jobActive,
+      publication: snapshotId,
+    };
   }
   const locateFrame = ([x, y, x1, y1]: NormalizedRect, depthIndex?: number) => {
     onOpenPlan?.();
@@ -398,15 +395,15 @@ export const useWorkspaceCadMonolith = ({
   const frameIssue = (): IFrameIssue | undefined => {
     if (!frame?.rect || updateMutation.isPending) return;
     if (sheet.mask_status === 'approved') return { message: 'Лист уже принят.' };
-    if (jobActive) return { message: 'Маска обновляется. Дождитесь окончания обработки.' };
+    if (jobActive) return { message: 'Контуры обновляются. Дождитесь окончания обработки.' };
     if (sheetsQuery.isError || masksQuery.isError || !editable) {
-      return { message: 'Актуальная маска временно недоступна.', refresh };
+      return { message: 'Актуальные контуры временно недоступны.', refresh };
     }
     if (frame.key === null && (sheetsQuery.isFetching || masksQuery.isFetching)) {
-      return { message: 'Лист изменился. Загружаем актуальную маску.' };
+      return { message: 'Лист изменился. Загружаем актуальные контуры.' };
     }
     if (!masksQuery.data?.elements.length || sheetsQuery.isPaused || masksQuery.isPaused) {
-      return { message: 'Актуальная маска временно недоступна.', refresh };
+      return { message: 'Актуальные контуры временно недоступны.', refresh };
     }
     if (frame.key === null) {
       const rect = frame.rect;
@@ -432,7 +429,7 @@ export const useWorkspaceCadMonolith = ({
   const save = (
     status: 'approved' | 'needs_review',
     extra: Pick<CadMonolithSheetUpdate, 'add_frame' | 'clear_marks'> = {},
-    advance = false,
+    after?: () => void,
   ) => {
     const addition = extra.add_frame;
     if (
@@ -451,7 +448,6 @@ export const useWorkspaceCadMonolith = ({
           (snapshotId && (!masksQuery.data || masksQuery.isError || !currentSheet.has_masks))))
     )
       return;
-    const next = queue.next;
     submitting.current = true;
     updateMutation.mutate(
       {
@@ -492,9 +488,10 @@ export const useWorkspaceCadMonolith = ({
             if (step !== null && active.current.version === version)
               setGuide({ key: `${version}:${updated.updated_at}`, step });
           }
-          if (active.current.version !== version || !advance || !next) return;
+          // Без публикации версия листа - дата записи: своё же сохранение её сменило.
+          if (!after || (snapshotId && active.current.version !== version)) return;
           setVisible(true);
-          onOpenPage(next - 1);
+          after();
         },
       },
     );
@@ -513,7 +510,7 @@ export const useWorkspaceCadMonolith = ({
     layers: reviewLayers,
     review: showReview
       ? {
-          ...queue,
+          ...progress,
           step,
           href: `/projects/${projectId}/building3d?source=masks&list=1&revision=${revisionId}`,
           stairsHref: stair
@@ -528,8 +525,8 @@ export const useWorkspaceCadMonolith = ({
             if (focusId || depthIndex !== undefined || frameArea || index === reviewSteps.length)
               onFit(null);
           },
-          accept: () => {
-            if (step === reviewSteps.length && visible && !focusId) save('approved', {}, true);
+          accept: (after) => {
+            if (step === reviewSteps.length && visible && !focusId) save('approved', {}, after);
           },
           drawing,
           draft: frame?.rect ?? null,
@@ -577,12 +574,6 @@ export const useWorkspaceCadMonolith = ({
             if (!item || active.current.frame || active.current.reviewKey !== reviewKey) return;
             setSelectedFrame(item.resolved ? null : { key: selectionKey, index });
             locateFrame(item.bbox_norm);
-          },
-          nextPage: () => {
-            if (!frame && queue.next && !updateMutation.isPending) {
-              setVisible(true);
-              onOpenPage(queue.next - 1);
-            }
           },
         }
       : undefined,
@@ -671,7 +662,7 @@ export const useWorkspaceCadMonolith = ({
       updateMutation.isError && (frame || !updateMutation.variables?.body.add_frame)
         ? cadErrorText(updateMutation.error)
         : null,
-    onSetStatus: (status) => save(status),
+    onSetStatus: (status, after) => save(status, {}, after),
     onClearMarks: () => save('needs_review', { clear_marks: true }),
     jobActive,
     latestJob,
@@ -696,5 +687,13 @@ export const useWorkspaceCadMonolith = ({
     },
   };
 
-  return { paintData, side, volume: null, sheetsByPageIndex, jobActive, sourceSnap };
+  return {
+    paintData,
+    side,
+    volume: null,
+    sheetsByPageIndex,
+    jobActive,
+    publication: snapshotId,
+    sourceSnap,
+  };
 };

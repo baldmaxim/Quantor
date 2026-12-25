@@ -124,9 +124,9 @@ const stepSublabel = (
   if (step.key === 'convert' && (step.detail === 'вектор' || step.detail === 'растр')) {
     return { text: step.detail, tone: 'success' };
   }
-  if (step.key === 'walls' && step.detail === 'маска') {
+  if (step.key === 'walls' && step.detail === 'контуры') {
     return {
-      text: 'маска',
+      text: 'контуры',
       tone: step.state === 'done' ? 'success' : step.state === 'review' ? 'warning' : 'muted',
     };
   }
