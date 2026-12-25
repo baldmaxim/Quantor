@@ -30,6 +30,7 @@ from app.cad_worker.handler import (
     CadError,
     EngineCommand,
     _download,
+    _ensure_style_supported,
     _fail,
     _run_while_owned,
     _still_owned,
@@ -270,6 +271,7 @@ async def execute_cad_style_preview(
             )
             if base is None:
                 raise CadError(ErrorCode.CAD_PARAMS_INVALID, "базовая версия профиля не найдена")
+            _ensure_style_supported(base.style, settings)
             base_file = attempt_dir / "in" / "base_profile.json"
             base_file.write_text(json.dumps(base.style, ensure_ascii=False), encoding="utf-8")
             args += ["--base-profile", str(base_file)]

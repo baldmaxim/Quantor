@@ -211,6 +211,11 @@ jobs:
           cp ".cad-engine-src/${{ steps.pins.outputs.archive_path }}" deploy/cad-engine/engine.zip
           echo "${{ steps.pins.outputs.archive_sha256 }}  deploy/cad-engine/engine.zip" | sha256sum -c -
 
+      # По этому списку портал решает, какие поля профиля оформления отдать движку (ADR-0049).
+      - name: Поля профиля оформления в pins.json соответствуют архиву
+        if: steps.reuse.outputs.reused != 'true'
+        run: python3 tools/cad_engine/pin_engine.py --check-archive deploy/cad-engine/engine.zip
+
       - name: Генераторы CAD в контекст сборки (без tests/, сверка sha256 параметров с pins.json)
         if: steps.reuse.outputs.reused != 'true'
         run: |

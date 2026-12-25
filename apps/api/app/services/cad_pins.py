@@ -1,4 +1,4 @@
-"""Закрепление генераторов CAD (`tools/cad_engine/pins.json`, раздел `generators`).
+"""Закрепление движка и генераторов CAD (`tools/cad_engine/pins.json`, `engine` и `generators`).
 
 Код генераторов (`cad_mep`, `cad_walls`) живёт в репозитории движка; Quantor знает о нём только
 закреплённые версии и sha256 параметров. Модуль стандартный: ни PyMuPDF, ни Shapely сюда не
@@ -27,6 +27,8 @@ GeneratorName = Literal[
 
 _SHA256: Final = re.compile(r"^[0-9a-f]{64}$")
 _VERSION: Final = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
+# Версия движка: `2026.12.02+5012f26fcbf0`.
+_ENGINE_VERSION: Final = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
 _PINS_SCHEMA: Final = "quantor.cad_engine.pins.v1"
 
 
@@ -42,6 +44,14 @@ class GeneratorPin:
     floor3d_dxf_version: str | None
     supports_axes_only: bool = False
     supports_plan_regions: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class EnginePin:
+    """Закреплённый движок PDF -> DXF: версия и необязательные поля профиля, которые он понимает."""
+
+    version: str
+    style_profile_optional_fields: frozenset[str]
 
 
 def pins_path(settings: Settings) -> Path:
@@ -62,15 +72,33 @@ def _text(entry: dict[str, Any], key: str, pattern: re.Pattern[str]) -> str:
     return value
 
 
-def load_generator_pin(settings: Settings, name: GeneratorName) -> GeneratorPin:
-    """Закрепление одного генератора из pins.json; нет файла или раздела - отказ, не умолчание."""
+def _load_pins(settings: Settings) -> dict[str, object]:
     try:
         pins = json.loads(pins_path(settings).read_bytes())
     except (OSError, ValueError) as error:
         raise _pin_error("pins.json не найден или не читается") from error
     if not isinstance(pins, dict) or pins.get("schema") != _PINS_SCHEMA:
         raise _pin_error("pins.json неизвестной схемы")
-    generators = pins.get("generators")
+    return pins
+
+
+def load_engine_pin(settings: Settings) -> EnginePin:
+    """Закрепление движка; без `style_profile_optional_fields` (старый пин) новых полей не знает."""
+    engine = _load_pins(settings).get("engine")
+    if not isinstance(engine, dict):
+        raise _pin_error("в pins.json нет раздела engine")
+    fields = engine.get("style_profile_optional_fields", [])
+    if not isinstance(fields, list) or not all(isinstance(name, str) for name in fields):
+        raise _pin_error("поле style_profile_optional_fields должно быть списком строк")
+    return EnginePin(
+        version=_text(engine, "version", _ENGINE_VERSION),
+        style_profile_optional_fields=frozenset(fields),
+    )
+
+
+def load_generator_pin(settings: Settings, name: GeneratorName) -> GeneratorPin:
+    """Закрепление одного генератора из pins.json; нет файла или раздела - отказ, не умолчание."""
+    generators = _load_pins(settings).get("generators")
     entry = generators.get(name) if isinstance(generators, dict) else None
     if not isinstance(generators, dict) or not isinstance(entry, dict):
         raise _pin_error(f"в pins.json нет generators.{name}")

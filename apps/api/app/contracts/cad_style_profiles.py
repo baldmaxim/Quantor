@@ -2,7 +2,8 @@
 
 Тело профиля - ровно те поля, которые проверяет движок (`material_profiles.check_profile_fields`):
 лишние поля, пропуски и числа вне границ отклоняются; умолчание API - только
-`concrete_hatch_signatures` (`[]`). Заголовок
+`concrete_hatch_signatures` (`[]`). Необязательные поля движка (`OPTIONAL_FIELDS`) без значения в
+тело не попадают: иначе у прежних профилей изменился бы хеш. Заголовок
 `title` в тело не входит: он у версии. Объект `style` для движка собирает сервер.
 """
 
@@ -24,6 +25,11 @@ PROFILE_KEY_PATTERN: Final = r"^[A-Za-z0-9._-]{1,64}$"
 MAX_GRAYS: Final = 16
 MAX_SHAFT_LABELS: Final = 50
 MAX_HATCH_SIGNATURES: Final = 8
+MAX_SPECKLE_SIGNATURES: Final = 8
+# Предел, число направлений и допуск суммы - как у движка (`hatch_pattern.check_samples`).
+MAX_HATCH_SAMPLES: Final = 16
+HATCH_DIRECTIONS: Final = 12
+HATCH_DIRECTIONS_SUM_TOLERANCE: Final = 0.02
 MAX_SHAFT_LABEL_LENGTH: Final = 32
 MAX_TITLE_LENGTH: Final = 200
 MAX_SAMPLES: Final = 200
@@ -36,6 +42,9 @@ MAX_ACCEPTANCE_MM2: Final = 1e9
 MAX_ACCEPTANCE_MM: Final = 1e6
 MAX_ACCEPTANCE_COUNT: Final = 1e4
 MAX_ACCEPTANCE_RATIO: Final = 1e6
+# То же для пера, шага (pt) и плотностей подписей штриховки и крапа: 1e4 pt - 3,5 м на листе, а
+# плотности - единицы. Нижнего предела нет: малые числа (1e-20) возвращаются из JSONB теми же.
+MAX_SIGNATURE_VALUE: Final = 1e4
 
 
 def _reject_negative_zero(value: float) -> float:
@@ -117,7 +126,7 @@ Unit = Annotated[
     Field(ge=0, le=1, allow_inf_nan=False, strict=True),
     AfterValidator(_reject_negative_zero),
 ]
-Positive = Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)]
+Positive = Annotated[float, Field(gt=0, le=MAX_SIGNATURE_VALUE, allow_inf_nan=False, strict=True)]
 HatchAngle = Annotated[
     float,
     Field(ge=0, lt=180, allow_inf_nan=False, strict=True),
@@ -132,6 +141,35 @@ class CadStyleHatchSignature(_Strict):
     pen: Positive
     angle_deg: HatchAngle
     pitch_pt: Positive
+
+
+class CadStyleSpeckleSignature(_Strict):
+    """Подпись точечного крапа кладки: цвет RGB (0..1), перо в pt и число точек на кв. pt."""
+
+    color: Annotated[list[Unit], Field(min_length=3, max_length=3)]
+    pen: Positive
+    dots_per_pt2: Positive
+
+
+def _check_direction_shares(value: list[float]) -> list[float]:
+    if abs(sum(value) - 1) > HATCH_DIRECTIONS_SUM_TOLERANCE:
+        raise ValueError("сумма долей направлений должна быть равна 1")
+    return value
+
+
+class CadStyleHatchSample(_Strict):
+    """Рисунок штриховки образца: краска, доли длины по направлениям 0, 15, … 165° и плотность."""
+
+    gray: Gray
+    directions: Annotated[
+        list[Unit],
+        Field(min_length=HATCH_DIRECTIONS, max_length=HATCH_DIRECTIONS),
+        AfterValidator(_check_direction_shares),
+    ]
+    # Длина штрихов на площадь, 1/pt.
+    density_per_pt: Positive
+    # true - рисунок не кладки. Не прислан (или `null`) - ключа в теле для движка нет.
+    negative: StrictBool | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class CadStyleProfileBody(_Strict):
@@ -156,6 +194,20 @@ class CadStyleProfileBody(_Strict):
         list[Annotated[Text, Field(max_length=MAX_SHAFT_LABEL_LENGTH)]],
         Field(max_length=MAX_SHAFT_LABELS),
     ]
+    # Необязательные поля движка. Нет значения (или `null`) - ключа в теле нет: хеш прежних
+    # профилей не меняется. Исключается только None: `false` и `[]` - значения человека.
+    masonry_face_min_pen_pt: (
+        Annotated[float, Field(gt=0, le=1, allow_inf_nan=False, strict=True)] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
+    masonry_speckle_signatures: (
+        Annotated[list[CadStyleSpeckleSignature], Field(max_length=MAX_SPECKLE_SIGNATURES)] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
+    masonry_hatch_samples: (
+        Annotated[list[CadStyleHatchSample], Field(max_length=MAX_HATCH_SAMPLES)] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
+    concrete_hatch_pattern_marks: StrictBool | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class CadStyleSample(BaseModel):

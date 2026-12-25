@@ -14,7 +14,8 @@
     "archive_entries": 261,
     "max_unpacked_bytes": 4194304,
     "worker": "АР_Обработка/90_Пайплайн/pdf_job_monitor/worker.py",
-    "intake": "АР_Обработка/90_Пайплайн/pdf_job_monitor"
+    "intake": "АР_Обработка/90_Пайплайн/pdf_job_monitor",
+    "style_profile_optional_fields": []
   },
   "python": "3.12",
   "packages": {

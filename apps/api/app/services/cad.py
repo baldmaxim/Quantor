@@ -345,9 +345,11 @@ async def enqueue_convert(
 
     `ai_model` (из набора `AI_LOOP_MODELS`) уходит в полезную нагрузку и в ключ: тот же лист с
     другой моделью - новое задание; параметры движка и их хеш модель не меняет.
+    Профиль сверяется с пином здесь: повторное преобразование несёт профиль исходного задания.
     """
     if ai_model is not None:
         check_ai_model(ai_model)
+    cad_style_profiles.ensure_style_supported(params.get("style_profile"), settings)
     job = await jobs_service.enqueue(
         session,
         job_type=JobType.CAD_PDF_CONVERT,
