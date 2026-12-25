@@ -10,6 +10,7 @@ import { schematicPlan, sheetViews } from '@/lib/cad/mask-sheet-plan';
 import { classifyMonolithLayer } from '@/lib/cad/monolith-painter';
 import { slabPlan } from '@/lib/cad/slab-preview';
 import { useBuildingMasks } from '@/lib/cad/useBuildingMasks';
+import { prefersReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 import { useCompact } from '@/lib/use-compact';
 
@@ -72,7 +73,7 @@ export function MaskSheet3d({
     if (!element) return;
     try {
       const scene = createBuildingViewer(element, {
-        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedMotion: prefersReducedMotion(),
         onSelect: () => {},
         onHover: () => {},
         onOpenDetail: () => {},

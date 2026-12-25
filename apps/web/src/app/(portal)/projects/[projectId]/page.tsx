@@ -31,6 +31,7 @@ import { useCadQueue, useCadSummary } from '@/lib/cad/queue-queries';
 import { splitDocumentGroups, type DocumentScope } from '@/lib/documentSections';
 import { errorMessage, extractCode } from '@/lib/errors';
 import { projectStatus } from '@/lib/format';
+import { prefersReducedMotion } from '@/lib/motion';
 import {
   documentOpenState,
   latestOpenableRevision,
@@ -146,7 +147,7 @@ const ProjectPage = ({ params }: IPageProps) => {
     const top = panelRef.current?.getBoundingClientRect().top ?? 0;
     const wide = window.matchMedia('(min-width: 1024px)').matches;
     if (!wide || top < 0 || top > window.innerHeight * 0.75) {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduced = prefersReducedMotion();
       requestAnimationFrame(() =>
         panelRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }),
       );

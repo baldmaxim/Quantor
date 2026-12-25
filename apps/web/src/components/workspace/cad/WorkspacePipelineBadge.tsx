@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 
 import { StatusBadge, type BadgeTone } from '@/components/ui';
-import { awaitsApproval, shortStateLabel } from '@/lib/cad/pipeline';
+import { awaitsApproval, hasRunningStep, shortStateLabel } from '@/lib/cad/pipeline';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
 
@@ -228,7 +228,9 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
         className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center rounded-[var(--radius-xs)] px-[var(--s-3)] transition-colors duration-150 hover:bg-surface-muted aria-expanded:bg-surface-muted motion-reduce:transition-none lg:min-h-8"
       >
         {/* На узком экране место нужнее названию листа: этап виден в окне обработки. */}
-        <StatusBadge tone={tone}>{compact ? shortStateLabel(label) : label}</StatusBadge>
+        <StatusBadge tone={tone} busy={monolithBadge === null && hasRunningStep(pipeline.steps)}>
+          {compact ? shortStateLabel(label) : label}
+        </StatusBadge>
       </button>
       {open && (
         <PipelinePopover

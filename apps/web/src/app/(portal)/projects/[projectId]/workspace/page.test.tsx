@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CadPipelineSheetRead } from '@quantor/api-client';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, useSyncExternalStore, type FC, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Queries from '@/lib/queries';
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   documentName: null as string | null,
   pipelineSheets: [] as CadPipelineSheetRead[],
   pipelineSheet: null as CadPipelineSheetRead | null,
+  pipelineSteps: [] as { readonly state: string }[],
   pipelinePending: false,
   pipelineError: false,
   approval: null as null | { pending: boolean; reviewed: boolean },
@@ -127,6 +128,7 @@ vi.mock('@/components/workspace/cad/useWorkspaceCadPipeline', () => ({
   useWorkspaceCadPipeline: () => ({
     sheets: mocks.pipelineSheets,
     sheet: mocks.pipelineSheet,
+    steps: mocks.pipelineSteps,
     isPending: mocks.pipelinePending,
     isError: mocks.pipelineError,
     startAutoZones: vi.fn(),
@@ -747,6 +749,33 @@ describe('ссылка «Новое на листе»', () => {
     mount();
     expect(pane()).toBe('right');
     expect(screen.getByText('раздел: review')).toBeInTheDocument();
+  });
+});
+
+describe('луч над чертежом', () => {
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    mocks.permissions = ['document.upload'];
+    mocks.url = 'revision=r1&page=1&screen=cad';
+    mocks.replace.mockReset().mockImplementation(goTo);
+    CAD.bar = {};
+    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
+  });
+  afterEach(() => {
+    mocks.pipelineSteps = [];
+    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
+  });
+
+  it('идёт, пока лист обрабатывается; в «Правке» и в очереди его нет', () => {
+    mocks.pipelineSteps = [{ state: 'running' }];
+    mount();
+    expect(screen.getByTestId('scan-beam')).toBeInTheDocument();
+    fireEvent.click(button('Правка'));
+    expect(screen.queryByTestId('scan-beam')).toBeNull();
+    cleanup();
+    mocks.pipelineSteps = [{ state: 'queued' }, { state: 'done' }];
+    mount();
+    expect(screen.queryByTestId('scan-beam')).toBeNull();
   });
 });
 

@@ -387,6 +387,10 @@ export const sheetSummary = (sheet: CadPipelineSheetRead): IPipelineSummary => (
   label: summaryLabel(sheet, mainSteps(sheet)),
 });
 
+/** Лист обрабатывается прямо сейчас; ждущий очереди сюда не входит. */
+export const hasRunningStep = (steps: readonly IPipelineStep[]): boolean =>
+  steps.some((step) => step.state === 'running');
+
 /** Состояние листа одним словом для узкой шапки: «Нужно: принять лист» - «Принять». */
 export const shortStateLabel = (label: string): string => {
   const [state = label, detail = ''] = label.split(': ');

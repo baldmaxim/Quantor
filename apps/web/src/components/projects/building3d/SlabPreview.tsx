@@ -9,6 +9,7 @@ import { readBuildingViewerColors, siteTokens } from '@/lib/cad/building-viewer-
 import type { ScenePlan } from '@/lib/cad/building-viewer-geometry';
 import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-viewer-scene';
 import { slabCsv, slabPlan, type MaskLayer } from '@/lib/cad/slab-preview';
+import { prefersReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
 import { ModelColors, planTones } from './ModelColors';
@@ -140,7 +141,7 @@ export const SlabPreview = ({
       if (!element) return;
       try {
         viewer.current = createBuildingViewer(element, {
-          reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+          reducedMotion: prefersReducedMotion(),
           onHover: (key) => viewer.current?.setStyle(selectedKey.current, key),
           onSelect: (key) => {
             if (key === null) setMode('all');

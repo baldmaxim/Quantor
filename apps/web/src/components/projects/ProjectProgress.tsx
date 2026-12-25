@@ -11,6 +11,7 @@ import { errorMessage, extractCode } from '@/lib/errors';
 import { progressSegments, progressTitle } from '@/lib/project-progress';
 import { useMounted } from '@/lib/use-mounted';
 
+import { ChangePop } from './ChangePop';
 import { PROGRESS_FILLS, SheetStatesBar } from './SheetStatesBar';
 
 interface IProjectProgressProps {
@@ -87,15 +88,21 @@ export const ProjectProgress: FC<IProjectProgressProps> = ({
           {pending ? 'Открываем…' : 'Проверить следующий лист'}
         </Button>
       </div>
-      <SheetStatesBar segments={segments} className="h-[16px] rounded-[5px]" />
+      <SheetStatesBar segments={segments} className="h-[16px] rounded-[5px]" live />
       <ul className="m-0 flex list-none flex-wrap gap-x-[var(--s-7)] gap-y-[var(--s-4)] p-0 text-md">
         {segments.map((segment) => (
           <li key={segment.key} className="flex items-center gap-[var(--s-4)]">
             <span
               aria-hidden="true"
-              className={cx('size-[12px] rounded-[3px]', PROGRESS_FILLS[segment.key])}
-            />
-            <span className="tabular font-semibold">{segment.count}</span>
+              className={cx('relative size-[12px] rounded-[3px]', PROGRESS_FILLS[segment.key])}
+            >
+              {segment.key === 'running' && (
+                <span className="absolute inset-0 rounded-[3px] bg-accent motion-safe:animate-ping motion-reduce:hidden" />
+              )}
+            </span>
+            <ChangePop value={segment.count} className="tabular font-semibold">
+              {segment.count}
+            </ChangePop>
             {segment.label}
           </li>
         ))}

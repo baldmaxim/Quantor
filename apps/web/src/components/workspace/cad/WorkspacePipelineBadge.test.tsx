@@ -100,6 +100,16 @@ describe('WorkspacePipelineBadge', () => {
     expect(badge()).toHaveAccessibleName(`Обработка листа: ${label}`);
   });
 
+  it.each([
+    ['running', true],
+    ['queued', false],
+    ['succeeded', false],
+  ] as const)('кольцо хода крутится, только пока этап идёт: %s', (status, spins) => {
+    const sheet = pipelineSheet({ convert: stage({ status }), views: [], state: 'running' });
+    mount({ pipeline: pipelineOfSheet(sheet) });
+    expect(badge().querySelector('.spinner') !== null).toBe(spins);
+  });
+
   it('ошибка этапа - в подписи', () => {
     const sheet = pipelineSheet({
       convert: stage({ status: 'failed' }),

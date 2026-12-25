@@ -61,7 +61,7 @@ describe('base.css', () => {
     // анимаций, переходы между страницами и медиазапросы тем. Селектор класса
     // или тега здесь означал бы правило, выигрывающее у любой утилиты.
     const allowed =
-      /^(:root|@theme|@property|@keyframes|@media|::view-transition|html, body|html,body)/;
+      /^(:root|@theme|@property|@keyframes|@custom-variant|@media|::view-transition|html, body|html,body)/;
 
     const offenders = topLevelBlocks().filter((selector) => !allowed.test(selector));
 

@@ -68,7 +68,7 @@ export const ProjectVolumes: FC<{ readonly projectId: string }> = ({ projectId }
   }
 
   const button = (label: string, variant: 'primary' | 'default' = 'primary'): ReactNode => (
-    <Button variant={variant} disabled={pending} onClick={compute} className="max-md:min-h-[44px]">
+    <Button variant={variant} loading={pending} onClick={compute} className="max-md:min-h-[44px]">
       {phase === null ? label : phase === 'queued' ? 'В очереди…' : 'Считаем объёмы…'}
     </Button>
   );

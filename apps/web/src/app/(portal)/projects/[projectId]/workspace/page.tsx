@@ -85,12 +85,14 @@ import { Button, EmptyState, ErrorState, InspectorSection, cx } from '@/componen
 import { IconCursor, IconEye, IconEyeOff } from '@/components/ui/icons';
 import { ToolButton, ToolDivider } from '@/components/workspace/Toolbar';
 import { CaptureHint, CompactBar, CompactHeader } from '@/components/workspace/CompactChrome';
+import { ScanBeam } from '@/components/workspace/ScanBeam';
 import { WorkspaceShell } from '@/components/workspace/WorkspaceShell';
 import { useCaptureOnPlan } from '@/components/workspace/useCaptureOnPlan';
 import { NEW_PARAM, useNewRemarkLink } from '@/components/workspace/useNewRemarkLink';
 import { useHasPermission } from '@/lib/session';
 import { env } from '@/lib/env';
 import { cadEnabled } from '@/lib/cad/access';
+import { hasRunningStep } from '@/lib/cad/pipeline';
 import { resolveSheetPosition } from '@/lib/cad/building3d-queries';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { formatCadScale, formatScaleFromMmPerPt, NO_VALUE } from '@/lib/cad/view-format';
@@ -1239,6 +1241,10 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   onViewChange={(state) => setZoomPercent(Math.round(state.scale * 100))}
                   onError={setRenderError}
                 />
+                {viewportSheet &&
+                  !control &&
+                  !editControls.editing &&
+                  hasRunningStep(pipeline.steps) && <ScanBeam />}
                 {viewportSheet && <DrawingScaleBadge scale={drawingScale} />}
                 {!control && cad.capture && <CadRemarkCapture {...cad.capture} />}
                 {compact && marking && (
