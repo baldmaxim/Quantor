@@ -10,6 +10,7 @@ import {
   useCadConstructions,
   wallsJobStatus,
 } from '@/lib/cad/constructions-queries';
+import { floorTone, type SlabTone } from '@/lib/cad/building-viewer-colors';
 import { cadErrorText } from '@/lib/cad/errors';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { buildFloor3dPlan, isWindowPart } from '@/lib/cad/floor3d-geometry';
@@ -69,6 +70,8 @@ export interface ICadFloor3dViewProps {
   readonly hiddenConstructionIds?: ReadonlySet<string>;
   /** Только просмотр (страница объекта): без правки высот, отверстий и выгрузки DXF. */
   readonly readOnly?: boolean;
+  /** Тон плиты этажа, если он известен (вкладка «Здание»); нет - по отметке этажа. */
+  readonly slabTone?: SlabTone;
   /**
    * Route-задание, которое показывает план: 3D рисует те же трассы. `null` - на плане трасс нет.
    * Не задано (страница объекта) - автовыбор плана по заданию листа.
@@ -132,6 +135,7 @@ export const CadFloor3dView: FC<ICadFloor3dViewProps> = ({
   hiddenCategories,
   hiddenConstructionIds,
   readOnly = false,
+  slabTone: knownTone,
   routeJobId,
   hiddenLayerNames,
   panelCardId = null,
@@ -156,6 +160,9 @@ export const CadFloor3dView: FC<ICadFloor3dViewProps> = ({
   if (groupKeys.signature !== keysNow.signature) setGroupKeys(keysNow);
 
   const model = query.data ?? null;
+  const slabTone =
+    knownTone ??
+    (model?.elevation_known ? floorTone(model.title?.corps ?? null, model.base_z_mm) : undefined);
   const plan = useMemo(() => (model ? buildFloor3dPlan(model) : null), [model]);
 
   // Трассы ВИС движка закрыты флагом `cad.mep_engine` (ADR-0051): выключен - ни запросов, ни трасс.
@@ -464,6 +471,7 @@ export const CadFloor3dView: FC<ICadFloor3dViewProps> = ({
       <>
         <CadFloor3dCanvas
           plan={plan}
+          slabTone={slabTone}
           routes={routes}
           hiddenRoutesMask={routesMask}
           hiddenLayerNames={storedHidden}
@@ -686,6 +694,7 @@ export const CadFloor3dView: FC<ICadFloor3dViewProps> = ({
           )}
           {interactive && (
             <CadFloor3dLegend
+              slabTone={slabTone}
               hasWindows={(model?.windows ?? []).length > 0}
               hasCandidateWindows={(model?.windows ?? []).some((item) => !item.accepted)}
             />

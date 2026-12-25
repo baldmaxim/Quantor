@@ -11,6 +11,7 @@ import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-v
 import { slabCsv, slabPlan, type MaskLayer } from '@/lib/cad/slab-preview';
 import { useTheme } from '@/lib/theme';
 
+import { ModelColors, planTones } from './ModelColors';
 import { modelSelect, ModelViewTools } from './ModelViewTools';
 
 const fmt = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -69,26 +70,14 @@ export const MaskPlan = ({ plan }: { plan: ScenePlan }) => {
       {[...levels, ...(floor?.maskVerticals ?? [])].map((level, i) => (
         <path
           key={i}
-          style={
-            plan.siteModel
-              ? { color: `var(${siteTokens[level.tone ?? level.probe ?? 'monolith']})` }
-              : undefined
-          }
-          className={
-            level.probe === 'disputed'
-              ? 'text-danger'
-              : level.probe === 'addition'
-                ? 'text-success'
-                : level.probe === 'thickening'
-                  ? 'text-warning'
-                  : i < levels.length
-                    ? 'text-accent'
-                    : 'text-text'
-          }
+          style={{
+            color: `var(${siteTokens[level.tone ?? level.probe ?? (i < levels.length ? (floor?.tone ?? 'slab') : 'monolith')]})`,
+          }}
           fillRule="evenodd"
           fill="currentColor"
-          fillOpacity={i < levels.length ? 0.28 : 0.85}
-          stroke="currentColor"
+          fillOpacity={i < levels.length ? 0.5 : 0.85}
+          // Тона близки: плиту, отверстия и вертикали различает обводка.
+          stroke={i < levels.length ? 'var(--muted)' : 'var(--text)'}
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
           d={[level.shell, ...level.holes]
@@ -100,7 +89,7 @@ export const MaskPlan = ({ plan }: { plan: ScenePlan }) => {
         <polygon
           key={`step-${i}`}
           points={step.shell.map(([x, y]) => `${x},${-y}`).join(' ')}
-          fill={step.inferred ? 'var(--site-thickening)' : 'var(--site-step)'}
+          fill={`var(${siteTokens[step.inferred ? 'stairGap' : 'step']})`}
           stroke="currentColor"
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
@@ -354,6 +343,9 @@ export const SlabPreview = ({
               </Button>
             </div>
           )}
+          <div className="mb-3 text-xs">
+            <ModelColors tones={planTones(plan)} labels={{ step: 'Лестницы' }} />
+          </div>
           <h2 className="font-semibold">
             Корпус {current} · {fmt.format(data.by_grid_m3[current] ?? 0)} м³
           </h2>

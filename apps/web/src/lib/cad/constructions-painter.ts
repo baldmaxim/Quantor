@@ -18,6 +18,10 @@ import { categoryOfKind, withoutHiddenCategories, type CadLayerCategory } from '
 export interface IConstructionColors {
   readonly masonry: string;
   readonly monolith: string;
+  /** Контур монолита: контрастнее заливки, чтобы не теряться среди линий чертежа. */
+  readonly monolithLine: string;
+  /** Светлый ореол под этим контуром: на затемнённой бумаге тёмную линию держит он. */
+  readonly monolithHalo: string;
   /** Плита перекрытия: приглушённый фон под стенами. */
   readonly slab: string;
   readonly check: string;
@@ -86,6 +90,8 @@ export const readConstructionColors = (): IConstructionColors => {
     return {
       masonry: 'CanvasText',
       monolith: 'CanvasText',
+      monolithLine: 'CanvasText',
+      monolithHalo: 'Canvas',
       slab: 'CanvasText',
       check: 'CanvasText',
       accent: 'CanvasText',
@@ -97,6 +103,8 @@ export const readConstructionColors = (): IConstructionColors => {
   return {
     masonry: token('--cad-construction-masonry'),
     monolith: token('--cad-construction-monolith'),
+    monolithLine: token('--cad-construction-monolith-line'),
+    monolithHalo: token('--cad-construction-monolith-halo'),
     slab: token('--cad-construction-slab'),
     check: token('--cad-construction-check'),
     accent: token('--accent'),
@@ -194,13 +202,16 @@ const drawShape = (
   // Чётно-нечётное правило: отверстия остаются пустыми.
   context.fill('evenodd');
   context.globalAlpha = 1;
-  context.strokeStyle = selected ? data.colors.accent : color;
-  context.lineWidth = selected
-    ? SELECTED_LINE_WIDTH
-    : shape.accepted
-      ? ACCEPTED_LINE_WIDTH
-      : LINE_WIDTH;
+  const monolith = color === data.colors.monolith;
+  const width = selected ? SELECTED_LINE_WIDTH : shape.accepted ? ACCEPTED_LINE_WIDTH : LINE_WIDTH;
   context.lineJoin = 'round';
+  if (monolith && !selected) {
+    context.strokeStyle = data.colors.monolithHalo;
+    context.lineWidth = width + 2;
+    context.stroke();
+  }
+  context.strokeStyle = selected ? data.colors.accent : monolith ? data.colors.monolithLine : color;
+  context.lineWidth = width;
   if (shape.kind === 'frame_partition') context.setLineDash([...FRAME_PARTITION_DASH]);
   context.stroke();
   context.setLineDash([]);

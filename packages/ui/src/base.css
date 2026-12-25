@@ -158,13 +158,17 @@
   --cad-zone-apt-7: #b0246f;
   --cad-zone-apt-8: #8a6d00;
 
-  /* Конструкции листа (вкладка CAD): кладка, монолит, плита перекрытия, конструкция без толщины или высоты */
-  --cad-construction-masonry: #a8501a;
-  --cad-construction-monolith: #3b4cc0;
+  /* Конструкции на плане и в 3D: кладка, монолит, плита на плане, конструкция без толщины или высоты.
+     Материалы одинаковы в обеих темах, как вся палитра здания (--site-* в apps/web);
+     -line и -halo - контур монолита на плане и его ореол: яркость бумаги задаёт ползунок PDF, а не тема. */
+  --cad-construction-masonry: #9f7e63;
+  --cad-construction-monolith: #697f91;
+  --cad-construction-monolith-line: #1f4e73;
+  --cad-construction-monolith-halo: #d6e9fb;
   --cad-construction-check: #c07a00;
-  --cad-construction-slab: #5f7f8c;
+  --cad-construction-slab: #5289b3;
   --cad-construction-not-in-vor: #c4182c;
-  /* Выбранный элемент в 3D: не акцент и не синий монолита. */
+  /* Выбранный элемент в 3D: не акцент и не цвет материала. */
   --cad-pick: #f59e0b;
 
   /* Системы расчётов TENDER (lib/tender/systems.ts): цвет слоя «Расчёты» и значков систем */
@@ -390,12 +394,14 @@
     --cad-zone-apt-6: #20b0b0;
     --cad-zone-apt-7: #d84a92;
     --cad-zone-apt-8: #b89000;
-    --cad-construction-masonry: #c8672a;
-    --cad-construction-monolith: #6b7bdc;
+    --cad-construction-masonry: #9f7e63;
+    --cad-construction-monolith: #697f91;
+    --cad-construction-monolith-line: #1f4e73;
+    --cad-construction-monolith-halo: #d6e9fb;
     --cad-construction-check: #d99a14;
-    --cad-construction-slab: #7f9ca8;
+    --cad-construction-slab: #5289b3;
     --cad-construction-not-in-vor: #ff6b7a;
-    /* Выбранный элемент в 3D: не акцент и не синий монолита. */
+    /* Выбранный элемент в 3D: не акцент и не цвет материала. */
     --cad-pick: #fbbf24;
 
     /* Системы расчётов TENDER (lib/tender/systems.ts): цвет слоя «Расчёты» и значков систем */
@@ -550,12 +556,14 @@
   --cad-zone-apt-6: #20b0b0;
   --cad-zone-apt-7: #d84a92;
   --cad-zone-apt-8: #b89000;
-  --cad-construction-masonry: #c8672a;
-  --cad-construction-monolith: #6b7bdc;
+  --cad-construction-masonry: #9f7e63;
+  --cad-construction-monolith: #697f91;
+  --cad-construction-monolith-line: #1f4e73;
+  --cad-construction-monolith-halo: #d6e9fb;
   --cad-construction-check: #d99a14;
-  --cad-construction-slab: #7f9ca8;
+  --cad-construction-slab: #5289b3;
   --cad-construction-not-in-vor: #ff6b7a;
-  /* Выбранный элемент в 3D: не акцент и не синий монолита. */
+  /* Выбранный элемент в 3D: не акцент и не цвет материала. */
   --cad-pick: #fbbf24;
 
   /* Системы расчётов TENDER (lib/tender/systems.ts): цвет слоя «Расчёты» и значков систем */

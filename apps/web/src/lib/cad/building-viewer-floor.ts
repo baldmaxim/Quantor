@@ -14,6 +14,7 @@ import { stairSurface } from './stair-preview';
 /** `sill` - подоконная часть и перемычки окон; `glass` и `glassCandidate` - стекло по принятой высоте и кандидат. */
 export type Part =
   | SlabTone
+  | 'stairGap'
   | 'monolith'
   | 'masonry'
   | 'sill'
@@ -84,12 +85,13 @@ export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null
     const depth = spec.surfaceOnly ? null : spec.slabTop - spec.slabBottom;
     const groups = new Map<SlabTone, SceneFloor['levels'][number][]>();
     for (const level of spec.levels) {
-      const tone = level.probe === 'thickening' ? 'thickening' : (level.tone ?? 'slab');
+      const tone =
+        level.probe === 'thickening' ? 'thickening' : (level.tone ?? spec.tone ?? 'slab');
       const group = groups.get(tone);
       if (group) group.push(level);
       else groups.set(tone, [level]);
     }
-    if (!groups.size) groups.set('slab', []);
+    if (!groups.size) groups.set(spec.tone ?? 'slab', []);
     for (const [tone, levels] of groups) {
       const slab = levels.length
         ? extrudeLevels(levels, depth)
@@ -107,7 +109,7 @@ export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null
       const mesh = makeMesh(geometry, spec.key);
       mesh.material.vertexColors = true;
       mesh.material.side = THREE.DoubleSide;
-      meshes.set(inferred ? 'assumed' : 'step', mesh);
+      meshes.set(inferred ? 'stairGap' : 'step', mesh);
     }
   }
   if (spec.intervalTop !== undefined && spec.intervalTop > spec.slabTop) {

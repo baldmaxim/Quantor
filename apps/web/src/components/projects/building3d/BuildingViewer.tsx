@@ -18,6 +18,7 @@ import {
   splitFloors,
 } from '@/lib/cad/building3d-geometry';
 import { useCadBuilding3dWalls } from '@/lib/cad/building3d-queries';
+import { sheetFloorTone } from '@/lib/cad/building-viewer-colors';
 import { ALL_GROUPS_KEY } from '@/lib/cad/building-viewer-layout';
 import { cadErrorText } from '@/lib/cad/errors';
 import { useCanEditSitePins } from '@/lib/cad/site-pin-queries';
@@ -31,6 +32,7 @@ import { BuildingSitePinResult } from './BuildingSitePinResult';
 import { BuildingViewerCanvas } from './BuildingViewerCanvas';
 import { BuildingViewerNotes } from './BuildingViewerNotes';
 import { BuildingViewerToolbar } from './BuildingViewerToolbar';
+import { floorTones, ModelColors } from './ModelColors';
 import { useBuildingCalc } from './useBuildingCalc';
 import { useFloorViewParams } from './useFloorViewParams';
 import { useResizableWidth } from './useResizableWidth';
@@ -59,7 +61,7 @@ export interface IBuildingViewerProps {
 
 // Холст: на телефоне ~60dvh под панелью инструментов, от lg - вся свободная площадь.
 const STAGE =
-  'relative h-[60dvh] min-h-[320px] min-w-0 flex-none overflow-hidden lg:h-auto lg:min-h-0 lg:flex-1';
+  'relative h-[60dvh] min-h-[320px] min-w-0 flex-none overflow-hidden bg-bg lg:h-auto lg:min-h-0 lg:flex-1';
 const SIDE =
   'min-w-0 flex-none divide-y divide-border border-t border-border bg-surface lg:min-h-0 lg:w-[var(--bv-side)] lg:overflow-y-auto lg:border-t-0 lg:[overscroll-behavior:contain]';
 
@@ -117,6 +119,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
     () => floors.find((item) => floorKey(item) === selection.floor) ?? null,
     [floors, selection.floor],
   );
+  const tones = useMemo(() => floorTones(floors), [floors]);
   const hasKnown = useMemo(() => splitFloors(floors).known.length > 0, [floors]);
   const calc = useBuildingCalc(projectId, floors);
   const view = useFloorViewParams(projectId, selected);
@@ -163,7 +166,12 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
           {view.pending ? 'Загружаем лист этажа…' : 'У листа этажа нет готового результата CAD.'}
         </Message>
       ) : (
-        <CadFloor3dLazy key={floorKey(selected)} params={view.params} readOnly />
+        <CadFloor3dLazy
+          key={floorKey(selected)}
+          params={view.params}
+          slabTone={sheetFloorTone(selected)}
+          readOnly
+        />
       );
   } else if (canvasError !== null) {
     stage = <Message alert>{canvasError}</Message>;
@@ -265,6 +273,11 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
               canEdit={canEditPins}
               onPin={setPinGroup}
             />
+          )}
+          {!detail && tones.length > 0 && (
+            <div className="p-[var(--s-4)] text-xs">
+              <ModelColors tones={tones} />
+            </div>
           )}
           <BuildingFloorList
             projectId={projectId}

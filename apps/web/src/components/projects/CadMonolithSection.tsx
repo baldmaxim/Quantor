@@ -7,7 +7,11 @@ import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { MonolithLaunch } from '@/components/cad/MonolithLaunch';
 import { Button, cx, Skeleton, StatusBadge, type BadgeTone } from '@/components/ui';
 import { resolveSheetPosition } from '@/lib/cad/building3d-queries';
-import { MONOLITH_LAYERS, OPENING_REVIEW_LAYER } from '@/lib/cad/monolith-painter';
+import {
+  MONOLITH_LAYERS,
+  OPENING_REVIEW_LAYER,
+  type MonolithLayerKey,
+} from '@/lib/cad/monolith-painter';
 import {
   drawStairCaption,
   STAIR_HOLE_CAPTION,
@@ -40,36 +44,18 @@ interface IMaskLayerStyle {
   readonly swatch: string;
 }
 
+/** Цвет слоя - тот же, что на плане листа. */
+const sheetStyle = (key: MonolithLayerKey) => {
+  const style = MONOLITH_LAYERS.find((layer) => layer.key === key) ?? OPENING_REVIEW_LAYER;
+  return { fill: style.fill, stroke: style.stroke, swatch: style.swatch };
+};
+
 const MASK_LAYERS: readonly IMaskLayerStyle[] = [
-  {
-    key: 'slab',
-    label: 'Плиты / фундамент',
-    fill: 'rgba(37, 99, 235, 0.30)',
-    stroke: '#2563eb',
-    swatch: '#2563eb',
-  },
-  {
-    key: 'slab_hole',
-    label: 'Проёмы в плите',
-    fill: 'rgba(234, 88, 12, 0.45)',
-    stroke: '#ea580c',
-    swatch: '#ea580c',
-  },
+  { ...sheetStyle('slab'), key: 'slab', label: 'Плиты / фундамент' },
+  { ...sheetStyle('slab_hole'), key: 'slab_hole', label: 'Проёмы в плите' },
   OPENING_REVIEW_LAYER,
-  {
-    key: 'wall',
-    label: 'Стены / ядра',
-    fill: 'rgba(124, 58, 237, 0.42)',
-    stroke: '#7c3aed',
-    swatch: '#7c3aed',
-  },
-  {
-    key: 'column',
-    label: 'Колонны / пилоны',
-    fill: 'rgba(220, 38, 38, 0.55)',
-    stroke: '#dc2626',
-    swatch: '#dc2626',
-  },
+  { ...sheetStyle('wall'), key: 'wall', label: 'Стены / ядра' },
+  { ...sheetStyle('column'), key: 'column', label: 'Колонны / пилоны' },
   ...MONOLITH_LAYERS.flatMap((layer) =>
     layer.key === 'stair_review' ? [{ ...layer, key: 'stair_review' as const }] : [],
   ),

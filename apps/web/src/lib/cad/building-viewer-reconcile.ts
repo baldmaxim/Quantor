@@ -30,6 +30,7 @@ const localShape = (spec: SceneFloor) => {
     wallTop: y(spec.wallTop),
     intervalTop: spec.intervalTop === undefined ? undefined : y(spec.intervalTop),
     hideSlab: spec.hideSlab,
+    tone: spec.tone,
     surfaceOnly: spec.surfaceOnly,
     levels: spec.levels.map(level),
     maskVerticals: spec.maskVerticals?.map(level),

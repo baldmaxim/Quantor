@@ -9,7 +9,7 @@ import {
   type IBuildingFloorSpec,
   type Point2,
 } from './building3d-geometry';
-import type { SlabTone } from './building-viewer-colors';
+import { sheetFloorTone, type SlabTone } from './building-viewer-colors';
 import type { IViewerStep } from './stair-preview';
 
 /**
@@ -74,6 +74,8 @@ export interface IViewerFloorSpec extends IBuildingFloorSpec {
   readonly windows: readonly IViewerWindow[];
   /** Участки уровней плиты; пусто - одна плита по `shell`. */
   readonly levels: readonly IViewerLevel[];
+  /** Тон плиты этажа; у участка `levels` может быть свой. Нет - плита корпуса. */
+  readonly tone?: SlabTone;
   /** Верх стен, м, от общего центра по высоте (низ стен = верх плиты). */
   readonly wallTop: number;
   /** Этаж здания, не поставленного на объект («Весь объект»): рисуется полупрозрачным. */
@@ -119,7 +121,7 @@ export type SceneFloor = Omit<IViewerFloorSpec, 'floor'> & {
 };
 export type ScenePlan = Omit<IViewerPlan, 'floors'> & {
   readonly startDirection?: readonly [number, number, number];
-  /** Площадка КР: палитра по зонам и осмотр нижних граней. */
+  /** Площадка КР: осмотр нижних граней и свой кадр. */
   readonly siteModel?: boolean;
   readonly floors: readonly SceneFloor[];
   /** В разнесённой подземной части подписываем уровни вместо общей группы. */
@@ -265,6 +267,7 @@ export const buildViewerPlan = (floors: readonly CadBuilding3dFloorRead[]): IVie
       walls,
       windows,
       levels,
+      tone: sheetFloorTone(spec.floor),
       wallTop: spec.slabTop + wallHeightMm(spec.floor) / MM_IN_M,
     };
   });

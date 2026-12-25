@@ -5,7 +5,12 @@ import { createElementHighlight, elementAtHits } from './building-viewer-element
 import { fitDistance, viewerBounds, type ScenePlan } from './building-viewer-geometry';
 import type { IFloorEntry } from './building-viewer-floor';
 import { createFloorReconciler } from './building-viewer-reconcile';
-import { readBuildingViewerColors, type IBuildingViewerColors } from './building-viewer-colors';
+import {
+  HOVER_TINT,
+  readBuildingViewerColors,
+  SELECTED_TINT,
+  type IBuildingViewerColors,
+} from './building-viewer-colors';
 import { createGroupLabels } from './building-viewer-labels';
 import { attachPivotOrbit } from './pivot-orbit';
 
@@ -270,17 +275,17 @@ export const createBuildingViewer = (
               : part === 'sill'
                 ? colors.masonry
                 : colors[part === 'glassCandidate' ? 'glass' : part];
-        scratch.set(base ?? colors.accent);
+        scratch.set(base);
         if (part === 'sill') scratch.lerp(WHITE, SILL_LIGHTEN);
         const probe =
-          (!plan?.siteModel && (part === 'step' || part === 'assumed')) ||
+          part === 'stairGap' ||
           part === 'addition' ||
           part === 'disputed' ||
           part === 'thickening' ||
           part === 'estimate' ||
           part === 'edited';
-        if (selected && !probe) scratch.lerp(accentColor, plan?.siteModel ? 0.28 : 1);
-        else if (hovered && !probe) scratch.lerp(accentColor, plan?.siteModel ? 0.18 : 0.55);
+        if (selected && !probe) scratch.lerp(accentColor, SELECTED_TINT);
+        else if (hovered && !probe) scratch.lerp(accentColor, HOVER_TINT);
         mesh.material.color.copy(scratch);
         let opacity =
           part === 'glass'
@@ -292,7 +297,7 @@ export const createBuildingViewer = (
         else if (part === 'estimate') opacity = dimmed ? 0.2 : selected || hovered ? 0.85 : 0.58;
         else if (part === 'volume')
           opacity = selected ? 0.3 : hovered ? 0.35 : dimmed ? 0.05 : 0.12;
-        else if (dimmed) opacity = Math.min(opacity, 0.3);
+        else if (dimmed) opacity = Math.min(opacity, hovered ? 0.6 : 0.3);
         // Здание не поставлено на объект: его место условное, поэтому оно полупрозрачное.
         if (entry.ghost && !selected && part !== 'volume')
           opacity = Math.min(opacity, hovered ? 0.6 : GHOST_OPACITY);

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, cx, SegmentedControl, StatusBadge } from '@/components/ui';
 import { IconChevronRight, IconQueue, IconSettings } from '@/components/ui/icons';
 import { formatElevation } from '@/lib/cad/building3d-geometry';
-import { readSiteColors, siteTokens, type SiteTone } from '@/lib/cad/building-viewer-colors';
+import { readBuildingViewerColors } from '@/lib/cad/building-viewer-colors';
 import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-viewer-scene';
 import {
   hasHeightEstimate,
@@ -29,6 +29,7 @@ import type { MaskLayer } from '@/lib/cad/slab-preview';
 import { siteReviewGroups, type LevelSelection } from '@/lib/cad/site-review-groups';
 import { useTheme } from '@/lib/theme';
 
+import { ModelColors, planTones } from './ModelColors';
 import { modelSelect, ModelViewTools } from './ModelViewTools';
 import { DraftHeightEditor } from './DraftHeightEditor';
 import { SiteLevelDetails } from './SiteLevelDetails';
@@ -45,27 +46,6 @@ interface IMaskSiteProps {
   origins?: ReadonlyMap<string, CadVolumeViewRead>;
   onOpen: (page: number, revision?: string) => void;
 }
-
-const legend: Record<SiteTone, string> = {
-  slab: 'Плиты К1',
-  towerAlt: 'Плиты К2',
-  podium: 'Стилобат',
-  underground: 'Подземные плиты',
-  monolith: 'Стены и колонны',
-  addition: 'Добавленные опоры',
-  disputed: 'Спорные вертикали',
-  estimate: 'Гипотеза до следующей плиты',
-  edited: 'Высота задана вручную',
-  thickening: 'Утолщения',
-  assumed: 'Условная толщина или отметка',
-  surface: 'Без толщины',
-  opening: 'Уточнённые вырезы',
-  lower: 'Нижняя зона / техподполье',
-  step: 'Перепад',
-  upper: 'Верхняя зона',
-  parking: 'Повышенный участок',
-  mezzanine: 'Основная отметка',
-};
 
 const zones = (Object.keys(siteZones) as SiteZone[]).map((value) => ({
   value,
@@ -171,14 +151,7 @@ export const MaskSite = ({
     ],
   );
   const probes = trial ? site.trial?.views : undefined;
-  const tones = useMemo(() => {
-    const visible = new Set<SiteTone>();
-    for (const floor of plan?.floors ?? []) {
-      for (const level of floor.levels) visible.add(level.tone ?? 'slab');
-      for (const wall of floor.maskVerticals ?? []) visible.add(wall.probe ?? 'monolith');
-    }
-    return [...visible];
-  }, [plan]);
+  const tones = useMemo(() => planTones(plan), [plan]);
   const slab =
     active && (zone === 'all' || zone === active.zone) ? probes?.[active.slab_view] : undefined;
   const vertical =
@@ -220,10 +193,10 @@ export const MaskSite = ({
     };
   }, []);
   useEffect(() => {
-    viewer.current?.setPlan(plan, readSiteColors());
+    viewer.current?.setPlan(plan, readBuildingViewerColors());
   }, [plan]);
   useEffect(() => {
-    viewer.current?.setColors(readSiteColors());
+    viewer.current?.setColors(readBuildingViewerColors());
   }, [theme]);
   useEffect(() => {
     selected.current = isolated ? null : key;
@@ -449,17 +422,8 @@ export const MaskSite = ({
                 )}
               </div>
               {!!tones.length && (
-                <div className="grid gap-2 border-t border-border pt-3">
-                  <h3 className="font-medium">Цвета на модели</h3>
-                  {tones.map((tone) => (
-                    <span className="inline-flex items-center gap-2" key={tone}>
-                      <span
-                        className="size-3 rounded-sm"
-                        style={{ backgroundColor: `var(${siteTokens[tone]})` }}
-                      />
-                      {legend[tone]}
-                    </span>
-                  ))}
+                <div className="border-t border-border pt-3">
+                  <ModelColors tones={tones} labels={{ slab: 'Плиты К1' }} />
                 </div>
               )}
               <p className="border-t border-border pt-3 text-xs text-muted">
