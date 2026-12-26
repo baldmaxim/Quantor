@@ -654,7 +654,7 @@ async def storey_sheets(
         have = building_floors(sheets, getattr(storey, "building_name", None))
         tail = f" У здания посчитаны листы этажей: {have}." if have else ""
         return empty.model_copy(
-            update={"message": f"Листов плана этого этажа среди посчитанных листов CAD нет.{tail}"}
+            update={"message": f"Плана этого этажа среди посчитанных листов нет.{tail}"}
         )
     key = (
         version.id,

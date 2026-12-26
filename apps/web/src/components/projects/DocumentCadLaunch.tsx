@@ -67,21 +67,21 @@ export const DocumentCadLaunch: FC<IDocumentCadLaunchProps> = ({
 
   return (
     <section
-      aria-label="Построение CAD"
+      aria-label="Построение контуров"
       className="flex min-w-0 flex-col gap-[var(--s-3)] rounded-[var(--radius-sm)] border border-border bg-surface-muted/25 px-[var(--s-4)] py-[var(--s-3)]"
     >
       {way === null ? (
         pending ? (
           <p role="status" className="m-0 text-xs text-muted">
-            Определяем, как строить CAD…
+            Определяем, как строить контуры…
           </p>
         ) : (
           <div
             role="group"
-            aria-label="Как построить CAD"
+            aria-label="Как построить контуры"
             className="flex flex-wrap items-center gap-[var(--s-3)]"
           >
-            <p className="m-0 text-sm">Раздел документа не определён. Как построить CAD?</p>
+            <p className="m-0 text-sm">Раздел документа не определён. Как построить контуры?</p>
             <Button compact className="max-md:h-[44px]" onClick={() => onChoose('sheets')}>
               По планам АР
             </Button>

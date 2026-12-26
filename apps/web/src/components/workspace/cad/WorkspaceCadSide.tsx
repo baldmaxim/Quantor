@@ -14,9 +14,6 @@ import { CadZonesQuality } from '@/components/cad/viewer/CadZonesQuality';
 import type { IWorkspaceCadWet } from '@/components/cad/wet/types';
 import { WetPanel } from '@/components/cad/wet/WetPanel';
 import { Button, SkeletonRows } from '@/components/ui';
-import { constructionTitle } from '@/lib/cad/construction-labels';
-import { CAD_REMARK_PERMISSION } from '@/lib/cad/remark-thread-queries';
-import { useHasPermission } from '@/lib/session';
 
 import { CadMonolithPanel } from './CadMonolithPanel';
 import { CadSectionsPanel } from './CadSectionsPanel';
@@ -61,17 +58,13 @@ export interface IWorkspaceCadSideEdit {
   readonly reader: boolean;
   /** Править здесь нельзя - нет права или узкий экран: зоны и трассы видны в проверке без правки. */
   readonly viewing: boolean;
-  /** Режим сейчас не сменить: причина написана у переключателя над чертежом. */
-  readonly blocked: boolean;
-  /** Конструкция, у которой нажали «Править»: форма параметров открыта сразу. */
+  /** Конструкция, у которой нажали «Исправить»: форма параметров открыта сразу. */
   readonly formFor: string | null;
   /** Раздел правки, открытый в проверке ссылкой на группу: виден без правки. */
   readonly linked: string | null;
   /** Меняется при отказе от несохранённого: формы начинаются заново. */
   readonly session: number;
   readonly drafts: CadDrafts | null;
-  /** «Править» в карточке: включить правку, оставив конструкцию выбранной. */
-  readonly onEditConstruction: (id: string) => void;
 }
 
 interface IWorkspaceCadSideMode {
@@ -84,12 +77,10 @@ const REVIEW_ONLY: IWorkspaceCadSideEdit = {
   available: false,
   reader: false,
   viewing: false,
-  blocked: false,
   formFor: null,
   linked: null,
   session: 0,
   drafts: null,
-  onEditConstruction: () => undefined,
 };
 
 const HINT = 'p-[var(--s-5)] text-xs text-muted';
@@ -132,7 +123,6 @@ export const WorkspaceCadSide: FC<
   onSideTabChange,
   edit: pageEdit,
 }) => {
-  const canRemark = useHasPermission(CAD_REMARK_PERMISSION);
   const [innerTab, setInnerTab] = useState<string | null>(null);
   const isSectionPage = sections?.isSectionPage ?? false;
   const edit = pageEdit ?? REVIEW_ONLY;
@@ -185,7 +175,7 @@ export const WorkspaceCadSide: FC<
 
   if (state === 'loading') {
     return (
-      <div className="p-[var(--s-5)]" role="status" aria-label="Загрузка заданий CAD">
+      <div className="p-[var(--s-5)]" role="status" aria-label="Загрузка заданий листа">
         <SkeletonRows rows={3} />
       </div>
     );
@@ -197,7 +187,7 @@ export const WorkspaceCadSide: FC<
         role="alert"
         className="flex flex-col gap-[var(--s-3)] p-[var(--s-5)] text-xs text-danger"
       >
-        <span>Не удалось загрузить задания CAD. {loadError}</span>
+        <span>Не удалось загрузить задания листа. {loadError}</span>
         <Button compact onClick={onRetry} className="self-start max-md:h-[44px]">
           Повторить
         </Button>
@@ -244,9 +234,6 @@ export const WorkspaceCadSide: FC<
       : editing
         ? (shownIds[0] ?? null)
         : reviewDefault;
-
-  const cardRemarks = present.remarks ? (shownView?.remarks ?? null) : null;
-  const cardPlace = constructionCard?.place ?? null;
 
   // Авторазметка - запись: роли без права на правку её не предлагаем.
   const zonesReadOnly = readOnly('zones');
@@ -415,31 +402,13 @@ export const WorkspaceCadSide: FC<
   return (
     <CadDraftsContext value={edit.drafts}>
       {update && <CadUpdateBanner update={update} />}
-      <p aria-live="polite" className="sr-only">
-        {constructionCard ? `Выбрано: ${constructionTitle(constructionCard.construction)}` : ''}
-      </p>
-      {constructionCard && (
+      {/* Выбор показывает карточка над чертежом; в правке здесь его параметры и принятие. */}
+      {constructionCard && editing && (
         <ConstructionCard
           key={`${constructionCard.construction.id}:${session}`}
           {...constructionCard}
-          editing={editing}
           canEdit={!edit.reader}
           formOpen={edit.formFor === constructionCard.construction.id}
-          onEdit={
-            edit.available && !editing
-              ? () => edit.onEditConstruction(constructionCard.construction.id)
-              : null
-          }
-          onRemark={
-            cardRemarks && canRemark && cardPlace && !editing
-              ? () => {
-                  cardRemarks.onDraftStart(cardPlace);
-                  setSideTab('remarks');
-                }
-              : null
-          }
-          remarkStarted={!!cardRemarks?.draft}
-          editBlocked={edit.blocked}
         />
       )}
       {tabs.length === 1 && !job && background.length === 0 ? (
@@ -448,7 +417,7 @@ export const WorkspaceCadSide: FC<
         // Высота снизу: карточка конструкции не должна сжать разделы до полоски.
         <div className="flex min-h-[240px] flex-1 flex-col">
           <CadSidePanel
-            label="Панель CAD"
+            label="Панель листа"
             tabs={tabs}
             background={background}
             active={sideTab ?? undefined}

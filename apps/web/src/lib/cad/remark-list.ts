@@ -7,23 +7,22 @@ import { extractCode, extractMessage } from '@/lib/errors';
 import { cadErrorText } from './errors';
 import { remarkState, remarkTypeLabel, type RemarkState } from './remarks';
 
-export type RemarkFilter = 'open' | 'mine' | 'check' | 'closed';
+/** `check` - часть открытых: исправленные, которые осталось сверить. */
+export type RemarkFilter = 'open' | 'mine' | 'closed' | 'check';
 
-export const REMARK_FILTERS: readonly { readonly value: RemarkFilter; readonly label: string }[] = [
+export const REMARK_FILTERS: readonly {
+  readonly value: Exclude<RemarkFilter, 'check'>;
+  readonly label: string;
+}[] = [
   { value: 'open', label: 'Открытые' },
   { value: 'mine', label: 'Мне' },
-  { value: 'check', label: 'Сверить' },
   { value: 'closed', label: 'Закрытые' },
 ];
 
-export const parseRemarkFilter = (value: string | null): RemarkFilter | null =>
-  REMARK_FILTERS.find((item) => item.value === value)?.value ?? null;
+const FILTER_VALUES: readonly RemarkFilter[] = ['open', 'mine', 'closed', 'check'];
 
-/** Без `?filter=`: открытые, а если их нет и есть что сверить - «Сверить». */
-export const defaultRemarkFilter = (counts: {
-  readonly open: number;
-  readonly fixed: number;
-}): RemarkFilter => (counts.open === 0 && counts.fixed > 0 ? 'check' : 'open');
+export const parseRemarkFilter = (value: string | null): RemarkFilter | null =>
+  FILTER_VALUES.find((item) => item === value) ?? null;
 
 export const matchesRemarkFilter = (
   item: CadRemarkListItem,
@@ -34,7 +33,7 @@ export const matchesRemarkFilter = (
   if (filter === 'closed') return state === 'closed';
   if (filter === 'check') return state === 'fixed';
   if (filter === 'mine') return state === 'open' && userId !== null && item.assignee?.id === userId;
-  return state === 'open';
+  return state !== 'closed';
 };
 
 /** Поиск по тексту (и типу), листу с документом и исполнителю. */

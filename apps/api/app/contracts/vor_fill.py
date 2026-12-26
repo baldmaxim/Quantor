@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.contracts.cad_pipeline import CadSheetState
 from app.contracts.cad_vor import CadVorItemRead
 
 # Допуск совпадения количества с ВОР, доля от количества Заказчика.
@@ -29,6 +30,34 @@ class VorQuantityRead(BaseModel):
     value: float
 
 
+class ProjectVolumeSplitRead(BaseModel):
+    """Величина строки по приёмке листов; вместе части дают количество строки
+    (с точностью до округления вклада листа до 4 знаков).
+
+    `accepted` - листы в состоянии `done`, `review` - все остальные посчитанные листы. Пустой
+    список - посчитанной величины в этой части нет; если при этом часть неполна, она не ноль, а
+    неизвестна.
+    """
+
+    accepted: list[VorQuantityRead]
+    accepted_incomplete: bool
+    review: list[VorQuantityRead]
+    review_incomplete: bool
+
+
+class VorSourceFloorRead(BaseModel):
+    """Этаж листа и вклад листа на нём.
+
+    Вклад типового листа делится на его этажи поровну - так же, как он на них умножен; вместе этажи
+    дают вклад листа точно. Уровень без номера (кровля, технический этаж) - `floor` пуст.
+    """
+
+    floor: int | None
+    label: str
+    # Пусто - этаж известен, а величина не определена.
+    quantities: list[VorQuantityRead]
+
+
 class VorObjectSourceRead(BaseModel):
     """Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).
 
@@ -41,6 +70,14 @@ class VorObjectSourceRead(BaseModel):
     page_index: int
     view: int | None
     note: str | None
+    # `None` - запись листа не найдена.
+    sheet_id: UUID | None = None
+    # Состояние листа сейчас, принят - `done`; `None` - листа нет среди текущих (загружена новая
+    # ревизия). У подземной части - `done`: в источники входят только принятые человеком части.
+    state: CadSheetState | None = None
+    # Пусто - этаж листа не определён либо неизвестно, какой из этажей посчитан на другом листе.
+    # У позиции ВОР - вклад связанных с ней объектов в её единице.
+    floors: list[VorSourceFloorRead] = []
 
 
 class VorObjectRead(BaseModel):
@@ -57,6 +94,8 @@ class VorObjectRead(BaseModel):
     # Допущения в количестве: завод ковра на стены, толщина, заданная по участку; у
     # гидроизоляции - основание с площадью.
     note: str | None = None
+    # «Принято / на проверке»; `None` - разбить нечем.
+    split: ProjectVolumeSplitRead | None = None
 
 
 class VorKindUnavailableRead(BaseModel):
@@ -75,6 +114,12 @@ class VorFillItemRead(BaseModel):
     # Единица позиции, приведённая к виду движка; `None` - единица не распознана.
     unit: VorQuantityUnit | None
     quantor_quantity: float | None
+    # Части `quantor_quantity` по приёмке листов. 0 - в этой части ничего нет, `None` - количества
+    # нет или эта часть не определена.
+    accepted_quantity: float | None = None
+    review_quantity: float | None = None
+    # Есть непринятый лист с вкладом в позицию: разница с ВОР ещё не окончательна.
+    awaiting: bool = False
     # Хотя бы один связанный объект неполон: количество Quantor может быть занижено.
     incomplete: bool
     difference: float | None

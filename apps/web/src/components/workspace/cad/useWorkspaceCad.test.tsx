@@ -172,13 +172,6 @@ vi.mock('@/lib/cad/vor-queries', async (importOriginal) => ({
   ...(await importOriginal<typeof VorQueries>()),
   useCadVorDocuments: () => ({ data: undefined, isPending: false, isError: false, error: null }),
   useCadVorCoverage: () => ({ data: undefined, isPending: false, isError: false, error: null }),
-  useCadVorSources: () => ({ sources: [], loading: false, error: null }),
-  useImportCadVorFromRevision: () => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-  }),
   useDeleteCadVor: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
 }));
 // ЭОМ и СС листа: в этих тестах не строились, наложения нет.
@@ -286,6 +279,7 @@ afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   resetStoredNumbers();
   mocks.jobsData.current = { items: [], server_time: '' };
   mocks.jobData.current = undefined;
@@ -680,19 +674,18 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
     expect(result.current.side.monolith?.review?.draft).toBeNull();
   });
 
-  it('из «Листов» можно перейти прямо в 3D масок даже без задания DXF', () => {
+  it('3D контуров КР открывается и без задания DXF; в обмере и без права его нет', () => {
     mocks.maskSheets.current = {
       latest_job: { stage_mode: 'mask_snapshot', job_id: 'm1' },
       sheets: [{ id: 'm', page_index: 1, has_masks: true }],
     };
-    const { result, rerender } = mount({ active: false });
+    const { result, rerender } = mount();
     expect(result.current.mask3d).toBeNull();
-    act(() => result.current.openMask3d?.());
-    expect(useWorkspaceStore.getState().mode).toBe('cad');
-    rerender(inputs());
+    act(() => result.current.bar?.floor3d?.onModeChange('3d'));
     expect(result.current.mask3d?.sheet.id).toBe('m');
+    rerender(inputs({ active: false }));
+    expect(result.current.mask3d).toBeNull();
     rerender(inputs({ enabled: false }));
-    expect(result.current.openMask3d).toBeNull();
     expect(result.current.mask3d).toBeNull();
   });
 
@@ -719,14 +712,14 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
     expect(result.current.floor3d?.params).toEqual(
       expect.objectContaining({ pageIndex: expect.any(Number), view: expect.any(Number) }),
     );
-    expect(window.localStorage.getItem('quantor.cad.view-3d')).toBe('1');
+    expect(window.sessionStorage.getItem('quantor.sheet.view')).toBe('3d');
     act(() => result.current.bar?.floor3d?.onModeChange('plan'));
     expect(result.current.floor3d).toBeNull();
   });
 
   it('?mode=3d открывает 3D этажа и приоритетнее сохранённого «План»; ?mode=plan - наоборот', () => {
     recognized();
-    window.localStorage.setItem('quantor.cad.view-3d', '0');
+    window.sessionStorage.setItem('quantor.sheet.view', 'plan');
     const { result, rerender } = mount({ modeParam: '3d' });
     expect(result.current.bar?.floor3d?.mode).toBe('3d');
     expect(result.current.floor3d).not.toBeNull();
@@ -735,35 +728,24 @@ describe('useWorkspaceCad: наложение и непрозрачность PD
     expect(result.current.floor3d).toBeNull();
   });
 
-  it('без ?mode режим берётся из сохранённого выбора', () => {
+  it('без ?mode вид берётся из выбора в этой вкладке браузера', () => {
     recognized();
-    window.localStorage.setItem('quantor.cad.view-3d', '1');
-    window.localStorage.setItem('quantor.cad.view-split', '0');
+    window.sessionStorage.setItem('quantor.sheet.view', '3d');
     expect(mount().result.current.bar?.floor3d?.mode).toBe('3d');
   });
 
-  it('пока человек не выбрал сам: на десктопе план и 3D открыты «Рядом»', () => {
+  it('пока человек не выбрал сам: лист открывается планом, прежний выбор «3D» не мешает', () => {
     recognized();
-    const { result } = mount();
-    expect(result.current.bar?.floor3d?.mode).toBe('split');
-    expect(result.current.beside).toBe(true);
-  });
-
-  it('пока человек не выбрал сам: на узком экране только «План»', () => {
-    recognized();
-    vi.stubGlobal('matchMedia', () => ({
-      matches: true,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
+    window.localStorage.setItem('quantor.cad.view-3d', '1');
     const { result } = mount();
     expect(result.current.bar?.floor3d?.mode).toBe('plan');
     expect(result.current.floor3d).toBeNull();
+    expect(result.current.beside).toBe(false);
   });
 
   it('лист-разрез: 3D не строится - переключателя нет, вид закрыт, в строке пояснение', () => {
     recognized();
-    window.localStorage.setItem('quantor.cad.view-3d', '1');
+    window.sessionStorage.setItem('quantor.sheet.view', '3d');
     mocks.sectionsData.current = {
       revision_id: 'rev',
       job: null,

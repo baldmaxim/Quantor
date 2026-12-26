@@ -83,7 +83,7 @@ async def _scope(
         session, project=project, revision_id=revision_id
     )
     if revision is None:
-        raise not_found("Ревизия")
+        raise not_found("Файл")
     return project, revision
 
 
@@ -427,7 +427,7 @@ async def _read_artifact_json(
     except StorageUnavailableError as error:
         raise http_error(ErrorCode.STORAGE_UNAVAILABLE) from error
     except (cad_views.ArtifactTooLargeError, ValueError) as error:
-        raise DomainError(ErrorCode.CAD_ENGINE_FAILED, "файл диагностики не читается") from error
+        raise DomainError(ErrorCode.CAD_ENGINE_FAILED, "файл проверок листа не читается") from error
 
 
 @router.get(

@@ -13,7 +13,7 @@ const LABELS: Readonly<Record<SiteTone, string>> = {
   masonry: 'Кладка и перегородки',
   glass: 'Окна',
   addition: 'Добавленные опоры',
-  disputed: 'Спорные вертикали',
+  disputed: 'Спорные стены и колонны',
   estimate: 'Гипотеза до следующей плиты',
   edited: 'Высота задана вручную',
   thickening: 'Утолщения',

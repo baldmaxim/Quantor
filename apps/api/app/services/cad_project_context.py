@@ -481,7 +481,7 @@ async def build_project_context(
         or live_coord
         or CadProjectCoordinationContext(
             source="empty",
-            note="В проекте ещё нет готовых видов CAD с конструкциями для сборки сетки.",
+            note="В проекте ещё нет посчитанных листов с конструкциями для сборки сетки.",
         )
     )
 

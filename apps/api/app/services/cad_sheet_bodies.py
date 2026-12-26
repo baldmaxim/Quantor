@@ -28,6 +28,8 @@ from app.services import cad_mask_site, cad_sheet_volumes, cad_slab_preview
 from app.services.cad_sheet_axes import Seat, SheetView, SkipError, view_of
 
 Parts = list[list[list[tuple[float, float]]]]
+# Доли движок округляет до 0,0001, а части меньше отбрасывает: у целого сечения сумма бывает 0,9999.
+_SHARE_ROUNDING = 0.001
 _SPLIT = "Высоту пачки этажей нельзя разложить по этажам"
 # Отверстия — кольца плиты; участки, балки и капители считает `omitted`.
 _ELSEWHERE = {"slab_hole", "frame", *cad_sheet_volumes._PARTS_OF_PLATE}
@@ -40,7 +42,7 @@ def areas(element: MonolithElementFile) -> list[float]:
         rings = [cad_slab_preview._area(ring) for ring in part]
         net = rings[0] - math.fsum(rings[1:])
         if net <= 0:
-            raise ValueError("Проверьте кольца маски")
+            raise ValueError("Проверьте границы контура")
         areas.append(net)
     return areas
 
@@ -75,14 +77,14 @@ def _known(element: MonolithElementFile, view: SheetView) -> list[tuple[float, i
     """Доли сечения вертикали с подтверждённой высотой. Нет ни одной — вертикаль не ставится."""
     parts = view.plan.uprights.get(element.id)
     if parts is None:
-        raise SkipError("Нет сведений движка о высоте вертикали")
+        raise SkipError("Высота стены или колонны не посчитана")
     if not parts:
         sheets = ", ".join(sorted({r.sheet for r in view.plan.repeats.get(element.id, [])}))
-        raise SkipError(f"Повтор: вертикаль показана на листе {sheets}")
+        raise SkipError(f"Повтор: стена или колонна показана на листе {sheets}")
     known = [(part.share, part.height_mm) for part in parts if part.height_mm is not None]
     if not known:
         why = cad_sheet_volumes._why(parts[0].reason)
-        raise SkipError(f"Вертикаль без подтверждённой высоты. {why}")
+        raise SkipError(f"Стена или колонна без подтверждённой высоты. {why}")
     return known
 
 
@@ -130,11 +132,11 @@ def _gaps(
     ]
     if higher:
         volume = area_m2 * math.fsum(higher) / 1000
-        gaps.append(("Части разной высоты: вертикаль поставлена по меньшей", volume))
+        gaps.append(("Части разной высоты: стена или колонна поставлена по меньшей", volume))
     bare = next((part for part in parts if part.height_mm is None), None)
     if bare:
         why = cad_sheet_volumes._why(bare.reason)
-        gaps.append((f"У части вертикали высота не подтверждена. {why}", None))
+        gaps.append((f"У части стены или колонны высота не подтверждена. {why}", None))
     return gaps
 
 
@@ -149,7 +151,7 @@ class Built:
 
 def _kind(view: SheetView, element: MonolithElementFile) -> str:
     if element.outside_grid:
-        raise SkipError("Вертикаль вне сетки осей")
+        raise SkipError("Стена или колонна вне сетки осей")
     if element.element_class == "vertical":
         suggested = view.vertical_classes.get(element.id, {}).get("kind")
         if suggested == "perimeter_review":
@@ -201,16 +203,25 @@ def build(view: SheetView, seat: Seat, frame: SheetFrame) -> Built:
                 storeys = _storeys(view, element, height, area)
                 # Доля меньше единицы — остальное сечение на другом листе или без высоты.
                 share = min(1.0, math.fsum(part for part, _ in known))
+                counted = share if share < 1 - _SHARE_ROUNDING else None
+                # Высоты частей расходятся у плиты над верхним этажом вида.
+                last = max(storeys)
+                lower = _gaps(view.plan.uprights[element.id], height, area)
+                note = ". ".join(reason for reason, _ in lower) or None
                 for storey, value in storeys.items():
                     built.verticals_m3 += area * share * value / 1000
                     uprights[storey].append(
                         CadSheetVerticalRead(
-                            id=element.id, kind=kind, polygons_m=shape, height_mm=value
+                            id=element.id,
+                            kind=kind,
+                            polygons_m=shape,
+                            height_mm=value,
+                            counted_share=counted,
+                            height_note=note if storey == last else None,
                         )
                     )
-                # Высоты частей расходятся у плиты над верхним этажом вида.
-                for reason, volume in _gaps(view.plan.uprights[element.id], height, area):
-                    gaps[max(storeys)][reason].append(volume)
+                for reason, volume in lower:
+                    gaps[last][reason].append(volume)
             elif cls in ("review", "perimeter_review"):
                 if not disputed(element):
                     built.skipped["На проверке у человека"] += 1
@@ -221,13 +232,13 @@ def build(view: SheetView, seat: Seat, frame: SheetFrame) -> Built:
         except SkipError as exc:
             built.skipped[str(exc)] += 1
     # Одинаковые этажи пачки ссылаются на один набор вертикалей.
-    sets: dict[tuple[tuple[str, int], ...], str] = {}
+    sets: dict[tuple[tuple[str, int, str | None], ...], str] = {}
     for storey, top in enumerate(view.plan.tops_mm):
         if storey not in slabs and storey not in uprights:
             continue
         key_of: str | None = None
         if items := uprights.get(storey):
-            signature = tuple((v.id, v.height_mm) for v in items)
+            signature = tuple((v.id, v.height_mm, v.height_note) for v in items)
             key_of = sets.setdefault(signature, f"{view.key}/{len(sets) + 1}" if sets else view.key)
             built.verticals[key_of] = items
         floors = view.plan.floors

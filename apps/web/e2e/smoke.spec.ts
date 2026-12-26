@@ -8,6 +8,14 @@ import { expect, test, type Page } from '@playwright/test';
  * Данные проектов сюда не входят — для них нужна база, и это отдельный прогон.
  */
 
+/** Пустая страница А4: таблицы ссылок нет, pdf.js восстанавливает её сам. */
+const SHEET_PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]>>endobj
+trailer<</Root 1 0 R/Size 4>>
+%%EOF`;
+
 const horizontalOverflow = () =>
   document.documentElement.scrollWidth - document.documentElement.clientWidth;
 
@@ -19,10 +27,7 @@ test.describe('оболочка портала', () => {
     await expect(page.getByRole('heading', { name: 'Проекты', level: 1 })).toBeVisible();
   });
 
-  test('счётчик проектов виден в шапке', async ({ page }) => {
-    // Счётчик живёт в шапке, а не в теле страницы: заголовок раздела там уже есть,
-    // и дублировать его ради подписи незачем. Регрессия: свойство однажды потерялось
-    // при правке, и на десктопе счётчик просто исчез.
+  test('список проектов: счётчик и карточка', async ({ page }) => {
     await page.route('**/api/v1/projects*', (route) =>
       route.fulfill({
         status: 200,
@@ -51,9 +56,11 @@ test.describe('оболочка портала', () => {
 
     await page.goto('/projects');
 
-    const header = page.getByRole('banner');
-    await expect(header).toContainText('1 проект');
-    await expect(header).toContainText('2 документа');
+    await expect(page.getByText('1 проект · 2 документа')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Проверочный проект/ })).toHaveAttribute(
+      'href',
+      '/projects/11111111-1111-4111-8111-111111111111',
+    );
   });
 
   test('нет горизонтального скролла', async ({ page }) => {
@@ -75,22 +82,30 @@ test.describe('оболочка портала', () => {
     );
   });
 
-  test('разделы следующих этапов видны, но выключены', async ({ page }) => {
+  test('боковой панели нет: одна строка шапки, меню учётной записи закрывается по Esc', async ({
+    page,
+  }) => {
     await page.goto('/projects');
 
-    const templates = page.getByLabel(/Шаблоны/);
-    await expect(templates).toBeVisible();
-    await expect(templates).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+    const account = page.getByRole('button', { name: /^Учётная запись/ });
+    await account.click();
+    await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();
+    await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(account).toBeFocused();
   });
 
   test('навигация ведёт в настройки и обратно', async ({ page }) => {
     await page.goto('/projects');
 
-    await page.getByRole('link', { name: 'Настройки' }).click();
+    await page.getByRole('button', { name: /^Учётная запись/ }).click();
+    await page.getByRole('menuitem', { name: 'Настройки' }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Проекты' }).first().click();
+    await page.getByRole('banner').getByRole('link', { name: 'Проекты', exact: true }).click();
     await expect(page).toHaveURL(/\/projects$/);
   });
 
@@ -136,24 +151,94 @@ test.describe('оболочка портала', () => {
 test.describe('рабочая область', () => {
   const WORKSPACE = '/projects/11111111-1111-4111-8111-111111111111/workspace';
 
-  test('на десктопе показывает три панели и статусную строку', async ({ page }) => {
+  /** Открывает лист: ревизия с одной страницей и её PDF, остальной бэкенд молчит. */
+  const openSheet = async (page: Page, baseURL: string | undefined): Promise<void> => {
+    const revision = '22222222-2222-4222-8222-222222222222';
+    const answers: readonly (readonly [string, unknown])[] = [
+      [
+        `**/api/v1/revisions/${revision}`,
+        {
+          id: revision,
+          document_id: '33333333-3333-4333-8333-333333333333',
+          revision_label: null,
+          source_filename: 'АР1.1.pdf',
+          source_mime: 'application/pdf',
+          source_size: SHEET_PDF.length,
+          source_sha256: 'a'.repeat(64),
+          processing_status: 'ready',
+          processing_error_code: null,
+          geometry_status: 'ready',
+          geometry_error_code: null,
+          sheet_count: 1,
+          source_metadata: {},
+          created_at: '2026-12-25T10:00:00Z',
+        },
+      ],
+      [
+        `**/api/v1/revisions/${revision}/sheets*`,
+        {
+          items: [
+            {
+              id: '44444444-4444-4444-8444-444444444444',
+              revision_id: revision,
+              page_index: 0,
+              page_label: '1',
+              width_px: 842,
+              height_px: 595,
+              rotation: 0,
+              region_count: 0,
+              title: 'План 2 этажа',
+            },
+          ],
+        },
+      ],
+      [
+        `**/api/v1/revisions/${revision}/content-url*`,
+        {
+          url: `${baseURL ?? ''}/e2e-sheet.pdf`,
+          expires_in: 3600,
+          filename: 'АР1.1.pdf',
+          content_type: 'application/pdf',
+        },
+      ],
+    ];
+    for (const [url, body] of answers) {
+      await page.route(url, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }),
+      );
+    }
+    await page.route('**/e2e-sheet.pdf', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/pdf', body: SHEET_PDF }),
+    );
+    await page.goto(`${WORKSPACE}?revision=${revision}&page=1`);
+  };
+
+  test('на десктопе чертёж в центре, слева список, правая панель закрыта', async ({ page }) => {
     await page.goto(WORKSPACE);
 
-    await expect(page.getByLabel('Панель документов и распознавания')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Список листов' })).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByLabel('Панель свойств')).toBeVisible();
-    // Масштаб чертежа портал определять не умеет и пишет об этом прямо.
-    await expect(page.getByText('Масштаб чертежа: Не задан')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Панель листа' })).toBeHidden();
+    const drawing = await page.getByRole('main').boundingBox();
+    const viewport = page.viewportSize();
+    const share =
+      ((drawing?.width ?? 0) * (drawing?.height ?? 0)) /
+      ((viewport?.width ?? 1) * (viewport?.height ?? 1));
+    expect(share, 'чертёж занимает больше половины экрана').toBeGreaterThan(0.55);
   });
 
-  test('панели сворачиваются и разворачиваются', async ({ page }) => {
+  test('список листов сворачивается и разворачивается', async ({ page }) => {
     await page.goto(WORKSPACE);
 
-    await page.getByTitle('Свернуть: Панель документов и распознавания').click();
-    await expect(page.getByLabel(/Панель документов.*свёрнута/)).toBeVisible();
+    await page.getByRole('button', { name: 'Свернуть: Список листов' }).click();
+    await expect(
+      page.getByRole('complementary', { name: 'Список листов (свёрнут)' }),
+    ).toBeVisible();
 
-    await page.getByTitle(/Развернуть: Панель документов/).click();
-    await expect(page.getByLabel('Панель документов и распознавания')).toBeVisible();
+    await page.getByRole('button', { name: 'Развернуть: Список листов' }).click();
+    await expect(
+      page.getByRole('complementary', { name: 'Список листов', exact: true }),
+    ).toBeVisible();
   });
 
   test.describe('пилот ручного обмера', () => {
@@ -161,10 +246,10 @@ test.describe('рабочая область', () => {
     // `meta` приходила раньше, чем гидрировалась страница, вкладка оставалась выключенной
     // навсегда. Причина и защита — в `useFeatures` (features-hydration.test.tsx); сценарий
     // проверен десятью повторами на обоих разрешениях.
-    test('вкладка обмеров открывает список строк, когда пилот включён', async ({ page }) => {
+    test('ссылка на обмер открывает список строк, когда пилот включён', async ({ page }) => {
       // Была выключена и подписана «Этап 2» до Stage 2A, затем включена жёстко. Теперь ручной
-      // обмер — пилотная возможность, и вкладку открывает флаг пространства (ADR-0023): тест
-      // переписан осознанно и проверяет именно это поведение.
+      // обмер — пилотная возможность, и раздел открывает флаг пространства (ADR-0023). Раздел
+      // виден, только пока измеряют: прежние ссылки на обмер ведут сразу в него.
       await page.route('**/api/v1/meta*', (route) =>
         route.fulfill({
           status: 200,
@@ -179,29 +264,41 @@ test.describe('рабочая область', () => {
           }),
         }),
       );
-      await page.goto(WORKSPACE);
+      await page.goto(`${WORKSPACE}?screen=sheets`);
 
-      const takeoff = page.getByRole('tab', { name: 'Обмеры' });
-      await expect(takeoff).toBeEnabled();
-
-      await takeoff.click();
+      await expect(page.getByRole('tab', { name: 'Обмеры' })).toBeEnabled();
       await expect(page.getByText('Строк обмера нет')).toBeVisible();
     });
 
-    test('без пилота вкладка обмеров выключена и объясняет почему', async ({ page }) => {
-      // Без бэкенда флагов нет, а отсутствие флага — это «выключено», а не «включено».
-      await page.goto(WORKSPACE);
+    test('без пилота обмер закрыт и сказано почему', async ({ page, baseURL }) => {
+      // Флага обмера в ответе нет, а отсутствие флага — это «выключено», а не «включено». Полоса с
+      // «Измерить» лежит на чертеже, поэтому лист открыт настоящий.
+      await page.route('**/api/v1/meta*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            api_version: '1.0.0',
+            schema_version: 10,
+            environment: 'test',
+            stage: 'stage-2b',
+            features: { viewer: true },
+            auth_mode: 'dev',
+          }),
+        }),
+      );
+      await openSheet(page, baseURL);
 
-      const takeoff = page.getByRole('tab', { name: 'Обмеры' });
-      await expect(takeoff).toBeDisabled();
-      await expect(takeoff).toHaveAttribute('title', /пилот/);
+      const measure = page.getByRole('button', { name: /^(Измерить|Обмеры)$/ });
+      await expect(measure).toBeDisabled();
+      await expect(measure).toHaveAttribute('title', /администратор/);
     });
   });
 
   test('без ревизии объясняет, что открывать нечего', async ({ page }) => {
     await page.goto(WORKSPACE);
 
-    await expect(page.getByText('Ревизия не выбрана')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Лист не выбран')).toBeVisible();
   });
 
   test('pdf.js не грузится вне рабочей области', async ({ page }) => {
@@ -227,13 +324,21 @@ test.describe('рабочая область', () => {
     expect(sizes.filter(Boolean)).toHaveLength(0);
   });
 
-  test('на узком экране панель свойств открывается кнопкой снизу', async ({ page }) => {
+  test('на планшете список и подробности листа открываются по запросу', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
     await page.goto(WORKSPACE);
 
-    const pane = page.getByRole('complementary', { name: 'Панель свойств' });
+    const list = page.getByRole('complementary', { name: 'Список листов' });
+    await expect(list).toBeHidden();
+    await page.getByRole('button', { name: 'Листы', exact: true }).click();
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+
+    const pane = page.getByRole('complementary', { name: 'Панель листа' });
     await expect(pane).toBeHidden();
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    await page.getByRole('button', { name: 'Меню листа' }).click();
+    await page.getByRole('menuitem', { name: 'Подробности листа' }).click();
     await expect(pane).toBeVisible();
     expect(await page.evaluate(horizontalOverflow)).toBeLessThanOrEqual(0);
   });
@@ -314,31 +419,48 @@ test.describe('карточка проекта', () => {
     await page.route(`**/api/v1/projects/${PROJECT_ID}/revisions`, (route) =>
       route.fulfill(json(revisions)),
     );
+
+    // Планов для расчёта в проекте нет: главное действие - открыть листы.
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/cad/floors`, (route) =>
+      route.fulfill(
+        json({
+          groups: [],
+          unknown_floor: [],
+          next_review: null,
+          sheets_total: 0,
+          sheets_done: 0,
+          sheets_review: 0,
+          sheets_failed: 0,
+          sheets_running: 0,
+          sheets_idle: 0,
+        }),
+      ),
+    );
   };
 
   test('нераспознанный PDF с готовыми листами открывается', async ({ page }) => {
     await mockProject(page, [revision()]);
     await page.goto(`/projects/${PROJECT_ID}`);
 
-    const top = page.getByRole('link', { name: 'Открыть рабочую область' });
+    const top = page.getByRole('link', { name: 'Открыть листы', exact: true });
     await expect(top).toHaveAttribute(
       'href',
       `/projects/${PROJECT_ID}/workspace?revision=${REVISION_ID}`,
     );
 
-    // Действие есть и у самой строки документа: документов в проекте бывает несколько.
+    // Действие есть и у самого документа: документов в проекте бывает несколько.
+    await page.getByRole('button', { name: /План 3 этажа/ }).click();
     await expect(
-      page.getByRole('link', { name: 'Открыть План 3 этажа.pdf', exact: true }),
+      page.getByRole('link', { name: 'Открыть листы: План 3 этажа.pdf', exact: true }),
     ).toBeVisible();
   });
 
-  test('пока листы готовятся, кнопка неактивна и объясняет почему', async ({ page }) => {
+  test('пока листы готовятся, открывать нечего и сказано почему', async ({ page }) => {
     await mockProject(page, [revision({ geometry_status: 'pending', sheet_count: 0 })]);
     await page.goto(`/projects/${PROJECT_ID}`);
 
-    const button = page.getByRole('button', { name: 'Открыть рабочую область' });
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAttribute('title', /Готовим листы/);
+    await expect(page.getByText(/^Готовим листы/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Открыть листы', exact: true })).toHaveCount(0);
     // Распознанный пакет больше не требуется ни в одном тексте карточки.
     await expect(page.getByText('Нужен распознанный PDF')).toHaveCount(0);
   });
@@ -374,12 +496,10 @@ test.describe('карточка проекта', () => {
     );
     await page.goto(`/projects/${PROJECT_ID}`);
 
-    await expect(
-      page.getByRole('link', { name: 'Открыть План 3 этажа.pdf', exact: true }),
-    ).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /План 3 этажа/ })).toHaveCount(1);
     await expect(page.getByText('План 3 этажа.zip')).toHaveCount(0);
-    // Архив не сбивает и верхнюю кнопку: она ведёт в PDF.
-    await expect(page.getByRole('link', { name: 'Открыть рабочую область' })).toHaveAttribute(
+    // Архив не сбивает и главную кнопку: она ведёт в PDF.
+    await expect(page.getByRole('link', { name: 'Открыть листы', exact: true })).toHaveAttribute(
       'href',
       `/projects/${PROJECT_ID}/workspace?revision=${REVISION_ID}`,
     );

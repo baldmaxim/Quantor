@@ -139,10 +139,12 @@ export const useProject = (projectId: string) =>
     refetchInterval: (query) => (isRunning(query.state.data) ? JOB_POLL_INTERVAL : false),
   });
 
-export const useProjectDocuments = (projectId: string, enabled = true) =>
-  useQuery({
-    queryKey: queryKeys.documents(projectId),
-    enabled,
+/** Нижняя полоса спрашивает документы раньше гидрации страницы: см. `useKeyAfterHydration`. */
+export const useProjectDocuments = (projectId: string, enabled = true) => {
+  const key = useKeyAfterHydration(queryKeys.documents(projectId));
+  return useQuery({
+    queryKey: key.queryKey,
+    enabled: key.enabled && enabled,
     queryFn: async () =>
       unwrap(
         await listProjectDocuments({
@@ -152,6 +154,7 @@ export const useProjectDocuments = (projectId: string, enabled = true) =>
         }),
       ),
   });
+};
 
 const isPreparing = (revision: DocumentRevisionRead): boolean =>
   revision.geometry_status === 'pending' || revision.geometry_status === 'extracting';
@@ -173,9 +176,11 @@ export const useProjectRevisions = (
   documentIds: readonly string[],
   enabled = true,
 ) => {
+  // Нижняя полоса спрашивает ревизии раньше гидрации страницы.
+  const key = useKeyAfterHydration(queryKeys.projectRevisions(projectId));
   const query = useQuery({
-    enabled,
-    queryKey: queryKeys.projectRevisions(projectId),
+    enabled: key.enabled && enabled,
+    queryKey: key.queryKey,
     queryFn: async () =>
       unwrap(await listProjectRevisions({ throwOnError: true, path: { project_id: projectId } })),
     // Пока листы готовятся, страница должна сама дойти до готовности: иначе «Подготавливаем

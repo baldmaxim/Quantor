@@ -128,7 +128,7 @@ async def create_style_profile_version(
         )
         if revision is None or revision.document_id != document.id:
             raise DomainError(
-                ErrorCode.VALIDATION_FAILED, "Ревизия не принадлежит документу профиля"
+                ErrorCode.VALIDATION_FAILED, "Версия файла не принадлежит документу профиля"
             )
     created = await service.create_version(
         session,
@@ -169,7 +169,9 @@ async def create_style_preview(
         session, project=project, revision_id=body.revision_id
     )
     if revision is None or revision.document_id != document.id:
-        raise DomainError(ErrorCode.VALIDATION_FAILED, "Ревизия не принадлежит документу профиля")
+        raise DomainError(
+            ErrorCode.VALIDATION_FAILED, "Версия файла не принадлежит документу профиля"
+        )
     # Масштаб определяет сервер: калибровка человека либо проверенный автомасштаб, иначе null.
     mm_per_pt, scale_source = await preview_service.resolve_scale(
         session, storage, project=project, revision=revision, page_index=body.page_index

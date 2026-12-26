@@ -194,6 +194,26 @@ def build_underground_objects(underground: UndergroundObjects | None) -> list[Vo
     ]
 
 
+def by_sheet(
+    underground: UndergroundObjects | None,
+) -> dict[tuple[uuid.UUID, int], dict[str, VorObjectRead]]:
+    """Те же строки по одному листу: вклад каждого листа."""
+    found: dict[tuple[uuid.UUID, int], dict[str, VorObjectRead]] = {}
+    if underground is None:
+        return found
+    for row, obj in zip(underground.rows, build_underground_objects(underground), strict=True):
+        for sheet, area in zip(row.sheets, row.sheet_areas_m2, strict=True):
+            page = (sheet.revision_id, sheet.page_index)
+            found.setdefault(page, {})[obj.group_key] = obj.model_copy(
+                update={
+                    "quantities": [VorQuantityRead(unit="m2", value=round(area, 4))],
+                    # Неполна вся ведомость объекта, а не этот лист.
+                    "incomplete": False,
+                }
+            )
+    return found
+
+
 def underground_unavailable(
     underground: UndergroundObjects | None,
 ) -> list[VorKindUnavailableRead]:

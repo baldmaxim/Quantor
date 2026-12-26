@@ -767,7 +767,7 @@ class CadMonolithFrame(BaseModel):
         if x0 >= x1 or y0 >= y1:
             raise ValueError("Отметьте прямоугольную область на листе")
         if self.edge_ids and not self.snapshot_id:
-            raise ValueError("Для рёбер PDF нужна публикация масок")
+            raise ValueError("Линии PDF можно выбрать, когда построены контуры тома")
         return self
 
 

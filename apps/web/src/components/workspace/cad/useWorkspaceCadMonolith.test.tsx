@@ -7,10 +7,10 @@ import { cadMonolithSheetsKey } from '@/lib/cad/monolith-queries';
 import { MONOLITH_LAYERS } from '@/lib/cad/monolith-painter';
 import { Camera } from '@/lib/viewer/camera';
 
+import { DecisionBar } from '../sheet-frame/decision-fixture';
 import { CadMonolithLayers, CadMonolithPanel } from './CadMonolithPanel';
 import { MaskAcceptance } from './MaskAcceptance';
 import { MaskFramePopover } from './MaskFramePopover';
-import { SheetApproval } from './SheetApproval';
 import type { IWorkspaceCadMonolith } from './types';
 import { useSheetApproval, type SheetApprovalTarget } from './useSheetApproval';
 import { useWorkspaceCadMonolith } from './useWorkspaceCadMonolith';
@@ -574,7 +574,7 @@ it('показывает слои, ждёт решения сервера и п�
     const approval = useApproval(state, (target) => onOpenPage(target.pageIndex));
     return side?.review ? (
       <>
-        {approval && <SheetApproval {...approval} loading={false} geometryShown />}
+        {approval && <DecisionBar approval={approval} mask={side} />}
         <MaskAcceptance {...side} review={side.review} />
         <output>
           {side.updateError
@@ -599,14 +599,14 @@ it('показывает слои, ждёт решения сервера и п�
   expect(screen.getByText('Плита видна')).toBeVisible();
   fireEvent.click(screen.getByText('Только PDF'));
   expect(screen.getByText(/Сверено/)).toBeDisabled();
-  fireEvent.click(screen.getByText('Вернуть обводку'));
-  expect(screen.getByText('Принять лист → лист 6')).toBeDisabled();
+  fireEvent.click(screen.getByText('Вернуть контуры'));
+  expect(screen.queryByText('Принять и дальше')).toBeNull();
   for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText(/Сверено/));
   expect(api.update).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Принять лист → лист 6'));
+  fireEvent.click(screen.getByText('Принять и дальше'));
   await screen.findByText('Ошибка');
   expect(onOpenPage).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Принять лист → лист 6'));
+  fireEvent.click(screen.getByText('Принять и дальше'));
   await waitFor(() => expect(onOpenPage).toHaveBeenCalledWith(5));
   expect(api.update).toHaveBeenLastCalledWith(
     expect.objectContaining({ body: { mask_status: 'approved', expected_updated_at: 'v1' } }),
@@ -743,7 +743,7 @@ async function mountReviewPanel() {
     const approval = useApproval(state, (target) => onOpenPage(target.pageIndex));
     return side?.review ? (
       <>
-        {approval && <SheetApproval {...approval} loading={false} geometryShown />}
+        {approval && <DecisionBar approval={approval} mask={side} />}
         <aside>
           <MaskAcceptance {...side} review={side.review} />
         </aside>
@@ -947,7 +947,7 @@ it('после рамки фокусирует поле, сохраняет ис
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(onFit).toHaveBeenCalledWith({ x: 0.25, y: 0, width: 0.25, height: 0.75 });
   expect(screen.queryByRole('textbox')).toBeNull();
-  fireEvent.click(screen.getByText('Следующий: лист 5'));
+  fireEvent.click(screen.getByText('Следующий лист'));
   expect(onOpenPage).toHaveBeenCalledWith(4);
 });
 
@@ -1185,7 +1185,7 @@ it('приближает марку со всеми отметками и ном
 
 /** Кнопки, после которых сервер меняет лист: без права правки их быть не должно. «Принять» - над чертежом. */
 const WRITE =
-  /^(Отметить на PDF|Принять .+|Вернуть на проверку|На проверку|Доработать \(ИИ\)|Пересчитать|Запустить обводку замечаний листа)$/;
+  /^(Отметить на PDF|Принять .+|Вернуть на проверку|На проверку|Доработать \(ИИ\)|Пересчитать|Построить контуры по замечаниям)$/;
 const writeButtons = () =>
   screen
     .queryAllByRole('button')
@@ -1266,7 +1266,7 @@ const rightsPanel = (
         },
 });
 
-const MARK = ['Отметить на PDF', 'Запустить обводку замечаний листа'];
+const MARK = ['Отметить на PDF', 'Построить контуры по замечаниям'];
 // Задание монолита не снимок: ИИ-доработка и пересчёт есть на листе в любом состоянии.
 const RERUN = ['Доработать (ИИ)', 'Пересчитать'];
 

@@ -24,6 +24,7 @@ from app.services.ifc_step import StepWriter, ifc_guid, real, step_text
 # Версия таблицы соответствия видов конструкций классам IFC: попадает в свойства элемента.
 CLASS_MAP_VERSION: Final = "quantor.ifc_classes.v1"
 IFC_NAME: Final = "model.ifc"
+DEFAULT_DESCRIPTION: Final = "Модель здания Quantor"
 PSET_NAME: Final = "Quantor_Source"
 # Тоньше не выдавливаем: нулевое тело сторонние программы считают ошибкой файла.
 MIN_DEPTH_MM: Final = 1.0
@@ -158,9 +159,11 @@ def model_ifc(
     project_id: uuid.UUID,
     project_name: str,
     moment: datetime,
+    description: str = DEFAULT_DESCRIPTION,
+    file_name: str = IFC_NAME,
 ) -> ModelIfc:
     """IFC4 модели в `out`. GlobalId - из проекта и ключей: повторная выгрузка даёт те же id."""
-    step = StepWriter(out, name=IFC_NAME, moment=moment)
+    step = StepWriter(out, name=file_name, moment=moment)
     used: set[str] = set()
 
     def guid(*parts: str) -> str:
@@ -185,7 +188,7 @@ def model_ifc(
     up = step.add("IFCDIRECTION((0.,0.,1.))")
     project = step.add(
         f"IFCPROJECT({guid('project')},$,{step_text(project_name)},"
-        f"{step_text('Модель здания Quantor')},$,$,$,({context}),{units})"
+        f"{step_text(description)},$,$,$,({context}),{units})"
     )
     site_place = step.add(f"IFCLOCALPLACEMENT($,{world})")
     site = step.add(

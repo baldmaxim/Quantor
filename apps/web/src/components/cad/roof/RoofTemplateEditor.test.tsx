@@ -12,19 +12,24 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   ...api,
 }));
 
+import { CadDraftsContext, type CadDrafts } from '@/components/workspace/cad/cad-drafts';
+
 import { RoofTemplateEditor } from './RoofTemplateEditor';
 import { roofTemplate } from './roof-fixtures';
 
 const renderEditor = (template: ReturnType<typeof roofTemplate> | null = null) => {
   const onClose = vi.fn();
+  const drafts: CadDrafts = new Map();
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <RoofTemplateEditor projectId="p1" template={template} onClose={onClose} />
+      <CadDraftsContext value={drafts}>
+        <RoofTemplateEditor projectId="p1" template={template} onClose={onClose} />
+      </CadDraftsContext>
     </QueryClientProvider>,
   );
-  return { onClose };
+  return { onClose, drafts };
 };
 
 const typeInto = (name: string, value: string) =>
@@ -49,6 +54,15 @@ describe('редактор состава кровли', () => {
     expect(screen.getByText('Толщина: больше 0 и не более 1000 мм')).toBeInTheDocument();
     expect(screen.getByText('Число слоёв: целое от 1 до 5')).toBeInTheDocument();
     expect(api.createCadRoofTemplate).not.toHaveBeenCalled();
+  });
+
+  it('несохранённый ввод отмечен черновиком листа, возврат к исходному его снимает', () => {
+    const { drafts } = renderEditor(roofTemplate({ name: 'Плоская' }));
+    expect(drafts.size).toBe(0);
+    typeInto('Название состава', 'Другая');
+    expect([...drafts.values()]).toEqual(['состав кровли']);
+    typeInto('Название состава', 'Плоская');
+    expect(drafts.size).toBe(0);
   });
 
   it('слои добавляются, переставляются и удаляются; число с запятой уходит числом', async () => {

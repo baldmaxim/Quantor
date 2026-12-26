@@ -2,34 +2,43 @@
 
 Итог считается заданием `project_volumes` по запросу человека и хранится JSON в объектном
 хранилище под ключом проекта: открытие главной ничего не считает. ВОР Заказчика здесь не читается.
+
+Вклад каждого листа хранится рядом с суммой: разбивка «принято / на проверке» складывается из него
+при чтении (`with_split`), иначе после приёмки листа она врала бы до пересчёта.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Final, Literal
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad_constructions import CadConstructionKind
+from app.contracts.cad_waterproofing import CadWaterproofingTemplateRead
 from app.contracts.project_volumes import (
+    ProjectVolumeGapRead,
     ProjectVolumeGroupRead,
     ProjectVolumeObjectRead,
     ProjectVolumesJobRead,
+    ProjectVolumeSourceRead,
     ProjectVolumesRead,
     VolumeKind,
 )
 from app.contracts.vor_fill import (
+    ProjectVolumeSplitRead,
     VorKindUnavailableRead,
+    VorObjectKind,
     VorObjectRead,
     VorQuantityRead,
     VorQuantityUnit,
 )
-from app.domain import JobType
+from app.domain import DocumentKind, JobType
 from app.models import (
     Document,
     DocumentRevision,
@@ -50,7 +59,14 @@ from app.models.cad_underground import CadUndergroundObject, CadUndergroundPart
 from app.models.cad_waterproofing import CadWaterproofingTemplate, CadWetRoomDecision
 from app.models.cad_zone import CadZone
 from app.models.doc_question import DocQuestionAnswer
-from app.services import stored_report, vor_fill
+from app.services import (
+    cad_summary,
+    stored_report,
+    vor_fill,
+    vor_fill_underground,
+    vor_fill_waterproofing,
+)
+from app.services.cad_sheet_state import SheetState
 from app.storage.base import ObjectStorage
 
 # Версия сохранённого JSON: другая версия читается как «ещё не считали».
@@ -82,6 +98,11 @@ SUM_UNITS: Final[Mapping[VolumeKind, tuple[VorQuantityUnit, ...]]] = {
     "underground": (),
 }
 _CONSTRUCTION_KINDS: Final[tuple[VolumeKind, ...]] = ("concrete", "masonry", "partition")
+_OPEN_KINDS: Final = ("roof", "waterproofing")
+# Вид `None` - подземная часть: её проводят на листе документа, а не на его виде.
+_ViewKey = tuple[uuid.UUID, int, int | None]
+# Лист (ревизия, страница, вид) -> ключ строки -> строка, посчитанная по одному этому листу.
+Contributions = Mapping[_ViewKey, Mapping[str, VorObjectRead]]
 
 
 class _Stored(BaseModel):
@@ -172,6 +193,247 @@ def _absent_reason(
     return found or _ABSENT_DEFAULTS.get(kind, "на листах не найдено")
 
 
+def contributions(
+    sheets: Sequence[vor_fill.SheetObjects],
+    finishes: Sequence[vor_fill.FinishObjects],
+    roofs: Sequence[vor_fill.RoofObjects],
+    *,
+    wet: Sequence[vor_fill_waterproofing.WetObjects] = (),
+    wet_templates: Sequence[CadWaterproofingTemplateRead] = (),
+    underground: vor_fill_underground.UndergroundObjects | None = None,
+) -> Contributions:
+    """Вклад каждого листа: та же сборка объектов, что у проекта, но по одному листу."""
+
+    def key(source: vor_fill.SheetSource) -> _ViewKey:
+        return source.revision_id, source.page_index, source.view
+
+    own_sheets: dict[_ViewKey, list[vor_fill.SheetObjects]] = defaultdict(list)
+    own_finishes: dict[_ViewKey, list[vor_fill.FinishObjects]] = defaultdict(list)
+    own_roofs: dict[_ViewKey, list[vor_fill.RoofObjects]] = defaultdict(list)
+    for sheet in sheets:
+        own_sheets[key(sheet.source)].append(sheet)
+    for finish in finishes:
+        own_finishes[key(finish.source)].append(finish)
+    for roof in roofs:
+        own_roofs[key(roof.source)].append(roof)
+    found: dict[_ViewKey, dict[str, VorObjectRead]] = {
+        view: {
+            obj.group_key: obj
+            for obj in vor_fill.build_objects(
+                own_sheets.get(view, ()), own_finishes.get(view, ()), own_roofs.get(view, ())
+            )
+        }
+        for view in {**own_sheets, **own_finishes, **own_roofs}
+    }
+    for rooms in wet:
+        for obj in vor_fill_waterproofing.build_wet_objects([rooms], wet_templates):
+            found.setdefault(key(rooms.source), {})[obj.group_key] = obj
+    for (revision_id, page), rows in vor_fill_underground.by_sheet(underground).items():
+        found.setdefault((revision_id, page, None), {}).update(rows)
+    return found
+
+
+def _nonzero(quantities: Sequence[VorQuantityRead]) -> list[VorQuantityRead]:
+    """0 - это «нет такой величины» (длина плиты): не показывается."""
+    return [q for q in quantities if q.value]
+
+
+def _sources(obj: VorObjectRead, parts: Contributions) -> list[ProjectVolumeSourceRead]:
+    result: list[ProjectVolumeSourceRead] = []
+    for source in obj.sources:
+        view = (source.revision_id, source.page_index, source.view)
+        part = parts.get(view, {}).get(obj.group_key)
+        result.append(
+            ProjectVolumeSourceRead(
+                **source.model_dump(),
+                quantities=None if part is None else _nonzero(part.quantities),
+                incomplete=part is not None and part.incomplete,
+            )
+        )
+    return result
+
+
+def _gaps(sheets: Sequence[vor_fill.SheetObjects]) -> dict[VolumeKind, list[ProjectVolumeGapRead]]:
+    gaps: dict[VolumeKind, list[ProjectVolumeGapRead]] = defaultdict(list)
+    for sheet in sheets:
+        source = sheet.source
+        for kind, reasons in _missing_reasons([sheet]).items():
+            if reasons:
+                gaps[kind].append(
+                    ProjectVolumeGapRead(
+                        label=source.label,
+                        revision_id=source.revision_id,
+                        page_index=source.page_index,
+                        view=source.view,
+                        job_id=source.job_id,
+                        reasons=reasons,
+                    )
+                )
+    return gaps
+
+
+def _sum(parts: Iterable[Sequence[VorQuantityRead]]) -> list[VorQuantityRead]:
+    totals: dict[VorQuantityUnit, float] = {}
+    for quantities in parts:
+        for q in quantities:
+            totals[q.unit] = totals.get(q.unit, 0.0) + q.value
+    return _nonzero([VorQuantityRead(unit=u, value=round(v, 4)) for u, v in totals.items()])
+
+
+def _split(
+    kind: VorObjectKind | VolumeKind,
+    obj: VorObjectRead | ProjectVolumeObjectRead,
+    sources: Sequence[ProjectVolumeSourceRead],
+) -> ProjectVolumeSplitRead | None:
+    """Принятые листы и остальные. Подземная часть принята целиком: в строку попадают только
+    принятые человеком части, в том числе заданные числами без листа."""
+    if kind == "underground":
+        return ProjectVolumeSplitRead(
+            accepted=_nonzero(obj.quantities),
+            accepted_incomplete=obj.incomplete,
+            review=[],
+            review_incomplete=False,
+        )
+    # Какого состава непринятая кровля или помещение, неизвестно: неполны обе части.
+    unknown = kind in _OPEN_KINDS and obj.incomplete
+    accepted: list[list[VorQuantityRead]] = []
+    review: list[list[VorQuantityRead]] = []
+    flags = {True: unknown, False: unknown}
+    for source in sources:
+        if source.quantities is None:
+            return None
+        done = source.state == "done"
+        (accepted if done else review).append(source.quantities)
+        flags[done] = flags[done] or source.incomplete
+    return ProjectVolumeSplitRead(
+        accepted=_sum(accepted),
+        accepted_incomplete=flags[True],
+        review=_sum(review),
+        review_incomplete=flags[False],
+    )
+
+
+_PageKey = tuple[uuid.UUID, int]
+_NO_IDS: Final[Mapping[_PageKey, uuid.UUID]] = {}
+
+
+def _page_state(
+    page: _PageKey,
+    job_id: uuid.UUID | None,
+    states: Mapping[_PageKey, SheetState],
+    converts: Mapping[_PageKey, uuid.UUID],
+) -> SheetState | None:
+    """Состояние листа для посчитанного по `job_id`. Лист преобразовали заново и приняли: вклад
+    прежнего преобразования никто не принимал."""
+    found = states.get(page)
+    outdated = converts.get(page, job_id) != job_id
+    return "review" if found == "done" and outdated else found
+
+
+def _group_split(
+    group: ProjectVolumeGroupRead,
+    states: Mapping[_PageKey, SheetState],
+    converts: Mapping[_PageKey, uuid.UUID],
+) -> ProjectVolumeSplitRead | None:
+    splits = [obj.split for obj in group.objects if obj.split is not None]
+    if not splits or len(splits) != len(group.objects):
+        return None
+    units = SUM_UNITS[group.kind]
+    gaps = {
+        _page_state((gap.revision_id, gap.page_index), gap.job_id, states, converts) == "done"
+        for gap in group.gaps
+    }
+    return ProjectVolumeSplitRead(
+        accepted=_sum([q for q in split.accepted if q.unit in units] for split in splits),
+        accepted_incomplete=True in gaps or any(split.accepted_incomplete for split in splits),
+        review=_sum([q for q in split.review if q.unit in units] for split in splits),
+        review_incomplete=False in gaps or any(split.review_incomplete for split in splits),
+    )
+
+
+def _stated(
+    sources: Sequence[ProjectVolumeSourceRead],
+    states: Mapping[_PageKey, SheetState],
+    sheet_ids: Mapping[_PageKey, uuid.UUID],
+    converts: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
+) -> list[ProjectVolumeSourceRead]:
+    def state(source: ProjectVolumeSourceRead, page: _PageKey) -> SheetState | None:
+        # Принимают не лист подземной части, а саму часть: непринятых в источниках нет.
+        if source.view is None:
+            return "done"
+        return _page_state(page, source.job_id, states, converts)
+
+    return [
+        source.model_copy(update={"state": state(source, page), "sheet_id": sheet_ids.get(page)})
+        for source in sources
+        for page in [(source.revision_id, source.page_index)]
+    ]
+
+
+def with_object_split(
+    objects: Sequence[VorObjectRead],
+    parts: Contributions,
+    states: Mapping[_PageKey, SheetState],
+    sheet_ids: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
+) -> list[VorObjectRead]:
+    """Объекты сверки ВОР с состоянием листов и той же разбивкой, что у «Объёмов»."""
+    result: list[VorObjectRead] = []
+    for obj in objects:
+        sources = _stated(_sources(obj, parts), states, sheet_ids)
+        result.append(
+            obj.model_copy(
+                update={
+                    "sources": [
+                        source.model_copy(
+                            update={"state": stated.state, "sheet_id": stated.sheet_id}
+                        )
+                        for source, stated in zip(obj.sources, sources, strict=True)
+                    ],
+                    "split": _split(obj.kind, obj, sources),
+                }
+            )
+        )
+    return result
+
+
+async def sheet_ids_of(
+    session: AsyncSession, revision_ids: Iterable[uuid.UUID]
+) -> dict[_PageKey, uuid.UUID]:
+    """Лист по ревизии и странице с 0: по нему открывается рабочая область."""
+    rows = await session.execute(
+        select(Sheet.revision_id, Sheet.page_index, Sheet.id).where(
+            Sheet.revision_id.in_(set(revision_ids))
+        )
+    )
+    return {(revision_id, page): sheet_id for revision_id, page, sheet_id in rows.tuples()}
+
+
+def with_split(
+    volumes: ProjectVolumesRead,
+    states: Mapping[_PageKey, SheetState],
+    sheet_ids: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
+    *,
+    converts: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
+) -> ProjectVolumesRead:
+    """Итог с состоянием листов и разбивкой «принято / на проверке».
+
+    `states` - состояние текущих листов (`cad_summary.page_states`), принят - только `done`. Листа в
+    нём нет (загружена новая ревизия) - его величины на проверке: приняли другой чертёж. То же с
+    листом, который после расчёта преобразовали заново (`converts` - показываемое преобразование).
+    """
+    groups: list[ProjectVolumeGroupRead] = []
+    for group in volumes.groups:
+        objects: list[ProjectVolumeObjectRead] = []
+        for obj in group.objects:
+            sources = _stated(obj.sources, states, sheet_ids, converts)
+            split = _split(group.kind, obj, sources)
+            objects.append(obj.model_copy(update={"sources": sources, "split": split}))
+        stated_group = group.model_copy(update={"objects": objects})
+        split = _group_split(stated_group, states, converts)
+        groups.append(stated_group.model_copy(update={"split": split}))
+    return volumes.model_copy(update={"groups": groups})
+
+
 def build_volumes(
     *,
     computed_at: datetime,
@@ -180,9 +442,11 @@ def build_volumes(
     unavailable: Sequence[VorKindUnavailableRead],
     warnings: Sequence[str],
     skipped_sheets: Sequence[str],
+    parts: Contributions | None = None,
 ) -> ProjectVolumesRead:
-    """Объекты сверки по видам; суммы - только по `SUM_UNITS`."""
+    """Объекты сверки по видам; суммы - только по `SUM_UNITS`. `parts` - вклад листов."""
     missing = _missing_reasons(sheets)
+    gaps = _gaps(sheets)
     groups: list[ProjectVolumeGroupRead] = []
     for kind, title in KIND_TITLES.items():
         own = [obj for obj in objects if _volume_kind(obj) == kind]
@@ -207,10 +471,9 @@ def build_volumes(
                     ProjectVolumeObjectRead(
                         group_key=obj.group_key,
                         title=obj.title,
-                        # 0 - это «нет такой величины» (длина плиты): не показывается.
-                        quantities=[q for q in obj.quantities if q.value],
+                        quantities=_nonzero(obj.quantities),
                         incomplete=obj.incomplete,
-                        sources=obj.sources,
+                        sources=_sources(obj, parts or {}),
                         note=obj.note,
                     )
                     for obj in own
@@ -220,6 +483,7 @@ def build_volumes(
                 else _absent_reason(
                     kind, sheets_count=len(sheets), missing=missing, unavailable=unavailable
                 ),
+                gaps=gaps.get(kind, []),
             )
         )
     pages = {(s.source.revision_id, s.source.page_index) for s in sheets}
@@ -291,7 +555,7 @@ async def job_state(session: AsyncSession, project: Project) -> ProjectVolumesJo
 async def view(
     session: AsyncSession, storage: ObjectStorage, project: Project
 ) -> ProjectVolumesRead:
-    """Сохранённый итог с признаком устаревания и состоянием расчёта.
+    """Сохранённый итог с признаком устаревания, разбивкой по приёмке и состоянием расчёта.
 
     Задание читается раньше итога: итог сохраняется до успеха задания, поэтому завершившееся
     между двумя чтениями задание не отдаст прежний итог без признака расчёта.
@@ -305,7 +569,24 @@ async def view(
         stale = stale or await stored_report.counts_differ(
             session, _inputs(project.id), stored.inputs
         )
-        volumes = stored.volumes.model_copy(update={"stale": stale})
+        pages = await cad_summary.page_states(
+            session, workspace_id=project.workspace_id, project_id=project.id
+        )
+        sheet_ids = await sheet_ids_of(
+            session,
+            (
+                s.revision_id
+                for group in stored.volumes.groups
+                for obj in group.objects
+                for s in obj.sources
+            ),
+        )
+        volumes = with_split(
+            stored.volumes.model_copy(update={"stale": stale}),
+            pages.states,
+            sheet_ids,
+            converts=pages.converts,
+        )
     shown = stored_report.shown_job(job, volumes.computed_at)
     return volumes.model_copy(update={"job": None if shown is None else _job_fields(shown)})
 
@@ -331,7 +612,11 @@ def _inputs(project_id: uuid.UUID) -> list[stored_report.Input]:
     return [
         # Калибровка меняет площади зон (отделку) без задания CAD.
         (ScaleCalibration.created_at, ScaleCalibration.sheet_id.in_(sheet_ids)),
-        (Document.updated_at, Document.project_id == project_id),
+        # Книга Excel (ВОР Заказчика) на количества не влияет: её загрузка итог не старит.
+        (
+            Document.updated_at,
+            and_(Document.project_id == project_id, Document.document_kind != DocumentKind.OTHER),
+        ),
         (SheetPassport.updated_at, SheetPassport.project_id == project_id),
         (CadZone.updated_at, CadZone.project_id == project_id),
         (CadFinishTemplate.updated_at, CadFinishTemplate.project_id == project_id),

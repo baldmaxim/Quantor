@@ -109,6 +109,9 @@ async def test_basis_and_kind_are_separate_rows(site: Underground) -> None:  # n
             "page_index": 0,
             "view": None,
             "note": None,
+            "sheet_id": slab["sources"][0]["sheet_id"],
+            "state": "done",
+            "floors": [],
         }
     ]
     # Стены не проведены: неполны все строки, причина названа.
@@ -231,6 +234,15 @@ async def test_each_waterproofing_gets_its_own_row_of_the_vor(
 
     packed = package_object(VorObjectRead.model_validate(row))
     assert packed["kind"] == "подземная гидроизоляция"
+
+
+async def test_accepted_parts_need_no_accepted_sheet(site: Underground) -> None:  # noqa: F811
+    """Лист под плитой никто не принимал: принята сама часть."""
+    await site.add(SLAB, template_id=await site.template())
+    (row,) = _rows(await _fill(site))
+    assert row["split"]["accepted"] == row["quantities"] and row["split"]["review"] == []
+    (source,) = row["sources"]
+    assert source["state"] == "done" and source["view"] is None
 
 
 async def test_volumes_group_and_staleness(site: Underground) -> None:  # noqa: F811

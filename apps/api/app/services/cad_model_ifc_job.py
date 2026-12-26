@@ -10,11 +10,12 @@ from __future__ import annotations
 import asyncio
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import IO, Final
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,7 +42,7 @@ from app.services import (
 )
 from app.services import jobs as jobs_service
 from app.services import projects as projects_service
-from app.storage.base import ObjectStorage, StorageUnavailableError
+from app.storage.base import ObjectStorage, StorageUnavailableError, StoredObject
 from app.storage.keys import model_ifc_key
 
 log = get_logger(__name__)
@@ -123,7 +124,7 @@ async def load_approvals(
     return result
 
 
-async def _enabled(session: AsyncSession, settings: Settings, workspace_id: uuid.UUID) -> bool:
+async def enabled(session: AsyncSession, settings: Settings, workspace_id: uuid.UUID) -> bool:
     flags = await feature_flags.evaluate_all(
         session, settings, feature_flags.EvaluationContext(workspace_id=workspace_id)
     )
@@ -246,6 +247,45 @@ async def _hold(session: AsyncSession, job: Job) -> None:
         raise DomainError(ErrorCode.JOB_LEASE_LOST)
 
 
+async def write_ifc(
+    storage: ObjectStorage,
+    job: Job,
+    buildings: Sequence[model_ifc.ModelBuilding],
+    *,
+    project: Project,
+    key: str,
+    filename: str,
+    description: str = model_ifc.DEFAULT_DESCRIPTION,
+    empty_message: str | None = None,
+) -> tuple[model_ifc.ModelIfc, StoredObject]:
+    """Пишет IFC и кладёт его в хранилище. Ни одного элемента - отказ `CAD_MODEL_IFC_EMPTY`."""
+    with tempfile.SpooledTemporaryFile(max_size=_SPOOL) as target:
+        result = await asyncio.to_thread(
+            model_ifc.model_ifc,
+            buildings,
+            target,
+            project_id=project.id,
+            project_name=project.name,
+            moment=datetime.now(UTC),
+            description=description,
+            file_name=filename,
+        )
+        if not result.written:
+            raise DomainError(ErrorCode.CAD_MODEL_IFC_EMPTY, empty_message)
+        await asyncio.to_thread(target.seek, 0)
+        try:
+            stored = await storage.put_stream(
+                key,
+                _chunks(target),
+                content_type=IFC_MEDIA_TYPE,
+                original_filename=filename,
+                metadata={"project-id": str(project.id), "job-id": str(job.id)},
+            )
+        except StorageUnavailableError as error:
+            raise DomainError(ErrorCode.STORAGE_UNAVAILABLE) from error
+    return result, stored
+
+
 async def _export(
     session: AsyncSession, job: Job, storage: ObjectStorage, settings: Settings
 ) -> CadModelIfcReport:
@@ -256,7 +296,7 @@ async def _export(
         )
     if project is None:
         raise DomainError(ErrorCode.NOT_FOUND, "Проект удалён или не найден")
-    if not await _enabled(session, settings, project.workspace_id):
+    if not await enabled(session, settings, project.workspace_id):
         raise DomainError(ErrorCode.CAD_MODEL_IFC_FAILED, "Выгрузка IFC выключена")
     building = await cad_building3d_assembly.build_building3d(
         session,
@@ -284,28 +324,14 @@ async def _export(
     )
     if not plan.buildings:
         raise DomainError(ErrorCode.CAD_MODEL_IFC_EMPTY)
-    with tempfile.SpooledTemporaryFile(max_size=_SPOOL) as target:
-        result = await asyncio.to_thread(
-            model_ifc.model_ifc,
-            plan.buildings,
-            target,
-            project_id=project.id,
-            project_name=project.name,
-            moment=datetime.now(UTC),
-        )
-        if not result.written:
-            raise DomainError(ErrorCode.CAD_MODEL_IFC_EMPTY)
-        await asyncio.to_thread(target.seek, 0)
-        try:
-            stored = await storage.put_stream(
-                model_ifc_key(project.id, job.id, job.attempt),
-                _chunks(target),
-                content_type=IFC_MEDIA_TYPE,
-                original_filename=model_ifc.IFC_NAME,
-                metadata={"project-id": str(project.id), "job-id": str(job.id)},
-            )
-        except StorageUnavailableError as error:
-            raise DomainError(ErrorCode.STORAGE_UNAVAILABLE) from error
+    result, stored = await write_ifc(
+        storage,
+        job,
+        plan.buildings,
+        project=project,
+        key=model_ifc_key(project.id, job.id, job.attempt),
+        filename=model_ifc.IFC_NAME,
+    )
     skipped = [
         CadModelIfcSkippedRead(
             building=item.building, floor=item.floor, reason=item.reason, count=item.count
@@ -328,15 +354,20 @@ async def _export(
     )
 
 
-async def execute_cad_model_ifc(
-    session: AsyncSession, job: Job, storage: ObjectStorage, settings: Settings
+async def run_export(
+    session: AsyncSession,
+    job: Job,
+    export: Callable[[], Awaitable[BaseModel]],
+    *,
+    stage: str,
+    event: str,
 ) -> Job:
-    """Тело задания. Отказ записывается с понятным сообщением, прежние файлы остаются."""
+    """Оболочка задания выгрузки: отчёт в payload либо отказ с понятным сообщением."""
     job_id = job.id
-    await jobs_service.start(session, job=job, stage="model_ifc")
+    await jobs_service.start(session, job=job, stage=stage)
     await session.commit()
     try:
-        report = await _export(session, job, storage, settings)
+        report = await export()
         await _hold(session, job)
         result = await jobs_service.succeed(
             session, job=job, payload={_REPORT: report.model_dump(mode="json")}
@@ -348,7 +379,7 @@ async def execute_cad_model_ifc(
         message = MESSAGES[code]
         if isinstance(error, DomainError):
             code, message = error.code, error.detail
-        log.exception("cad_model_ifc_failed", job_id=str(job_id))
+        log.exception(event, job_id=str(job_id))
         await session.rollback()
         await session.refresh(job)
         if code is ErrorCode.JOB_LEASE_LOST:
@@ -358,3 +389,16 @@ async def execute_cad_model_ifc(
         )
         await session.commit()
         return result
+
+
+async def execute_cad_model_ifc(
+    session: AsyncSession, job: Job, storage: ObjectStorage, settings: Settings
+) -> Job:
+    """Тело задания. Отказ записывается с понятным сообщением, прежние файлы остаются."""
+    return await run_export(
+        session,
+        job,
+        partial(_export, session, job, storage, settings),
+        stage="model_ifc",
+        event="cad_model_ifc_failed",
+    )

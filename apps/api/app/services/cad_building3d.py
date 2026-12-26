@@ -1534,7 +1534,7 @@ def _align_by_coordination(
             "alignment_source": "ai_coordination",
             "alignment_note": (
                 f"оси сопоставлены ИИ (координация): {len(hint.pairs)} пар, "
-                "смещение посчитано движком"
+                "смещение посчитано автоматически"
             ),
         }
     )
@@ -2655,7 +2655,7 @@ class _ManualPins:
                 self._ignore(
                     pin.id,
                     f"лист {role} (стр. {which[1] + 1}, вид {which[2]}) не найден среди этажей "
-                    "сборки: ревизия документа заменена или лист не построен",
+                    "сборки: загружена новая версия файла или лист не посчитан",
                 )
                 continue
             source_key, target_key = aligned[source].group_key, aligned[target].group_key
@@ -3435,7 +3435,7 @@ def _pick_run(
             continue
         state = _walls_state(walls_latest.get((str(head.id), page_index, view)))
         note = (
-            f"{label}: конструкции нового прогона {state}, "
+            f"{label}: конструкции нового расчёта {state}, "
             f"показан прежний результат от {older.created_at:%d.%m.%Y}."
         )
         return older, key, note

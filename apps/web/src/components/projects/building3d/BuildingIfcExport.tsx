@@ -30,7 +30,7 @@ const Report: FC<{ readonly report: CadModelIfcReport }> = ({ report }) => {
       ))}
       {skipped.length > 0 && (
         <details>
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <summary className="min-h-[44px] cursor-pointer content-center text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
             Не вошло: {skipped.length}
           </summary>
           <ul aria-label="Не вошло в IFC" className="flex flex-col gap-[var(--s-2)]">

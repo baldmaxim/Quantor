@@ -1,10 +1,11 @@
 import * as client from '@quantor/api-client';
-import type { ProjectVolumeGroupRead, ProjectVolumesRead } from '@quantor/api-client';
+import type { ProjectVolumesRead } from '@quantor/api-client';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { volumeGroup, volumeObject } from '@/lib/volumes/fixtures';
 import { VOLUMES_POLL_MS } from '@/lib/volumes/queries';
 
 import { ProjectVolumes } from './ProjectVolumes';
@@ -15,47 +16,23 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   computeProjectVolumes: vi.fn(),
   readJob: vi.fn(),
   readProjectVolumesJob: vi.fn(),
-  listRevisionSheets: vi.fn(),
 }));
 
 const ok = (data: unknown) => Promise.resolve({ data }) as never;
 
-const sheet = (page: number) => ({
-  label: `План · лист ${page + 1}`,
-  revision_id: 'r1',
-  job_id: 'j1',
-  page_index: page,
-  view: 1,
-  note: null,
-});
-
-const masonry: ProjectVolumeGroupRead = {
-  kind: 'masonry',
-  title: 'Кладка',
-  quantities: [{ unit: 'm3', value: 12.5 }],
+const masonry = volumeGroup({
   incomplete: true,
   incomplete_reason: 'у части конструкций нет высоты или толщины',
-  unavailable: null,
-  objects: [
-    {
-      group_key: 'masonry|200|',
-      title: 'Кладка, 200 мм',
-      quantities: [{ unit: 'm3', value: 12.5 }],
-      incomplete: true,
-      sources: [0, 1, 2, 3, 4, 5, 6].map(sheet),
-    },
-  ],
-};
+});
 
-const door: ProjectVolumeGroupRead = {
+const door = volumeGroup({
   kind: 'door',
   title: 'Двери',
   quantities: [],
-  incomplete: false,
-  incomplete_reason: null,
   objects: [],
+  split: null,
   unavailable: 'в результатах конструкций нет дверных проёмов',
-};
+});
 
 const volumes = (patch: Partial<ProjectVolumesRead> = {}): ProjectVolumesRead => ({
   computed_at: '2026-12-25T09:20:00Z',
@@ -101,7 +78,6 @@ const mount = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(client.listRevisionSheets).mockReturnValue(ok({ items: [] }));
 });
 
 describe('объёмы на главной проекта', () => {
@@ -114,30 +90,39 @@ describe('объёмы на главной проекта', () => {
     expect(screen.queryByRole('button', { name: 'Посчитать объёмы' })).toBeNull();
   });
 
-  it('неполный вид с причиной, отсутствующий - «не посчитано», листы - ссылками', async () => {
+  it('принято и на проверке врозь, причины словами, остальное - в «Объёмах»', async () => {
     vi.mocked(client.readProjectVolumes).mockReturnValue(ok(volumes()));
     mount();
-    const row = await screen.findByRole('button', { name: /Кладка/ });
-    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    const table = await screen.findByRole('table');
+    const row = screen.getByRole('rowheader', { name: /Кладка/ }).closest('tr');
+    expect(row).toHaveTextContent('57,4 м³');
+    expect(row).toHaveTextContent('28,7 м³');
     expect(screen.getByText(/неполно: у части конструкций/)).toBeInTheDocument();
-    expect(screen.getByText(/не посчитано: в результатах конструкций/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Сверить с ВОР' })).toHaveAttribute(
+    expect(table).toHaveTextContent('нет данных: в результатах конструкций');
+    expect(screen.getByRole('link', { name: 'Все объёмы' })).toHaveAttribute(
       'href',
       '/projects/p1/vor',
     );
-    const skipped = screen.getByRole('button', { name: /Не вошло листов: 1/ });
-    expect(screen.queryByText('Лист 9: конструкций нет')).toBeNull();
-    await userEvent.click(skipped);
-    expect(skipped).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Лист 9: конструкций нет')).toBeInTheDocument();
-    expect(row).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(row);
-    expect(row).toHaveAttribute('aria-expanded', 'true');
-    const link = screen.getByRole('link', { name: 'План · лист 1' });
-    expect(link.getAttribute('href')).toContain('group=masonry%7C200%7C');
-    expect(screen.queryByRole('link', { name: 'План · лист 6' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'ещё 2' }));
-    expect(screen.getByRole('link', { name: 'План · лист 7' })).toBeInTheDocument();
+  });
+
+  it('слои отделки не складываются: число позиций, а не сумма', async () => {
+    const finish = volumeGroup({
+      kind: 'finish',
+      title: 'Отделка МОП',
+      quantities: [],
+      split: { accepted: [], accepted_incomplete: false, review: [], review_incomplete: false },
+    });
+    vi.mocked(client.readProjectVolumes).mockReturnValue(ok(volumes({ groups: [finish] })));
+    mount();
+    expect(await screen.findByText('по позициям: 1')).toBeInTheDocument();
+  });
+
+  it('старый итог не выдаётся за принятое', async () => {
+    const old = volumeGroup({ split: null, objects: [volumeObject({ split: null })] });
+    vi.mocked(client.readProjectVolumes).mockReturnValue(ok(volumes({ groups: [old] })));
+    mount();
+    expect(await screen.findByText('принятое не отделено')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('увидеть принятое отдельно');
   });
 
   it('устарело: предупреждение и пересчёт; ошибка расчёта названа', async () => {
@@ -146,7 +131,7 @@ describe('объёмы на главной проекта', () => {
       () => Promise.reject(new Error('сбой')) as never,
     );
     mount();
-    expect(await screen.findByText('После расчёта листы менялись')).toBeInTheDocument();
+    expect(await screen.findByText('Есть новые листы')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Пересчитать' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Расчёт не удался');
   });
@@ -204,7 +189,7 @@ describe('расчёт объёмов заданием', () => {
     vi.mocked(client.readProjectVolumesJob).mockReturnValue(jobAnswer('running'));
     mount();
     expect(await busy('Считаем объёмы…')).toBeDisabled();
-    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    expect(screen.getByRole('table')).toHaveTextContent('57,4 м³');
     await tick();
     await tick();
     expect(client.readProjectVolumes).toHaveBeenCalledTimes(1);
@@ -235,7 +220,7 @@ describe('расчёт объёмов заданием', () => {
       'Расчёт не удался: Хранилище файлов недоступно',
     );
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
-    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    expect(screen.getByRole('table')).toHaveTextContent('57,4 м³');
   });
 
   it('отменённый расчёт назван отменённым', async () => {
@@ -341,7 +326,7 @@ describe('расчёт объёмов заданием', () => {
     expect(await screen.findByText('Не удалось загрузить объёмы')).toBeInTheDocument();
     expect(await busy('Пересчитать')).toBeEnabled();
     expect(screen.queryByText(/Страницу можно закрыть/)).toBeNull();
-    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    expect(screen.getByRole('table')).toHaveTextContent('57,4 м³');
     await tick();
     expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(1);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });

@@ -108,14 +108,17 @@ interface IControlsInput {
   readonly shown: boolean;
   /** Одобрение листа отправлено: после ответа страница сама откроет следующий лист. */
   readonly approvalPending: boolean;
-  /** Правка закончена: страница убирает `side` из адреса, иначе обновление вернуло бы правку. */
-  readonly onLeave?: () => void;
+  /**
+   * Правка закончена: страница убирает `side` из адреса, иначе обновление вернуло бы правку. `tab` -
+   * раздел проверки, ради которого из неё вышли; `null` - вышли по «Готово» или крестику.
+   */
+  readonly onLeave?: (tab: string | null) => void;
 }
 
 export interface ICadEditControls {
   /** Правка на экране: режим включён и на листе есть что править. */
   readonly editing: boolean;
-  /** Переключатель «Правка» / «Готово»; `null` - править нечего или нельзя. */
+  /** Переключатель «Исправить» / «Готово»; `null` - править нечего или нельзя. */
   readonly toggle: IEditModeToggleProps | null;
   /** Режим для правой панели. */
   readonly side: IWorkspaceCadSideEdit;
@@ -124,6 +127,8 @@ export interface ICadEditControls {
   readonly onSideTabChange: (id: string) => void;
   /** Раздел открыт извне (окно «Обработка листа», замечания): режим меняется вслед за ним. */
   readonly openPanel: (id: string) => void;
+  /** Войти в правку сразу на разделе; `formFor` - конструкция, чья форма открыта. */
+  readonly openEdit: (tab?: string | null, formFor?: string | null) => void;
 }
 
 /** Все смены режима идут отсюда: занятый холст их не пускает, несохранённое спрашивает. */
@@ -151,7 +156,7 @@ export const useCadEditControls = ({
     if (leaveBlock(side) !== null) return;
     draftGuard.guard(() => {
       setState((current) => leaveEdit(current, tab));
-      onLeave?.();
+      onLeave?.(tab);
     });
   };
 
@@ -180,15 +185,14 @@ export const useCadEditControls = ({
       available,
       reader: !allowed,
       viewing: !canEdit,
-      blocked: block !== null,
       formFor: state.formFor,
       linked: state.linked,
       session: state.session,
       drafts: draftGuard.drafts,
-      onEditConstruction: (id) => enter('constructions', id),
     },
     sideTab: openedTab(state, editing, canEdit),
     onSideTabChange,
+    openEdit: enter,
     openPanel: (id) => {
       const owner = canEdit ? tabOwner(id) : null;
       if (owner === 'edit' && !state.editing) enter(id);

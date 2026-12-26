@@ -568,10 +568,10 @@ def test_views_without_scale_or_masks_are_named() -> None:
     assert {(g.page, g.reason) for g in result.not_counted} == {
         (4, "Масштаб вида неоднозначен: План плиты"),
         (5, "Масштаб вида не подтверждён"),
-        (6, "Схема без масок: Схема плиты покрытия"),
+        (6, "Схема без контуров: Схема плиты покрытия"),
         (6, "Вид не построен: край плиты не замкнут"),
         (8, "Масштаб листа не подтверждён"),
-        (9, "Маски листа не опубликованы"),
+        (9, "Контуры листа не сохранены: постройте контуры тома заново"),
     }
     assert [s.page for s in result.sheets] == [6]
     assert (result.other_pages, result.unmasked_pages) == ([7], [8, 9])
@@ -590,7 +590,7 @@ def test_selected_plan_without_masks_is_a_gap_and_not_another_sheet() -> None:
     section = _page(9, [], view_fallback="no_view_masks") | unknown
     pages = (filtered, failed, recognized, framed, skipped, section)
     result = _count(*pages, masked=set(), planned={6})
-    empty = "На плане не построено ни одной маски"
+    empty = "На плане не построено ни одного контура"
     assert [(g.page, g.reason) for g in result.not_counted] == [
         (4, empty),
         (5, f"{empty}: край плиты не замкнут"),
@@ -622,7 +622,7 @@ def test_broken_ring_drops_the_whole_view() -> None:
     view = {"plates": {"s1": {"mm": 200}}, "uprights": {"v1": [{"height_mm": 3000}]}}
     result = _count(_page(6, [_element("s1", "slab", 100), broken], view))
     assert (result.rows, result.sheets) == ([], [])
-    assert [g.reason for g in result.not_counted] == ["Проверьте кольца масок вида"]
+    assert [g.reason for g in result.not_counted] == ["Проверьте границы контуров вида"]
 
 
 def test_plan_views_do_not_change_the_page_dump() -> None:
@@ -675,14 +675,14 @@ def test_excel_repeats_the_rows_gaps_and_total_of_the_sheets() -> None:
 
     parts = [("Том 1.pdf", estimate(counted)), ("Том 2.pdf", estimate(held))]
     book = load_workbook(BytesIO(cad_slab_export.workbook(parts)))
-    lines = list(book["Черновик по маскам КР"].iter_rows(min_row=2, values_only=True))
+    lines = list(book["Черновик по контурам КР"].iter_rows(min_row=2, values_only=True))
     cells = [line for line in lines if line[0] is not None]
     done = [c for c in cells if c[2] == "Посчитано"]
     assert [(c[1], c[5], c[6], c[7], c[8], c[9], c[10]) for c in done] == [
         (r.view, ", ".join(r.elements), r.area_m2, r.size_mm, r.base_mm, r.plates, r.volume_m3)
         for r in counted.rows
     ]
-    assert {c[3] for c in done} == {"Плита", "Участок", "Вертикали"}
+    assert {c[3] for c in done} == {"Плита", "Участок", "Стены и колонны"}
     lost = [c for c in cells if c[0] == 1 and c[2] == "Не посчитано"]
     assert [(c[1], c[4], c[13], c[14]) for c in lost] == [
         (g.view, g.reason, g.candidate_mm, g.candidate_m3) for g in counted.not_counted
@@ -695,12 +695,12 @@ def test_excel_repeats_the_rows_gaps_and_total_of_the_sheets() -> None:
     assert [c[4] for c in cells if c[2] == "Замечание"] == [counted.sheets[0].note]
     # Прежний движок: причина вместо строк и нуля.
     assert [c[2:5] for c in cells if c[0] == 2] == [("Не посчитано", "Том", held.hold)]
-    assert any("Черновик по маскам КР" in str(line[1]) for line in lines if line[0] is None)
+    assert any("Черновик по контурам КР" in str(line[1]) for line in lines if line[0] is None)
     summary = list(book["Предварительно"].iter_rows(min_row=2, max_row=3, values_only=True))
     assert [row[17] for row in summary] == [pytest.approx(counted.total_m3), None]
     # Листы без масок и без плана названы, непосчитанное видно в сводке: сумма — не весь том.
-    assert [(c[2], c[3], c[4]) for c in cells if c[2] in ("Без масок", "Без плана")] == [
-        ("Без масок", "Листы", "Планы без единой маски: 8"),
+    assert [(c[2], c[3], c[4]) for c in cells if c[2] in ("Без контуров", "Без плана")] == [
+        ("Без контуров", "Листы", "Планы без единого контура: 8"),
         ("Без плана", "Листы", "Разрезы, узлы, общие данные: 9"),
     ]
     header = next(book["Предварительно"].iter_rows(max_row=1, values_only=True))
@@ -709,7 +709,7 @@ def test_excel_repeats_the_rows_gaps_and_total_of_the_sheets() -> None:
 
     # Расчёта по листам нет — нет и листа книги.
     bare = load_workbook(BytesIO(cad_slab_export.workbook([("Том.pdf", estimate(None))])))
-    assert "Черновик по маскам КР" not in bare.sheetnames
+    assert "Черновик по контурам КР" not in bare.sheetnames
     assert bare["Предварительно"]["S2"].value is None
 
 

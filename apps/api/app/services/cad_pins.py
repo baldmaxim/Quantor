@@ -64,7 +64,9 @@ def pins_path(settings: Settings) -> Path:
 
 
 def _pin_error(detail: str) -> DomainError:
-    return DomainError(ErrorCode.CAD_ENGINE_UNAVAILABLE, f"Закрепление генераторов CAD: {detail}")
+    return DomainError(
+        ErrorCode.CAD_ENGINE_UNAVAILABLE, f"Расчёт листов на сервере не настроен: {detail}"
+    )
 
 
 def _text(entry: dict[str, Any], key: str, pattern: re.Pattern[str]) -> str:
@@ -203,12 +205,13 @@ def verify_params_file(path: Path, pin: GeneratorPin, name: GeneratorName) -> No
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError as error:
         raise DomainError(
-            ErrorCode.CAD_ENGINE_UNAVAILABLE, f"Параметры генератора {name} не найдены"
+            ErrorCode.CAD_ENGINE_UNAVAILABLE, f"Параметры расчёта {name} не найдены"
         ) from error
     if actual != pin.params_sha256:
         raise DomainError(
             ErrorCode.CAD_ENGINE_UNAVAILABLE,
-            f"Генератор {name} в образе не совпадает с пином (pins.json): параметры другие",
+            f"Расчёт {name} на сервере обновлён не полностью: параметры другие. "
+            "Обратитесь к администратору",
         )
 
 

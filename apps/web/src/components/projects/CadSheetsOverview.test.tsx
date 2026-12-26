@@ -24,15 +24,15 @@ const overview = (overrides: Partial<ICadSheetsOverviewProps> = {}) => {
 };
 
 describe('сводка листов CAD', () => {
-  it('считает планы и показывает устаревшие', () => {
+  it('считает планы и показывает старые расчёты', () => {
     overview({ staleCount: 4 });
     expect(
-      screen.getByText('Планов: 5 · запускались: 2 · без обработки: 3 · устарело: 4'),
+      screen.getByText('Планов: 5 · запускались: 2 · без контуров: 3 · доступен пересчёт: 4'),
     ).toBeInTheDocument();
     expect(screen.getByText('2 / 5 запускались')).toBeInTheDocument();
   });
 
-  it('когда все планы запускались: единая сводка без «без обработки»', () => {
+  it('когда все планы запускались: единая сводка без «без контуров»', () => {
     overview({ withoutCadCount: 0 });
     expect(screen.getByText('Планов: 5 · запускались все')).toBeInTheDocument();
     expect(screen.getByText('5 / 5 запускались')).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe('сводка листов CAD', () => {
     const props = overview();
     const filters = within(screen.getByRole('group', { name: 'Фильтр листов по состоянию' }));
     expect(filters.getByRole('button', { name: /Все/ })).toHaveTextContent('7');
-    await userEvent.click(filters.getByRole('button', { name: /Готовые/ }));
+    await userEvent.click(filters.getByRole('button', { name: /Приняты/ }));
     expect(props.onFilterChange).toHaveBeenCalledWith('done');
   });
 });

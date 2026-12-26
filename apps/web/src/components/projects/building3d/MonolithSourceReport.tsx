@@ -207,7 +207,7 @@ export const MonolithSourceReport = ({ projectId, onOpen }: IMonolithSourceRepor
           {sections.map((section) => (
             <table
               key={section.key}
-              className="mt-5 w-full border-collapse text-left max-md:block md:table-fixed"
+              className="mt-5 relative w-full border-collapse text-left max-md:block md:table-fixed"
             >
               <caption className="pb-2 text-left text-md font-medium max-md:block">
                 {section.label}
@@ -219,9 +219,9 @@ export const MonolithSourceReport = ({ projectId, onOpen }: IMonolithSourceRepor
                   <th className="w-[12%] px-3 py-2 font-medium">Итог</th>
                   <th className="px-3 py-2 font-medium">Причина</th>
                   <th className="w-[15%] px-3 py-2 text-right font-medium">
-                    Стены и колонны, м²: АР / КР
+                    Стены и колонны, м²: АР / КР
                   </th>
-                  <th className="w-[15%] px-3 py-2 text-right font-medium">Плита, м²: АР / КР</th>
+                  <th className="w-[15%] px-3 py-2 text-right font-medium">Плита, м²: АР / КР</th>
                 </tr>
               </thead>
               <tbody className="max-md:block">

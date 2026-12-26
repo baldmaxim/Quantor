@@ -4073,6 +4073,147 @@ export type CadFinishZoneRead = {
 };
 
 /**
+ * CadFirstRunDocumentRead
+ *
+ * PDF-документ проекта: последняя версия файла и что с её листами.
+ */
+export type CadFirstRunDocumentRead = {
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Pages Total
+     */
+    pages_total: number;
+    /**
+     * Plans Built
+     */
+    plans_built: number;
+    /**
+     * Plans Done
+     */
+    plans_done: number;
+    /**
+     * Plans Failed
+     */
+    plans_failed: number;
+    /**
+     * Plans Idle
+     */
+    plans_idle: number;
+    /**
+     * Plans Over Limit
+     */
+    plans_over_limit: number;
+    /**
+     * Plans Review
+     */
+    plans_review: number;
+    /**
+     * Plans Running
+     */
+    plans_running: number;
+    /**
+     * Plans Scale Needed
+     */
+    plans_scale_needed: number;
+    /**
+     * Plans Total
+     */
+    plans_total: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    scale_sheet: CadScaleNeededItem | null;
+    /**
+     * Section
+     */
+    section: 'general' | 'surveys' | 'ar' | 'kr' | 'ios1' | 'ios2' | 'ios3' | 'ios4' | 'ios5' | 'ios6' | 'ios7' | 'pzu' | 'pos' | 'oos' | 'pb' | 'odi' | 'ee' | 'sm' | 'tables' | 'bim' | 'other' | 'packages';
+    /**
+     * State
+     */
+    state: 'reading' | 'file_failed' | 'excluded' | 'finding_plans' | 'plans_unknown' | 'no_plans' | 'running' | 'needs_scale' | 'needs_rerun' | 'review' | 'failed' | 'idle' | 'done';
+    /**
+     * State Label
+     */
+    state_label: string;
+};
+
+/**
+ * CadFirstRunRead
+ *
+ * Ход расчёта проекта. Числа верхнего уровня - по документам, участвующим в расчёте.
+ */
+export type CadFirstRunRead = {
+    /**
+     * Auto Start
+     */
+    auto_start: boolean;
+    /**
+     * Documents
+     */
+    documents: Array<CadFirstRunDocumentRead>;
+    /**
+     * Documents Ready
+     */
+    documents_ready: number;
+    /**
+     * Documents Total
+     */
+    documents_total: number;
+    /**
+     * Pages Total
+     */
+    pages_total: number;
+    /**
+     * Plans Built
+     */
+    plans_built: number;
+    /**
+     * Plans Done
+     */
+    plans_done: number;
+    /**
+     * Plans Failed
+     */
+    plans_failed: number;
+    /**
+     * Plans Idle
+     */
+    plans_idle: number;
+    /**
+     * Plans Over Limit
+     */
+    plans_over_limit: number;
+    /**
+     * Plans Review
+     */
+    plans_review: number;
+    /**
+     * Plans Running
+     */
+    plans_running: number;
+    /**
+     * Plans Scale Needed
+     */
+    plans_scale_needed: number;
+    /**
+     * Plans Total
+     */
+    plans_total: number;
+    /**
+     * Step
+     */
+    step: 'files' | 'plans' | 'contours' | 'review' | 'done';
+};
+
+/**
  * CadFloor3dDoorRead
  *
  * Полотно двери в разрыве стены: тонкая призма от отметки этажа до высоты двери.
@@ -4549,6 +4690,34 @@ export type CadFloorGapRead = {
 };
 
 /**
+ * CadFloorGroupRead
+ *
+ * Корпус и секция; этажи - снизу вверх.
+ */
+export type CadFloorGroupRead = {
+    /**
+     * Corps
+     */
+    corps: string | null;
+    /**
+     * Floors
+     */
+    floors: Array<CadFloorStateRead>;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Section
+     */
+    section: string | null;
+};
+
+/**
  * CadFloorJointRead
  *
  * Капители на своей плите и вертикали до следующей плиты того же корпуса.
@@ -4678,6 +4847,86 @@ export type CadFloorReviewRead = {
      * Version
      */
     version: number;
+};
+
+/**
+ * CadFloorSheetRead
+ *
+ * Лист этажа: адрес для перехода и состояние.
+ */
+export type CadFloorSheetRead = {
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Section
+     */
+    section: 'general' | 'surveys' | 'ar' | 'kr' | 'ios1' | 'ios2' | 'ios3' | 'ios4' | 'ios5' | 'ios6' | 'ios7' | 'pzu' | 'pos' | 'oos' | 'pb' | 'odi' | 'ee' | 'sm' | 'tables' | 'bim' | 'other' | 'packages';
+    /**
+     * Sheet Id
+     */
+    sheet_id: string | null;
+    /**
+     * State
+     */
+    state: 'done' | 'review' | 'running' | 'failed' | 'idle';
+    /**
+     * Title
+     */
+    title: string | null;
+};
+
+/**
+ * CadFloorStateRead
+ *
+ * Этаж или уровень без номера (кровля, технический этаж).
+ */
+export type CadFloorStateRead = {
+    /**
+     * Floor
+     */
+    floor: number | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Sheets
+     */
+    sheets: Array<CadFloorSheetRead>;
+    /**
+     * Sheets Done
+     */
+    sheets_done: number;
+    /**
+     * Sheets Failed
+     */
+    sheets_failed: number;
+    /**
+     * Sheets Idle
+     */
+    sheets_idle: number;
+    /**
+     * Sheets Review
+     */
+    sheets_review: number;
+    /**
+     * Sheets Running
+     */
+    sheets_running: number;
+    /**
+     * Sheets Total
+     */
+    sheets_total: number;
 };
 
 /**
@@ -5485,6 +5734,143 @@ export type CadLevelsDocAnswerRead = {
      * Question Code
      */
     question_code: string;
+};
+
+/**
+ * CadMaskIfcFileRead
+ *
+ * Готовый файл: задание, которое его записало, и отчёт.
+ */
+export type CadMaskIfcFileRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    report: CadMaskIfcReport;
+};
+
+/**
+ * CadMaskIfcRead
+ *
+ * Последняя выгрузка тома в одной системе координат и последний готовый файл этой системы.
+ */
+export type CadMaskIfcRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    file: CadMaskIfcFileRead | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    status: JobStatus;
+};
+
+/**
+ * CadMaskIfcReport
+ *
+ * Отчёт выгрузки одного тома: по нему видно, насколько файл полон.
+ */
+export type CadMaskIfcReport = {
+    /**
+     * Elements
+     */
+    elements: {
+        [key: string]: number;
+    };
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Frame
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Generator Version
+     */
+    generator_version: string;
+    /**
+     * Grid Release Id
+     */
+    grid_release_id?: string | null;
+    /**
+     * Masks Job Id
+     */
+    masks_job_id: string;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    /**
+     * Preliminary
+     */
+    preliminary?: true;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Skipped
+     */
+    skipped?: Array<CadModelIfcSkippedRead>;
+    /**
+     * Slabs M3
+     */
+    slabs_m3: number;
+    /**
+     * Storeys
+     */
+    storeys: number;
+    /**
+     * Unmapped Kinds
+     */
+    unmapped_kinds?: Array<string>;
+    /**
+     * Verticals M3
+     */
+    verticals_m3: number;
+    /**
+     * Views Exported
+     */
+    views_exported: number;
+    /**
+     * Views Total
+     */
+    views_total: number;
+};
+
+/**
+ * CadMaskIfcRequest
+ *
+ * Том и система координат: в двух системах одного тома стоят разные виды.
+ */
+export type CadMaskIfcRequest = {
+    /**
+     * Frame
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Revision Id
+     */
+    revision_id: string;
 };
 
 /**
@@ -7387,6 +7773,42 @@ export type CadProjectCoordinationContext = {
 };
 
 /**
+ * CadProjectCountsRead
+ *
+ * Счётчики одного проекта для списка: те же числа, что в сводке проекта.
+ */
+export type CadProjectCountsRead = {
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Sheets Done
+     */
+    sheets_done: number;
+    /**
+     * Sheets Failed
+     */
+    sheets_failed: number;
+    /**
+     * Sheets Idle
+     */
+    sheets_idle: number;
+    /**
+     * Sheets Review
+     */
+    sheets_review: number;
+    /**
+     * Sheets Running
+     */
+    sheets_running: number;
+    /**
+     * Sheets Total
+     */
+    sheets_total: number;
+};
+
+/**
  * CadProjectFacadeView
  *
  * Вид фасада АР (`cad_facades`): оси, привязка и сводка окон.
@@ -7468,6 +7890,47 @@ export type CadProjectFacadeWindowSample = {
      * Z Top Mm
      */
     z_top_mm?: number | null;
+};
+
+/**
+ * CadProjectFloorsRead
+ *
+ * Состояние листов по этажам. Счётчики проекта - по листам без повторов, как в сводке.
+ */
+export type CadProjectFloorsRead = {
+    /**
+     * Groups
+     */
+    groups: Array<CadFloorGroupRead>;
+    next_review: CadFloorSheetRead | null;
+    /**
+     * Sheets Done
+     */
+    sheets_done: number;
+    /**
+     * Sheets Failed
+     */
+    sheets_failed: number;
+    /**
+     * Sheets Idle
+     */
+    sheets_idle: number;
+    /**
+     * Sheets Review
+     */
+    sheets_review: number;
+    /**
+     * Sheets Running
+     */
+    sheets_running: number;
+    /**
+     * Sheets Total
+     */
+    sheets_total: number;
+    /**
+     * Unknown Floor
+     */
+    unknown_floor: Array<CadFloorSheetRead>;
 };
 
 /**
@@ -9430,6 +9893,10 @@ export type CadSheetBuildingRead = {
      */
     source_sha256: string;
     /**
+     * `slabs_m3` и `verticals_m3`: принято и на проверке
+     */
+    split?: CadSheetBuildingSplitRead | null;
+    /**
      * Verticals M
      */
     verticals_m: {
@@ -9459,6 +9926,30 @@ export type CadSheetBuildingRead = {
      * Сумма известных `vertical_gaps` этажей
      */
     volume_gap_m3: number;
+};
+
+/**
+ * CadSheetBuildingSplitRead
+ *
+ * Объёмы модели по приёмке листов; null — тел этого вида в части нет.
+ */
+export type CadSheetBuildingSplitRead = {
+    /**
+     * Slabs Accepted M3
+     */
+    slabs_accepted_m3: number | null;
+    /**
+     * Slabs Review M3
+     */
+    slabs_review_m3: number | null;
+    /**
+     * Verticals Accepted M3
+     */
+    verticals_accepted_m3: number | null;
+    /**
+     * Verticals Review M3
+     */
+    verticals_review_m3: number | null;
 };
 
 /**
@@ -9744,9 +10235,21 @@ export type CadSheetVerticalGapRead = {
  */
 export type CadSheetVerticalRead = {
     /**
+     * Counted Share
+     *
+     * Доля сечения, вошедшая в объём: остальное на другом листе или без высоты, контур целый. null — сечение посчитано целиком
+     */
+    counted_share?: number | null;
+    /**
      * Height Mm
      */
     height_mm: number;
+    /**
+     * Height Note
+     *
+     * Почему высота на этом этаже может быть меньше, чем на чертеже
+     */
+    height_note?: string | null;
     /**
      * Id
      */
@@ -9795,6 +10298,12 @@ export type CadSheetViewRead = {
      * Residual Mm
      */
     residual_mm: number;
+    /**
+     * Sheet Accepted
+     *
+     * Маски листа приняты человеком: вид входит в принятую часть
+     */
+    sheet_accepted?: boolean;
     /**
      * Title
      */
@@ -11928,6 +12437,7 @@ export type CadVorDocumentRead = {
      * Id
      */
     id: string;
+    links_carry?: CadVorLinksCarryRead | null;
     /**
      * Project Id
      */
@@ -12052,6 +12562,26 @@ export type CadVorLinkRead = {
 };
 
 /**
+ * CadVorLinksCarryRead
+ *
+ * Что стало со связями прежнего ВОР при загрузке нового.
+ */
+export type CadVorLinksCarryRead = {
+    /**
+     * Carried
+     */
+    carried: number;
+    /**
+     * From Document Id
+     */
+    from_document_id: string;
+    /**
+     * Lost
+     */
+    lost: Array<CadVorLostLinkRead>;
+};
+
+/**
  * CadVorLinksWrite
  *
  * Полный набор строк ВОР группы: прежние связи группы заменяются.
@@ -12061,6 +12591,23 @@ export type CadVorLinksWrite = {
      * Vor Item Ids
      */
     vor_item_ids?: Array<string>;
+};
+
+/**
+ * CadVorLostLinkRead
+ *
+ * Связь прежнего ВОР, которую на новый перенести нельзя: позицию выбирает человек.
+ */
+export type CadVorLostLinkRead = {
+    /**
+     * Group Key
+     */
+    group_key: string;
+    item: CadVorItemRead;
+    /**
+     * Reason
+     */
+    reason: 'not_found' | 'ambiguous';
 };
 
 /**
@@ -21265,7 +21812,7 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
  * Реальны legacy_import и pdf_geometry_extract. Остальные объявлены как контракт и
  * не исполняются.
  */
-export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc' | 'cad_monolith_source';
+export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc' | 'cad_monolith_source' | 'cad_mask_ifc';
 
 /**
  * JointSide
@@ -24204,9 +24751,45 @@ export type ProjectUpdate = {
 };
 
 /**
+ * ProjectVolumeGapRead
+ *
+ * Лист, часть конструкций которого в количества вида не вошла.
+ */
+export type ProjectVolumeGapRead = {
+    /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * View
+     */
+    view: number;
+};
+
+/**
  * ProjectVolumeGroupRead
  */
 export type ProjectVolumeGroupRead = {
+    /**
+     * Gaps
+     */
+    gaps?: Array<ProjectVolumeGapRead>;
     /**
      * Incomplete
      */
@@ -24227,6 +24810,7 @@ export type ProjectVolumeGroupRead = {
      * Quantities
      */
     quantities: Array<VorQuantityRead>;
+    split?: ProjectVolumeSplitRead | null;
     /**
      * Title
      */
@@ -24262,11 +24846,93 @@ export type ProjectVolumeObjectRead = {
     /**
      * Sources
      */
-    sources: Array<VorObjectSourceRead>;
+    sources: Array<ProjectVolumeSourceRead>;
+    split?: ProjectVolumeSplitRead | null;
     /**
      * Title
      */
     title: string;
+};
+
+/**
+ * ProjectVolumeSourceRead
+ *
+ * Лист строки и его вклад.
+ */
+export type ProjectVolumeSourceRead = {
+    /**
+     * Floors
+     */
+    floors?: Array<VorSourceFloorRead>;
+    /**
+     * Incomplete
+     */
+    incomplete?: boolean;
+    /**
+     * Job Id
+     */
+    job_id: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Quantities
+     */
+    quantities?: Array<VorQuantityRead> | null;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Sheet Id
+     */
+    sheet_id?: string | null;
+    /**
+     * State
+     */
+    state?: 'done' | 'review' | 'running' | 'failed' | 'idle' | null;
+    /**
+     * View
+     */
+    view: number | null;
+};
+
+/**
+ * ProjectVolumeSplitRead
+ *
+ * Величина строки по приёмке листов; вместе части дают количество строки
+ * (с точностью до округления вклада листа до 4 знаков).
+ *
+ * `accepted` - листы в состоянии `done`, `review` - все остальные посчитанные листы. Пустой
+ * список - посчитанной величины в этой части нет; если при этом часть неполна, она не ноль, а
+ * неизвестна.
+ */
+export type ProjectVolumeSplitRead = {
+    /**
+     * Accepted
+     */
+    accepted: Array<VorQuantityRead>;
+    /**
+     * Accepted Incomplete
+     */
+    accepted_incomplete: boolean;
+    /**
+     * Review
+     */
+    review: Array<VorQuantityRead>;
+    /**
+     * Review Incomplete
+     */
+    review_incomplete: boolean;
 };
 
 /**
@@ -28070,6 +28736,14 @@ export type VorFillExportRead = {
  */
 export type VorFillItemRead = {
     /**
+     * Accepted Quantity
+     */
+    accepted_quantity?: number | null;
+    /**
+     * Awaiting
+     */
+    awaiting?: boolean;
+    /**
      * Customer Quantity
      */
     customer_quantity: number | null;
@@ -28102,6 +28776,10 @@ export type VorFillItemRead = {
      * Quantor Quantity
      */
     quantor_quantity: number | null;
+    /**
+     * Review Quantity
+     */
+    review_quantity?: number | null;
     /**
      * Sources
      */
@@ -28201,6 +28879,7 @@ export type VorObjectRead = {
      * Sources
      */
     sources: Array<VorObjectSourceRead>;
+    split?: ProjectVolumeSplitRead | null;
     /**
      * Title
      */
@@ -28215,6 +28894,10 @@ export type VorObjectRead = {
  * Подземную часть человек проводит на листе документа: задания CAD и вида у неё нет.
  */
 export type VorObjectSourceRead = {
+    /**
+     * Floors
+     */
+    floors?: Array<VorSourceFloorRead>;
     /**
      * Job Id
      */
@@ -28236,6 +28919,14 @@ export type VorObjectSourceRead = {
      */
     revision_id: string;
     /**
+     * Sheet Id
+     */
+    sheet_id?: string | null;
+    /**
+     * State
+     */
+    state?: 'done' | 'review' | 'running' | 'failed' | 'idle' | null;
+    /**
      * View
      */
     view: number | null;
@@ -28253,6 +28944,29 @@ export type VorQuantityRead = {
      * Value
      */
     value: number;
+};
+
+/**
+ * VorSourceFloorRead
+ *
+ * Этаж листа и вклад листа на нём.
+ *
+ * Вклад типового листа делится на его этажи поровну - так же, как он на них умножен; вместе этажи
+ * дают вклад листа точно. Уровень без номера (кровля, технический этаж) - `floor` пуст.
+ */
+export type VorSourceFloorRead = {
+    /**
+     * Floor
+     */
+    floor: number | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Quantities
+     */
+    quantities: Array<VorQuantityRead>;
 };
 
 /**
@@ -29709,6 +30423,40 @@ export type ReadSessionResponses = {
 };
 
 export type ReadSessionResponse = ReadSessionResponses[keyof ReadSessionResponses];
+
+export type ReadCadProjectCountsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Project Id
+         *
+         * Проекты списка
+         */
+        project_id: Array<string>;
+    };
+    url: '/api/v1/cad/project-counts';
+};
+
+export type ReadCadProjectCountsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadProjectCountsError = ReadCadProjectCountsErrors[keyof ReadCadProjectCountsErrors];
+
+export type ReadCadProjectCountsResponses = {
+    /**
+     * Response Read Cad Project Counts
+     *
+     * Successful Response
+     */
+    200: Array<CadProjectCountsRead>;
+};
+
+export type ReadCadProjectCountsResponse = ReadCadProjectCountsResponses[keyof ReadCadProjectCountsResponses];
 
 export type DeleteCadZoneData = {
     body?: never;
@@ -32900,6 +33648,111 @@ export type EditCadDraftHeightsResponses = {
 
 export type EditCadDraftHeightsResponse = EditCadDraftHeightsResponses[keyof EditCadDraftHeightsResponses];
 
+export type ReadCadMaskIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query: {
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+        /**
+         * Frame
+         */
+        frame: 'building' | 'volume';
+    };
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc';
+};
+
+export type ReadCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMaskIfcError = ReadCadMaskIfcErrors[keyof ReadCadMaskIfcErrors];
+
+export type ReadCadMaskIfcResponses = {
+    /**
+     * Response Read Cad Mask Ifc
+     *
+     * Successful Response
+     */
+    200: CadMaskIfcRead | null;
+};
+
+export type ReadCadMaskIfcResponse = ReadCadMaskIfcResponses[keyof ReadCadMaskIfcResponses];
+
+export type CreateCadMaskIfcData = {
+    body: CadMaskIfcRequest;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc';
+};
+
+export type CreateCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadMaskIfcError = CreateCadMaskIfcErrors[keyof CreateCadMaskIfcErrors];
+
+export type CreateCadMaskIfcResponses = {
+    /**
+     * Successful Response
+     */
+    202: CadMaskIfcRead;
+};
+
+export type CreateCadMaskIfcResponse = CreateCadMaskIfcResponses[keyof CreateCadMaskIfcResponses];
+
+export type DownloadCadMaskIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/ifc/{job_id}/file';
+};
+
+export type DownloadCadMaskIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadCadMaskIfcError = DownloadCadMaskIfcErrors[keyof DownloadCadMaskIfcErrors];
+
+export type DownloadCadMaskIfcResponses = {
+    /**
+     * IFC4, предварительно, не принято
+     */
+    200: Blob | File;
+};
+
+export type DownloadCadMaskIfcResponse = DownloadCadMaskIfcResponses[keyof DownloadCadMaskIfcResponses];
+
 export type ReadCadSheetBuildingData = {
     body?: never;
     path: {
@@ -33539,6 +34392,66 @@ export type UpdateCadFinishTemplateResponses = {
 };
 
 export type UpdateCadFinishTemplateResponse = UpdateCadFinishTemplateResponses[keyof UpdateCadFinishTemplateResponses];
+
+export type ReadCadFirstRunData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/first-run';
+};
+
+export type ReadCadFirstRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadFirstRunError = ReadCadFirstRunErrors[keyof ReadCadFirstRunErrors];
+
+export type ReadCadFirstRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadFirstRunRead;
+};
+
+export type ReadCadFirstRunResponse = ReadCadFirstRunResponses[keyof ReadCadFirstRunResponses];
+
+export type ReadCadFloorStatesData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/floors';
+};
+
+export type ReadCadFloorStatesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadFloorStatesError = ReadCadFloorStatesErrors[keyof ReadCadFloorStatesErrors];
+
+export type ReadCadFloorStatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadProjectFloorsRead;
+};
+
+export type ReadCadFloorStatesResponse = ReadCadFloorStatesResponses[keyof ReadCadFloorStatesResponses];
 
 export type ReadCadProjectLevelsData = {
     body?: never;

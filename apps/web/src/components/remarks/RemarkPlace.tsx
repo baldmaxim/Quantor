@@ -87,10 +87,19 @@ export const RemarkPlace: FC<IRemarkPlaceProps> = ({
   const broken = content.isError || errorCode !== null || (backend !== null && failed === backend);
   const region = backend !== null && drawn?.backend === backend ? drawn.region : null;
 
+  // Рисунка нет - нет и пустой рамки под него: место названо словами в строке рядом.
+  if (broken) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        Фрагмент листа не открылся
+      </p>
+    );
+  }
+
   return (
-    <div className="relative h-[300px] min-w-0 overflow-hidden rounded-[var(--radius-xs)] bg-surface shadow-[var(--shadow-1)] sm:h-[420px] xl:h-auto xl:min-h-[380px] xl:flex-1">
+    <div className="relative h-[240px] min-w-0 overflow-hidden rounded-[var(--radius-xs)] bg-surface shadow-[var(--shadow-1)] sm:h-[380px] lg:h-[280px] xl:h-auto xl:min-h-[380px] xl:flex-1">
       <div ref={host} className="absolute inset-0" />
-      {region !== null && !broken && (
+      {region !== null && (
         <svg
           role="img"
           aria-label={`Место замечания: ${label}`}
@@ -114,14 +123,12 @@ export const RemarkPlace: FC<IRemarkPlaceProps> = ({
           />
         </svg>
       )}
-      {(region === null || broken) && (
+      {region === null && (
         <p
           role="status"
           className="absolute inset-0 grid place-items-center px-[var(--s-5)] text-center text-xs text-muted"
         >
-          {broken
-            ? 'Фрагмент листа не открылся. Откройте лист целиком.'
-            : 'Загружаем фрагмент листа…'}
+          Загружаем фрагмент листа…
         </p>
       )}
     </div>

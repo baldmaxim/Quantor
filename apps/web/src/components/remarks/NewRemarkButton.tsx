@@ -21,7 +21,10 @@ import { useMounted } from '@/lib/use-mounted';
  * главной проекта) с разделом замечаний; `new` раскрывает его панель на телефоне. Проверять нечего -
  * самый свежий открываемый документ.
  */
-export const NewRemarkButton: FC<{ projectId: string }> = ({ projectId }) => {
+export const NewRemarkButton: FC<{ projectId: string; primary?: boolean }> = ({
+  projectId,
+  primary = true,
+}) => {
   const canRemark = useHasPermission(CAD_REMARK_PERMISSION);
   const router = useRouter();
   const alive = useMounted();
@@ -68,11 +71,11 @@ export const NewRemarkButton: FC<{ projectId: string }> = ({ projectId }) => {
   return (
     <>
       <Button
-        variant="primary"
+        variant={primary ? 'primary' : 'default'}
         disabled={pending || nothing || summary.isPending}
         title={nothing ? 'Нет листа, который можно открыть' : undefined}
         onClick={() => void open()}
-        className="max-md:h-[44px]"
+        className="max-lg:h-[44px]"
       >
         Новое на листе
       </Button>

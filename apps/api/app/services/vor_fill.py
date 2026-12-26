@@ -17,7 +17,7 @@ import hashlib
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING, Final
@@ -45,6 +45,7 @@ from app.contracts.vor_fill import (
     VorObjectSourceRead,
     VorQuantityRead,
     VorQuantityUnit,
+    VorSourceFloorRead,
 )
 from app.models import CadVorItem
 from app.services import cad_vor as vor_service
@@ -114,6 +115,33 @@ def normalize_unit(raw: str | None) -> VorQuantityUnit | None:
 
 # --------------------------------------------------------------------------- входы
 
+# Уровень листа: номер этажа (нет - уровень без номера) и подпись.
+Level = tuple[int | None, str]
+_STEP: Final = 10_000  # количества хранятся до 4 знаков
+
+
+def _by_floors(
+    levels: Sequence[Level], quantities: Sequence[VorQuantityRead]
+) -> list[VorSourceFloorRead]:
+    """Вклад листа по этажам поровну; остаток округления разнесён, чтобы сумма сошлась точно."""
+    count = len(levels)
+    totals = [(q.unit, round(q.value * _STEP)) for q in quantities]
+    return [
+        VorSourceFloorRead(
+            floor=floor,
+            label=label,
+            quantities=[
+                VorQuantityRead(
+                    unit=unit,
+                    value=(total * (index + 1) // count - total * index // count) / _STEP,
+                )
+                for unit, total in totals
+                if total
+            ],
+        )
+        for index, (floor, label) in enumerate(levels)
+    ]
+
 
 @dataclass(frozen=True, slots=True)
 class SheetSource:
@@ -124,8 +152,11 @@ class SheetSource:
     note: str | None = None
     floors: int = 1  # число этажей листа: количества типового листа умножаются на него
     revision_id: uuid.UUID = field(kw_only=True)
+    # Сами этажи, ровно `floors` штук; пусто - не определены.
+    levels: tuple[Level, ...] = field(default=(), kw_only=True)
 
-    def read(self) -> VorObjectSourceRead:
+    def read(self, quantities: Sequence[VorQuantityRead] = ()) -> VorObjectSourceRead:
+        """`quantities` - вклад листа со всеми его этажами."""
         return VorObjectSourceRead(
             label=self.label,
             revision_id=self.revision_id,
@@ -133,6 +164,7 @@ class SheetSource:
             page_index=self.page_index,
             view=self.view,
             note=self.note,
+            floors=_by_floors(self.levels, quantities),
         )
 
 
@@ -371,7 +403,8 @@ class _Acc:
     title: str
     quantities: dict[VorQuantityUnit, float] = field(default_factory=dict)
     incomplete: bool = False
-    sources: list[SheetSource] = field(default_factory=list)
+    # Лист - его вклад в величины объекта.
+    sources: dict[SheetSource, dict[VorQuantityUnit, float]] = field(default_factory=dict)
     # Завод на стены и парапет в составе м²: высота (мм) - площадь.
     upstands: dict[float, float] = field(default_factory=dict)
     # Слой по уклону с толщиной, заданной по участку: толщина (мм) - площадь.
@@ -379,27 +412,30 @@ class _Acc:
     # Участки, чей подъём посчитан с допущением и вошёл в объём: номер листа и id участка.
     assumed: set[tuple[int, str]] = field(default_factory=set)
 
-    def add(self, unit: VorQuantityUnit, value: float | None, floors: int = 1) -> None:
+    def add(
+        self, source: SheetSource, unit: VorQuantityUnit, value: float | None, floors: int = 1
+    ) -> None:
+        self.touch(source)
         if value is None:
             self.incomplete = True
             return
-        self.quantities[unit] = self.quantities.get(unit, 0.0) + value * floors
+        for totals in (self.quantities, self.sources[source]):
+            totals[unit] = totals.get(unit, 0.0) + value * floors
 
     def touch(self, source: SheetSource) -> None:
-        if source not in self.sources:
-            self.sources.append(source)
+        self.sources.setdefault(source, {})
 
-    def add_roof_layer(self, part: CadRoofLayerRead) -> None:
+    def add_roof_layer(self, source: SheetSource, part: CadRoofLayerRead) -> None:
         """Площадь и объём слоя вместе с заводом на стены; допущения видны в пояснении."""
         if part.thickness_by_area and part.thickness_mm is not None:
             self.lows[part.thickness_mm] = self.lows.get(part.thickness_mm, 0.0) + part.area_m2
-        self.add("m2", part.area_m2)
+        self.add(source, "m2", part.area_m2)
         if part.by_slope or part.volume_m3 is not None:
-            self.add("m3", part.volume_m3)
+            self.add(source, "m3", part.volume_m3)
         if part.upstand_mm is not None and part.upstand_area_m2 is not None:
-            self.add("m2", part.upstand_area_m2)
+            self.add(source, "m2", part.upstand_area_m2)
             if part.upstand_volume_m3 is not None:
-                self.add("m3", part.upstand_volume_m3)
+                self.add(source, "m3", part.upstand_volume_m3)
             self.upstands[part.upstand_mm] = (
                 self.upstands.get(part.upstand_mm, 0.0) + part.upstand_area_m2
             )
@@ -417,6 +453,10 @@ class _Acc:
         if self.assumed:
             parts.append(f"подъём с допущением: {_areas_count(len(self.assumed))}")
         return "; ".join(parts) or None
+
+
+def _quantities(totals: Mapping[VorQuantityUnit, float]) -> list[VorQuantityRead]:
+    return [VorQuantityRead(unit=unit, value=round(value, 4)) for unit, value in totals.items()]
 
 
 def _areas_count(count: int) -> str:
@@ -539,7 +579,7 @@ def build_objects(
             entry = acc.setdefault(key, _Acc("construction", construction_title(total)))
             entry.touch(sheet.source)
             for unit, value in _construction_quantities(total):
-                entry.add(unit, value, sheet.source.floors)
+                entry.add(sheet.source, unit, value, sheet.source.floors)
             if total.element == "construction" and total.kind in sheet.missing.kinds:
                 entry.incomplete = True  # толщина части конструкций вида неизвестна
         for kind, thickness, material in sheet.missing.groups:
@@ -558,8 +598,7 @@ def build_objects(
             )
             key = door_key(opening, height)
             entry = acc.setdefault(key, _Acc("door", door_title(opening, height)))
-            entry.touch(sheet.source)
-            entry.add("pcs", 1.0, sheet.source.floors)
+            entry.add(sheet.source, "pcs", 1.0, sheet.source.floors)
     for finish in finishes:
         for zone in finish.zones:
             if zone.kind != "room_mop":
@@ -569,8 +608,7 @@ def build_objects(
                 entry = acc.setdefault(
                     key, _Acc("finish", finish_title(layer.surface, layer.work, layer.material))
                 )
-                entry.touch(finish.source)
-                entry.add("m2", layer.area_m2, finish.source.floors)
+                entry.add(finish.source, "m2", layer.area_m2, finish.source.floors)
     for sheet_no, roof in enumerate(roofs):
         # Этажность листа кровлю не умножает; участок без решения и исключённый не входят.
         for area in roof.sheet.areas:
@@ -587,8 +625,7 @@ def build_objects(
                 )
                 key = roof_key(*composition)
                 entry = acc.setdefault(key, _Acc("roof", roof_title(*composition)))
-                entry.touch(roof.source)
-                entry.add_roof_layer(part)
+                entry.add_roof_layer(roof.source, part)
                 if part.by_slope and part.volume_m3 is not None and rise_assumed(area):
                     entry.assumed.add((sheet_no, area.id))
     # Неизвестно, какого состава непринятая или непосчитанная площадь: неполны все слои кровли.
@@ -601,12 +638,9 @@ def build_objects(
             group_key=key,
             kind=entry.kind,
             title=entry.title,
-            quantities=[
-                VorQuantityRead(unit=unit, value=round(value, 4))
-                for unit, value in entry.quantities.items()
-            ],
+            quantities=_quantities(entry.quantities),
             incomplete=entry.incomplete,
-            sources=[source.read() for source in entry.sources],
+            sources=[source.read(_quantities(own)) for source, own in entry.sources.items()],
             note=entry.note(),
         )
         for key, entry in sorted(
@@ -664,13 +698,68 @@ def _status(customer: float | None, quantor: float) -> VorFillStatus:
     return "differs"
 
 
-def _unique_sources(objects: Sequence[VorObjectRead]) -> list[VorObjectSourceRead]:
-    """Листы объектов без повторов: лист - ревизия, страница и вид."""
-    found: dict[tuple[uuid.UUID, int, int | None], VorObjectSourceRead] = {}
+def _floors_in_unit(
+    sources: Sequence[VorObjectSourceRead], unit: VorQuantityUnit | None
+) -> list[VorSourceFloorRead]:
+    """Этажи одного листа с суммой его объектов в единице позиции.
+
+    Единицы нет или у части объектов этажи не определены - пусто: неполная раскладка врала бы.
+    """
+    if unit is None or not all(source.floors for source in sources):
+        return []
+    totals: dict[Level, float | None] = {}
+    for floor in (floor for source in sources for floor in source.floors):
+        level = (floor.floor, floor.label)
+        value = _in_unit(floor.quantities, unit)
+        known = totals.setdefault(level, None)
+        if value is not None:
+            totals[level] = (known or 0.0) + value
+    return [
+        VorSourceFloorRead(
+            floor=number,
+            label=label,
+            quantities=[] if value is None else [VorQuantityRead(unit=unit, value=round(value, 4))],
+        )
+        for (number, label), value in totals.items()
+    ]
+
+
+def _unique_sources(
+    objects: Sequence[VorObjectRead], unit: VorQuantityUnit | None
+) -> list[VorObjectSourceRead]:
+    """Листы объектов без повторов (ревизия, страница и вид); вклады объектов сложены в `unit`."""
+    found: dict[tuple[uuid.UUID, int, int | None], list[VorObjectSourceRead]] = defaultdict(list)
     for obj in objects:
         for source in obj.sources:
-            found.setdefault((source.revision_id, source.page_index, source.view), source)
-    return list(found.values())
+            found[(source.revision_id, source.page_index, source.view)].append(source)
+    return [
+        sources[0].model_copy(update={"floors": _floors_in_unit(sources, unit)})
+        for sources in found.values()
+    ]
+
+
+def _in_unit(quantities: Iterable[VorQuantityRead], unit: VorQuantityUnit) -> float | None:
+    return next((q.value for q in quantities if q.unit == unit), None)
+
+
+def _part(
+    parts: Sequence[tuple[Sequence[VorQuantityRead], bool]], unit: VorQuantityUnit
+) -> float | None:
+    """Сумма одной части разбивки; ни одной величины, а часть неполна - неизвестна, а не 0."""
+    values = [value for part, _ in parts if (value := _in_unit(part, unit)) is not None]
+    if not values and any(incomplete for _, incomplete in parts):
+        return None
+    return round(sum(values), 4)
+
+
+def awaiting(obj: VorObjectRead) -> bool:
+    """Есть непринятый лист с величиной объекта, в том числе неопределённой."""
+    if obj.split is None:
+        return False
+    # Неполнота кровли ставится обеим частям: сама по себе она непринятого листа не означает.
+    return bool(obj.split.review) or (
+        obj.split.review_incomplete and any(source.state != "done" for source in obj.sources)
+    )
 
 
 def compare(
@@ -698,7 +787,7 @@ def compare(
         else:
             values: list[float] = []
             for obj in present:
-                found = next((q.value for q in obj.quantities if q.unit == unit), None)
+                found = _in_unit(obj.quantities, unit)
                 if found is None:
                     break
                 values.append(found)
@@ -715,6 +804,12 @@ def compare(
             if difference is None or not item.quantity
             else round(difference / item.quantity * 100, 2)
         )
+        splits = [obj.split for obj in present if obj.split is not None]
+        accepted: float | None = None
+        review: float | None = None
+        if unit is not None and quantor is not None and len(splits) == len(present):
+            accepted = _part([(s.accepted, s.accepted_incomplete) for s in splits], unit)
+            review = _part([(s.review, s.review_incomplete) for s in splits], unit)
         rows.append(
             VorFillItemRead(
                 item=item,
@@ -722,12 +817,15 @@ def compare(
                 customer_quantity=item.quantity,
                 unit=unit,
                 quantor_quantity=quantor,
+                accepted_quantity=accepted,
+                review_quantity=review,
+                awaiting=any(awaiting(obj) for obj in present),
                 incomplete=any(obj.incomplete for obj in present),
                 difference=difference,
                 difference_percent=percent,
                 group_keys=keys,
                 missing_group_keys=missing,
-                sources=_unique_sources(present),
+                sources=_unique_sources(present, None if quantor is None else unit),
                 note="; ".join(obj.note for obj in present if obj.note) or None,
             )
         )

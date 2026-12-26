@@ -18,7 +18,7 @@ const OMITTED: Record<ISheetOmission['kind'], string> = {
   beams: 'Балки',
   capitals: 'Капители',
 };
-const SUMMARY = 'flex min-h-11 cursor-pointer items-center gap-2 px-4 font-medium';
+const SUMMARY = 'flex min-h-11 cursor-pointer items-center gap-2 font-medium';
 
 /** Непостроенный вид и вид, где не хватает части конструкций, считаются раздельно. */
 const countText = (items: readonly ISheetNotBuilt[]): string => {
@@ -48,7 +48,7 @@ const NotBuilt: FC<{ volume: ISheetVolume; onOpen: (page: number) => void }> = (
   volume,
   onOpen,
 }) => (
-  <ul aria-label="Не построено" className="grid gap-3 px-4 pb-3">
+  <ul aria-label="Не построено" className="grid gap-3 pb-3">
     {volume.notBuilt.map((item) => (
       <li key={item.key} className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -71,7 +71,7 @@ const NotDrawn: FC<{ volume: ISheetVolume; onOpen: (page: number) => void }> = (
   volume,
   onOpen,
 }) => (
-  <div className="grid gap-2 px-4 pb-3 text-xs">
+  <div className="grid gap-2 pb-3 text-xs">
     <h3 className="text-sm font-medium">Не нарисовано</h3>
     <dl className="m-0 grid gap-1">
       {volume.omitted.map((item) => (
@@ -81,7 +81,7 @@ const NotDrawn: FC<{ volume: ISheetVolume; onOpen: (page: number) => void }> = (
         </div>
       ))}
       <div className="flex flex-wrap justify-between gap-x-3">
-        <dt>Недостающий объём вертикалей</dt>
+        <dt>Недостающий объём стен и колонн</dt>
         <dd className="tabular m-0 text-muted">{shortageText(volume)}</dd>
       </div>
     </dl>
@@ -94,7 +94,7 @@ const NotDrawn: FC<{ volume: ISheetVolume; onOpen: (page: number) => void }> = (
           </Button>
           {storey.gaps.map((gap) => (
             <p key={gap.reason} className="[overflow-wrap:anywhere]">
-              Вертикали: {gap.count} шт., не хватает{' '}
+              Стены и колонны: {gap.count} шт., не хватает{' '}
               {gap.volumeM3 === null ? 'неизвестного объёма' : cubicMetres(gap.volumeM3)}.{' '}
               {gap.reason}
             </p>
@@ -109,9 +109,13 @@ export const SheetBuildingGaps: FC<ISheetBuildingGapsProps> = ({ volumes, onOpen
   <div className="divide-y divide-border">
     {volumes.map(({ source, volume, loading, error }) =>
       volume === null ? (
-        <p key={source.revisionId} className="px-4 py-3 text-xs text-muted">
+        <p key={source.revisionId} className="py-3 text-xs text-muted">
           {source.name}:{' '}
-          {loading ? 'загружаем' : error ? 'том не загружен, причина — во вкладке «Тома»' : '—'}
+          {loading
+            ? 'загружаем'
+            : error
+              ? 'том не загружен, причина — в панели «Конструкции»'
+              : '—'}
         </p>
       ) : (
         <details key={source.revisionId} open={volumes.length === 1} className="group">
@@ -125,7 +129,7 @@ export const SheetBuildingGaps: FC<ISheetBuildingGapsProps> = ({ volumes, onOpen
           {volume.notBuilt.length > 0 ? (
             <NotBuilt volume={volume} onOpen={(page) => onOpen(page, source.revisionId)} />
           ) : (
-            <p className="px-4 pb-3 text-xs text-muted">Все виды тома построены полностью.</p>
+            <p className="pb-3 text-xs text-muted">Все виды тома построены полностью.</p>
           )}
           <NotDrawn volume={volume} onOpen={(page) => onOpen(page, source.revisionId)} />
         </details>

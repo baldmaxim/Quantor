@@ -1,67 +1,70 @@
 import type { FC } from 'react';
 
-import { Button } from '@/components/ui';
-import { formatElevation } from '@/lib/cad/building3d-geometry';
+import { elevationText } from '@/lib/cad/floor-names';
+import { storeyQuantities } from '@/lib/cad/floor-quantities';
 import type { ISheetStorey } from '@/lib/cad/sheet-building';
-import { cubicMetres, sheetName, squareMetres } from '@/lib/cad/sheet-building-text';
+import { sheetName, squareMetres } from '@/lib/cad/sheet-building-text';
+import type { SheetState } from '@/lib/cad/sheet-state';
+
+import { FloorCard } from './shell/FloorCard';
+import { QuantityList } from './shell/QuantityList';
 
 interface ISheetBuildingStoreyProps {
   readonly storey: ISheetStorey;
   readonly volumeName: string;
+  readonly state: SheetState | null;
   readonly onOpen: () => void;
-  readonly onClear: () => void;
 }
 
-const SLABS_SHOWN = 3;
+/** Имя этажа тома: номер, а без него - название вида с листа. */
+export const storeyName = ({ floor, title }: Pick<ISheetStorey, 'floor' | 'title'>): string => {
+  if (floor === null) return title ?? 'Номер этажа не определён';
+  return `${floor < 0 ? `−${-floor}` : floor} этаж`;
+};
 
 const heights = (storey: ISheetStorey): string => {
   const low = storey.verticals.reduce((value, item) => Math.min(value, item.heightMm), Infinity);
   const high = storey.verticals.reduce((value, item) => Math.max(value, item.heightMm), 0);
-  return low === high ? `высота ${low} мм` : `высота ${low}–${high} мм`;
+  return low === high ? `${low} мм` : `${low}–${high} мм`;
 };
 
-/** Выбранный на модели этаж вида: что построено, по какому листу. Числа - из ответа сервера. */
+/** Карточка этажа тома КР: что построено и по какому листу. Числа - из ответа сервера. */
 export const SheetBuildingStorey: FC<ISheetBuildingStoreyProps> = ({
   storey,
   volumeName,
+  state,
   onOpen,
-  onClear,
-}) => (
-  <div
-    role="region"
-    aria-label="Выбранный этаж"
-    className="scroll-area relative z-10 max-h-[30dvh] shrink-0 border-t border-border bg-surface px-4 py-2 text-xs"
-  >
-    <p className="text-sm font-medium [overflow-wrap:anywhere]">
-      {volumeName} · {storey.floor === null ? 'номер этажа не определён' : `этаж ${storey.floor}`} ·{' '}
-      {formatElevation(storey.topMm)} м
-    </p>
-    {storey.title && <p className="text-muted [overflow-wrap:anywhere]">{storey.title}</p>}
-    {storey.frameNote && <p className="text-muted [overflow-wrap:anywhere]">{storey.frameNote}</p>}
-    <p className="tabular mt-1">
-      {storey.slabs.slice(0, SLABS_SHOWN).map((slab, index) => (
-        <span key={index} className="block">
-          {slab.kind === 'foundation' ? 'Фундамент' : 'Плита'} {slab.thicknessMm} мм ·{' '}
-          {squareMetres(slab.areaM2)} · {cubicMetres(slab.volumeM3)}
-          {slab.repeatedM2 !== null &&
-            ` · ${squareMetres(slab.repeatedM2)} посчитано на другом листе`}
-        </span>
-      ))}
-      {storey.slabs.length > SLABS_SHOWN && (
-        <span className="block">И ещё плит: {storey.slabs.length - SLABS_SHOWN}</span>
+}) => {
+  const rows = storeyQuantities(storey);
+  return (
+    <FloorCard
+      title={storeyName(storey)}
+      place={volumeName}
+      state={state}
+      elevation={elevationText(storey.topMm)}
+      onOpenPlan={onOpen}
+      details={
+        <div className="flex flex-col gap-[var(--s-2)] text-xs text-muted [overflow-wrap:anywhere]">
+          <p>{sheetName(storey.view)}</p>
+          {storey.title && storey.floor !== null && <p>{storey.title}</p>}
+          {storey.frameNote && <p>{storey.frameNote}</p>}
+          {storey.slabs.map((slab, index) => (
+            <p key={index} className="tabular">
+              {slab.kind === 'foundation' ? 'Фундамент' : 'Плита'} {slab.thicknessMm} мм, площадь{' '}
+              {squareMetres(slab.areaM2)}
+              {slab.repeatedM2 !== null &&
+                `, из них ${squareMetres(slab.repeatedM2)} посчитано на другом листе`}
+            </p>
+          ))}
+          {storey.verticals.length > 0 && <p>Высота стен и колонн {heights(storey)}</p>}
+        </div>
+      }
+    >
+      {rows.length > 0 && <QuantityList rows={rows} state={state} />}
+      {storey.slabs.length === 0 && <p className="text-xs text-muted">Плиты этажа в модели нет</p>}
+      {storey.verticals.length === 0 && (
+        <p className="text-xs text-muted">Стен и колонн этажа в модели нет</p>
       )}
-      {storey.slabs.length === 0 && <span className="block">Плиты в модели нет</span>}
-      <span className="block">
-        {storey.verticals.length > 0
-          ? `Стены и колонны: ${storey.verticals.length}, ${heights(storey)}`
-          : 'Стен и колонн в модели нет'}
-      </span>
-    </p>
-    <div className="mt-1 flex flex-wrap gap-2">
-      <Button onClick={onOpen}>Открыть: {sheetName(storey.view)}</Button>
-      <Button variant="ghost" onClick={onClear}>
-        Снять выбор
-      </Button>
-    </div>
-  </div>
-);
+    </FloorCard>
+  );
+};

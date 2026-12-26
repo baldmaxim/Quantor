@@ -198,14 +198,13 @@ describe('useWorkspaceCadConstructions', () => {
     expect(result.current.card?.construction.id).toBe('a');
   });
 
-  it('скрытая правая панель открывается при выборе: иначе карточки не видно', async () => {
+  it('выбор на плане закрытую панель не открывает: конструкцию показывает карточка', async () => {
     useWorkspaceStore.setState({ rightCollapsed: true });
     const { result } = mount();
     await waitFor(() => expect(result.current.picker).not.toBeNull());
-    act(() => result.current.picker?.onPick(null));
-    expect(useWorkspaceStore.getState().rightCollapsed).toBe(true);
     act(() => result.current.picker?.onPick('a'));
-    expect(useWorkspaceStore.getState().rightCollapsed).toBe(false);
+    expect(result.current.card?.construction.id).toBe('a');
+    expect(useWorkspaceStore.getState().rightCollapsed).toBe(true);
   });
 
   it('щелчок по другой конструкции переключает выбор', async () => {

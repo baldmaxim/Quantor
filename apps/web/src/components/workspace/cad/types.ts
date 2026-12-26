@@ -1,6 +1,3 @@
-import type { ReactNode } from 'react';
-
-import type { IEditModeToggleProps } from './EditModeToggle';
 import type { FrameTrialControls } from './useFrameTrial';
 import type {
   CadConstructionProps,
@@ -39,7 +36,6 @@ import type { MonolithLayerKey } from '@/lib/cad/monolith-painter';
 import type { BboxPt, IPageSizePt, IRemarkBinding } from '@/lib/cad/remarks';
 import type { RoomType } from '@/lib/cad/room-types';
 import type { ICadViewParams } from '@/lib/cad/view-queries';
-import type { IVorSource } from '@/lib/cad/vor-queries';
 import type { StyleClass, StyleSample } from '@/lib/cad/style-profile';
 import type { ParkingType, ZoneKind } from '@/lib/cad/zones';
 import type { Camera, CameraState, Viewport } from '@/lib/viewer/camera';
@@ -152,19 +148,14 @@ export interface IWorkspaceCadVor {
   readonly projectId: string;
   /** Текущий документ ВОР проекта; `null` - не загружен. */
   readonly document: CadVorDocumentRead | null;
+  /** Все документы ВОР проекта, текущий - первый; `null` - ещё не прочитаны. */
+  readonly documents: readonly CadVorDocumentRead[] | null;
   /** Сверка листа; `null` - ещё не прочитана. */
   readonly coverage: CadVorCoverageRead | null;
   readonly loading: boolean;
-  /** Идёт импорт ВОР из документа проекта. */
-  readonly importing: boolean;
   readonly deleting: boolean;
-  /** Книги .xlsx из документов проекта: из них выбирается ВОР. */
-  readonly sources: readonly IVorSource[];
-  readonly sourcesLoading: boolean;
-  /** Отказ последней операции (импорт, удаление, чтение). */
+  /** Отказ последней операции (удаление, чтение). */
   readonly error: string | null;
-  /** Взять ВОР из ревизии документа проекта; прежний ВОР заменяется вместе со связями. */
-  readonly onImport: (revisionId: string) => void;
   readonly onDelete: () => void;
   /** Подсвечивать на холсте конструкции «не в ВОР». */
   readonly showNotInVor: boolean;
@@ -306,10 +297,6 @@ export type CanvasMode = 'plan' | 'split' | '3d';
 
 /** Строка над холстом: заголовок вида, переключатель видов, «Вписать» для камеры рабочей области. */
 export interface IWorkspaceCadBarProps {
-  /** Начало строки вместо заголовка вида: лист, состояние и счётчик проверенных. */
-  readonly lead?: ReactNode;
-  /** Действия между режимами холста и решением по листу: «Замечание». */
-  readonly actions?: ReactNode;
   readonly diagnostics: CadViewDiagnosticsRead | null;
   readonly views: readonly number[];
   readonly view: number | null;
@@ -322,10 +309,6 @@ export interface IWorkspaceCadBarProps {
   readonly approved?: boolean;
   /** DXF вида наложен на лист: одобряют то, что видно. */
   readonly geometryShown?: boolean;
-  /** Одобрение вида и переход к следующему непроверенному; `null` - решать здесь нечего. */
-  readonly approval?: IWorkspaceSheetApproval | null;
-  /** Переключатель «Правка» / «Готово»; `null` - на листе нечего править или нет права. */
-  readonly editMode?: IEditModeToggleProps | null;
   /** Переключатель «План | Рядом | 3D» (ADR-0039); нет - переключателя нет. */
   readonly floor3d?: {
     readonly mode: CanvasMode;
@@ -358,6 +341,8 @@ export interface IWorkspaceCadLayers {
   readonly onToggleLayer: (index: number) => void;
   /** Скрыть или показать несколько слоёв разом (переключатель группы). */
   readonly onSetLayersHidden: (indices: readonly number[], hidden: boolean) => void;
+  /** Скрыть все контуры разом или вернуть вид, что был до этого; нет - переключателя нет. */
+  readonly onContoursVisible?: (visible: boolean) => void;
   /** Открыт режим «3D»: слои без категории конструкций доступны только в плане. */
   readonly mode3d?: boolean;
   /** Строки без слоя DXF («Монолит», «Плита»): видимость в плане и в 3D. */
@@ -472,7 +457,7 @@ export interface IWorkspaceCadConvert {
   readonly onCalibrate: () => void;
   /** Задание создано: рабочая область открывает его. */
   readonly onJobCreated: (jobId: string, pages: readonly number[]) => void;
-  /** Режим «Преобразовать заново» для листа, уже преобразованного в CAD. */
+  /** Режим «Посчитать заново» для листа, уже преобразованного в CAD. */
   readonly again?: boolean;
   /** Текущее задание преобразования листа: совпадение с ответом сервера - повтор не нужен. */
   readonly currentJobId?: string | null;

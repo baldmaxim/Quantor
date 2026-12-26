@@ -106,7 +106,7 @@ export const CadBulkLaunchBar: FC<ICadBulkLaunchBarProps> = ({
               onClick={onLaunch}
               className="max-md:h-[44px] max-md:w-full"
             >
-              {`${secondary ? 'Построить по планам АР' : 'Построить CAD'} (${selectedCount})`}
+              {`${secondary ? 'Построить по планам АР' : 'Построить контуры'} (${selectedCount})`}
             </Button>
           )}
         </div>
@@ -123,7 +123,7 @@ export const CadBulkLaunchBar: FC<ICadBulkLaunchBarProps> = ({
                 onChange={(event) => onStaleOnlyChange(event.target.checked)}
                 className="size-5 flex-none accent-accent"
               />
-              Только устаревшие
+              Только старые расчёты
             </label>
             <Button
               variant="default"
@@ -132,7 +132,7 @@ export const CadBulkLaunchBar: FC<ICadBulkLaunchBarProps> = ({
               onClick={onRecomputeStale}
               className="max-md:h-[44px] max-md:w-full"
             >
-              {`Пересчитать устаревшие (${staleRecomputableCount})`}
+              {`Пересчитать старые расчёты (${staleRecomputableCount})`}
             </Button>
           </div>
         )}

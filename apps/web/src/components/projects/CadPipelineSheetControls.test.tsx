@@ -47,7 +47,7 @@ describe('CadPipelineSheetControls: слово у замечаний порог�
 
 it('повтор преобразования: сказано, что приёмку вида придётся сделать заново', () => {
   mount('done');
-  fireEvent.click(screen.getByRole('button', { name: 'Преобразовать заново' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Посчитать заново' }));
   expect(screen.getByRole('dialog')).toHaveTextContent(
     'Приёмку вида и трассы нужно будет сделать заново',
   );

@@ -42,7 +42,7 @@ const Row: FC<Omit<ISheetBuildingVolumesProps, 'volumes'> & { state: ISheetVolum
     onOff(next);
   };
   return (
-    <li className="border-t border-border px-4 py-1 first:border-t-0">
+    <li className="border-t border-border px-[var(--s-5)] py-1 first:border-t-0">
       <label className="flex min-h-11 cursor-pointer items-center gap-3">
         <input
           type="checkbox"
@@ -73,13 +73,14 @@ const Row: FC<Omit<ISheetBuildingVolumesProps, 'volumes'> & { state: ISheetVolum
               Виды на осях: {volume.viewsSeated} из {volume.viewsTotal}
             </p>
             <p className="text-xs tabular">
-              Плиты {builtText(volume.slabsM3)} · вертикали {builtText(volume.verticalsM3)}
+              Плиты {builtText(volume.slabsM3)} · стены и колонны {builtText(volume.verticalsM3)}
             </p>
           </>
         )}
         {onGrid && !shared && (
           <p className="text-xs text-warning">
-            Построен на другом выпуске сетки здания, в общую сцену не поставлен. Нажмите «Обновить».
+            Построен на другом выпуске сетки здания, в общую сцену не поставлен. Нажмите «Обновить»
+            в меню «Ещё».
           </p>
         )}
         {own > 0 && (
@@ -115,7 +116,7 @@ export const SheetBuildingVolumes: FC<ISheetBuildingVolumesProps> = ({ volumes, 
   return (
     <>
       {volumes.length > 1 && (
-        <div className="flex gap-2 border-b border-border px-4 py-1">
+        <div className="flex gap-2 border-b border-border px-[var(--s-3)] py-1">
           <Button
             variant="ghost"
             disabled={solo !== null || off.size === 0}
@@ -137,15 +138,15 @@ export const SheetBuildingVolumes: FC<ISheetBuildingVolumesProps> = ({ volumes, 
           <Row key={state.source.revisionId} state={state} {...rest} />
         ))}
       </ul>
-      <div className="grid gap-2 border-t border-border px-4 py-3 text-xs text-muted">
+      <div className="grid gap-2 border-t border-border px-[var(--s-5)] py-3 text-xs text-muted">
         {[...notes].map((note) => (
           <p key={note} className="[overflow-wrap:anywhere]">
             {note}
           </p>
         ))}
         <p>
-          Чего нет в модели и в объёмах — во вкладке «Не построено». Схема без масок и непостроенная
-          рамка одного листа могут считаться в «из» дважды.
+          Чего нет в модели и в объёмах — в строке «Не построено» под карточкой. Схема без контуров
+          и непостроенная рамка одного листа могут считаться в «из» дважды.
         </p>
       </div>
     </>

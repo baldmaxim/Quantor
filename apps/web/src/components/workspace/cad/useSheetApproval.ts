@@ -173,7 +173,9 @@ export const useSheetApproval = ({
     masks.get(current.pageIndex)?.has_masks ||
     !row ||
     !shown?.has_dxf ||
-    row.convert?.job_id !== current.jobId
+    row.convert?.job_id !== current.jobId ||
+    // Сервер принимает вид только по успешному расчёту; конструкции, зоны и трассы ему не важны.
+    row.convert.status !== 'succeeded'
   )
     return null;
 

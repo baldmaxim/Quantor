@@ -196,7 +196,7 @@ describe('черновик тома по листам: запрос', () => {
 
   it('ответ по другой публикации масок не показывает', async () => {
     vi.spyOn(client, 'get').mockResolvedValue({ data: wire({ job_id: 'j2' }) } as never);
-    await expect(read()).rejects.toThrow('Маски тома изменились');
+    await expect(read()).rejects.toThrow('Контуры тома изменились');
   });
 });
 

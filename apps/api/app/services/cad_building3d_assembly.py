@@ -400,10 +400,14 @@ PROJECT_FLOORS_MAX: Final = 60
 
 def _sheet_floors(sheet: b3d.SheetRef, item: b3d._SheetFloor) -> list[int]:
     """Номера этажей листа: из заголовка плана (cad_walls), иначе «от - до» паспорта."""
-    numbers = [int(f) for f in item.title_floors if f.lstrip("-").isdigit()]
+    return floor_numbers(item.title_floors, sheet.passport_floor_from, sheet.passport_floor_to)
+
+
+def floor_numbers(title_floors: Sequence[str], first: int | None, last: int | None) -> list[int]:
+    """Номера этажей по заголовку плана, без него - по диапазону паспорта; не названы - пусто."""
+    numbers = [int(f) for f in title_floors if f.lstrip("-").isdigit()]
     if numbers:
         return numbers
-    first, last = sheet.passport_floor_from, sheet.passport_floor_to
     if first is None:
         return []
     last = first if last is None else last
@@ -1009,7 +1013,7 @@ def _window_warnings(
         warnings.append(
             CadBuilding3dWarningRead(
                 code=b3d_windows.CODE_UNACCEPTED,
-                message=f"Окна по непринятым видам фасадов: {candidates}, показаны как кандидаты.",
+                message=f"Окна по непринятым видам фасадов: {candidates}, показаны предварительно.",
             )
         )
     if dropped > 0:

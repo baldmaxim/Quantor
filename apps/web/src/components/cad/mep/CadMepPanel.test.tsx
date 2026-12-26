@@ -188,7 +188,7 @@ describe('вкладка «Трассы»: одобрение вида', () => {
       }),
     );
     const text = screen.getByTestId('mep-decision-carried').textContent ?? '';
-    expect(text).toContain('Перенесено с прогона от ');
+    expect(text).toContain('Перенесено с расчёта от ');
     expect(text).toContain('(геометрия не изменилась)');
   });
 });
@@ -429,7 +429,7 @@ describe('вкладка «Трассы»: выбранные трассы', () 
   it('без источника высоты - допущение движка', async () => {
     mount(withRoute());
     expect(await screen.findByTestId('mep-route-levels')).toHaveTextContent(
-      'Высота: допущение движка',
+      'Высота: допущение расчёта',
     );
     expect(screen.queryByTestId('mep-route-warning')).toBeNull();
   });
@@ -510,7 +510,11 @@ describe('вкладка «Трассы»: выбранные трассы', () 
     expect(feed).toHaveTextContent('1 поз.');
     expect(ss).toHaveTextContent('СС: оборудование');
     expect(within(spec).getByTestId('spec-eom-status')).toHaveTextContent(
-      'ЭОМ и СС: построены · cad_eom.v0.1 · квартир: 2',
+      'ЭОМ и СС: построены · квартир: 2',
+    );
+    expect(within(spec).getByTestId('spec-eom-status')).toHaveAttribute(
+      'title',
+      'Версия расчёта cad_eom.v0.1',
     );
     fireEvent.click(within(heating).getByText('Отопление'));
     expect(heating).toHaveAttribute('open');
@@ -528,7 +532,7 @@ describe('вкладка «Трассы»: выбранные трассы', () 
   it('файл не по схеме - понятная ошибка вместо итогов', async () => {
     api.downloadCadArtifact.mockResolvedValue({ data: { schema: 'другая' } });
     mount(withRoute());
-    expect(await screen.findByText(/не соответствует схеме/)).toBeInTheDocument();
+    expect(await screen.findByText(/формат не совпал с ожидаемым/)).toBeInTheDocument();
   });
 
   it('принять можно без открытых замечаний; до принятия скачивания нет', () => {
@@ -786,7 +790,7 @@ describe('вкладка «Трассы»: пересчёт и история', 
     );
     fireEvent.click(screen.getByRole('button', { name: 'Пересчитать…' }));
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
-    expect(screen.getByText(/только если обновился/)).toBeInTheDocument();
+    expect(screen.getByText(/только если обновились правила расчёта/)).toBeInTheDocument();
   });
 
   it('приняты, считаются или одобрение отозвано - пересчёт закрыт с причиной', () => {

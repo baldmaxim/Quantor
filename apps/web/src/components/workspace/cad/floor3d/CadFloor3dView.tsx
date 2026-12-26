@@ -580,7 +580,7 @@ export const CadFloor3dView: FC<ICadFloor3dViewProps> = ({
       )}
       {routesStale && (
         <p role="note" className="text-xs text-warning">
-          Трассы построены старой версией генератора — перестройте трассы.
+          Трассы построены по прежним правилам — перестройте трассы.
         </p>
       )}
       {routesMismatch && (

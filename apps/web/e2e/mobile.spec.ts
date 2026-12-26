@@ -4,8 +4,8 @@ import { expect, test } from '@playwright/test';
  * Портал на телефоне.
  *
  * Проверяется то, ради чего делалась адаптивность: ничто не уезжает вбок, разделы
- * доступны снизу, до кнопок можно дотянуться, а рабочая область честно говорит,
- * что ей нужен экран шире, вместо того чтобы ужиматься в нечитаемое.
+ * доступны снизу, до кнопок можно дотянуться, а лист открывается чертежом со своими
+ * кнопками внизу.
  *
  * Бэкенд не поднят: сюда входит только оболочка.
  */
@@ -108,7 +108,10 @@ test.describe('телефон', () => {
     await page.goto('/settings');
 
     const before = await page.evaluate(() => document.documentElement.dataset['theme'] ?? null);
-    await page.getByRole('button', { name: /Включить (тёмную|светлую) тему/ }).click();
+    await page.getByRole('button', { name: /^Учётная запись/ }).click();
+    await page
+      .getByRole('menuitemradio', { name: before === 'dark' ? 'Светлая' : 'Тёмная' })
+      .click();
 
     const after = await page.evaluate(() => document.documentElement.dataset['theme']);
     expect(after).not.toBe(before);
@@ -144,11 +147,9 @@ test.describe('телефон: контролы', () => {
   test('квадратная кнопка шапки не вытягивается в овал', async ({ page }) => {
     await page.goto('/projects');
 
-    // Переключатель темы, а не кнопка учётной записи: сеанса в этом прогоне нет,
-    // и аватар не отрисовывается. Правило одно и то же — тап-цель тянет кнопку по
-    // высоте, и без такой же ширины квадрат превращается в овал.
-    const toggle = page.getByRole('button', { name: /Включить (тёмную|светлую) тему/ });
-    const box = await toggle.boundingBox();
+    // Тап-цель тянет кнопку по высоте, и без такой же ширины квадрат превращается в овал.
+    const account = page.getByRole('button', { name: /^Учётная запись/ });
+    const box = await account.boundingBox();
 
     expect(box).not.toBeNull();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(MIN_TAP);

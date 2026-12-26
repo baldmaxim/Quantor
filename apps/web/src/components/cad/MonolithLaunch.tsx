@@ -3,11 +3,14 @@
 import { useState, type FC } from 'react';
 
 import { Button, cx, Dialog, DialogActions, StatusBadge, type BadgeTone } from '@/components/ui';
-import { shortEngineVersion, type IEngineVersionInput } from '@/lib/cad/engine-version';
+import {
+  engineVersionLabel,
+  shortEngineVersion,
+  versionHint,
+  type IEngineVersionInput,
+} from '@/lib/cad/engine-version';
 import type { MonolithLaunchStatus } from '@/lib/cad/monolith-launch';
 import { useMonolithLaunch } from '@/lib/cad/useMonolithLaunch';
-
-import { EngineVersionBadge } from './EngineVersionBadge';
 
 export interface IMonolithLaunchProps {
   readonly projectId: string;
@@ -18,7 +21,7 @@ export interface IMonolithLaunchProps {
   /** Версия контуров открытого листа; нет — версия всего тома. `null` — ещё не загружена. */
   readonly sheetVersion?: Pick<IEngineVersionInput, 'built' | 'builtAt'> | null;
   readonly className?: string;
-  /** Нет - только версия и ход обработки, без запуска. */
+  /** Нет - только пометка пересчёта и ход обработки, без запуска. */
   readonly canEdit?: boolean;
 }
 
@@ -30,7 +33,7 @@ const TONES: Readonly<Record<MonolithLaunchStatus, BadgeTone>> = {
   failed: 'danger',
 };
 
-/** Построение масок КР всего тома: кнопка, версия движка и ход обработки. */
+/** Построение контуров КР всего тома: кнопка, пометка «Доступен пересчёт» и ход обработки. */
 export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
   projectId,
   revisionId,
@@ -51,7 +54,7 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
     return (
       <div className={box} role="status">
         <span className="text-muted">
-          {loading || !failed ? 'Загружаем состояние CAD…' : 'Состояние CAD не загружено'}
+          {loading || !failed ? 'Загружаем состояние контуров…' : 'Состояние контуров не загружено'}
         </span>
         {failed && (
           <Button compact className="self-start" onClick={refetch}>
@@ -67,6 +70,7 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
     sheetVersion === undefined
       ? { built: report.generator_version, builtAt: report.masks_built_at }
       : sheetVersion;
+  const built = launch.rebuild && version ? engineVersionLabel({ ...version, current }) : null;
   const label = secondary
     ? `Построить по схемам КР${launch.rebuild ? ' заново' : ''}`
     : launch.label;
@@ -75,23 +79,28 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
     start();
   };
 
+  // Без права запуска и без новостей о расчёте говорить нечего.
+  if (!canEdit && built?.state !== 'stale' && !launch.statusText) return null;
+
   return (
     <div className={box}>
       <div className="flex min-w-0 flex-wrap items-center gap-[var(--s-2)]">
         {title && <span className="font-medium text-text">{title}</span>}
-        {launch.rebuild
-          ? version && <EngineVersionBadge {...version} current={current} />
-          : current && (
-              <StatusBadge tone="neutral" dot={false}>
-                Движок {shortEngineVersion(current)}
-              </StatusBadge>
-            )}
+        {/* Действующий расчёт - норма: пометка только у того, который можно пересчитать. */}
+        {built?.state === 'stale' && (
+          <span title={built.hint} className="inline-flex min-w-0">
+            <StatusBadge tone="warning" dot={false} wrap>
+              {built.text}
+            </StatusBadge>
+          </span>
+        )}
         {canEdit && (
           <Button
             compact
             variant={launch.rebuild || secondary ? 'default' : 'primary'}
             className="max-md:h-[44px]"
             disabled={launch.blocked !== null || pending}
+            title={built?.hint ?? versionHint(current && shortEngineVersion(current))}
             onClick={launch.rebuild ? () => setConfirming(true) : run}
           >
             {pending ? 'Запускаем…' : label}
@@ -116,8 +125,8 @@ export const MonolithLaunch: FC<IMonolithLaunchProps> = ({
       <Dialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        title="Построить CAD заново?"
-        description={current ? `Весь том, движок ${shortEngineVersion(current)}` : undefined}
+        title="Построить контуры заново?"
+        description="Весь том"
         footer={
           <DialogActions>
             <Button onClick={() => setConfirming(false)}>Отмена</Button>

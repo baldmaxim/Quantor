@@ -62,7 +62,7 @@ describe('раздел «Отделка» правой панели CAD', () => 
     // На проверке у листа без задания остался один «Лист»: показан без вкладок.
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText('панель отделки')).toBeNull();
-    expect(screen.getByText('Лист не преобразовывался')).toBeInTheDocument();
+    expect(screen.getByText('Лист ещё не считали')).toBeInTheDocument();
   });
 
   it('CadFinishPanel не монтируется и не запрашивает ведомость отделки', () => {

@@ -26,6 +26,7 @@ from app.api.v1.cad_eom import qa_router as cad_eom_qa_router
 from app.api.v1.cad_facades import qa_router as cad_facades_qa_router
 from app.api.v1.cad_finishes import qa_router as cad_finishes_qa_router
 from app.api.v1.cad_floor3d import qa_router as cad_floor3d_qa_router
+from app.api.v1.cad_mask_ifc import qa_router as cad_mask_ifc_qa_router
 from app.api.v1.cad_mep import qa_router as cad_mep_qa_router
 from app.api.v1.cad_model_ifc import qa_router as cad_model_ifc_qa_router
 from app.api.v1.cad_monolith import qa_router as cad_monolith_qa_router
@@ -157,6 +158,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cad_building3d_qa_router)
     # Выгрузка модели «Здания» в IFC (ADR-0071).
     app.include_router(cad_model_ifc_qa_router)
+    # Черновик тома КР по маскам в IFC: не принятая модель, свои маршруты.
+    app.include_router(cad_mask_ifc_qa_router)
     # Ручная привязка корпуса к площадке (ADR-0052).
     app.include_router(cad_site_pins_qa_router)
     # Паспорт листа (ADR-0043, С1): маршруты закрыты флагом пространства `project.consistency`.

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { diagnostics } from '@/components/cad/viewer/fixtures';
 import { construction } from '@/lib/cad/constructions-fixtures';
@@ -170,12 +170,10 @@ const EDIT: IWorkspaceCadSideEdit = {
   available: true,
   reader: false,
   viewing: false,
-  blocked: false,
   formFor: null,
   linked: null,
   session: 0,
   drafts: null,
-  onEditConstruction: vi.fn(),
 };
 const REVIEW: IWorkspaceCadSideEdit = { ...EDIT, editing: false };
 
@@ -437,7 +435,7 @@ describe('WorkspaceCadSide', () => {
     expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
     expect(onSetStatus).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('tab', { name: 'Просмотр' }));
-    expect(screen.getByRole('table', { name: 'Спецификация обводок' })).toBeVisible();
+    expect(screen.getByRole('table', { name: 'Спецификация контуров' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
     expect(screen.queryByText(/не запускалось/)).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Плиты (1)' }));
@@ -519,7 +517,7 @@ describe('WorkspaceCadSide', () => {
     // Том КР ещё не обрабатывали: у листа нет записи, но кнопка есть.
     mount({ ...base, monolith: null, monolithVolume: volume });
     expect(screen.getByText('запуск КР, версия тома')).toBeVisible();
-    expect(screen.getByText('Лист не преобразовывался')).toBeVisible();
+    expect(screen.getByText('Лист ещё не считали')).toBeVisible();
   });
 
   it('принятый лист открывает просмотр, проверка позволяет вернуть его в работу', () => {
@@ -707,14 +705,14 @@ describe('WorkspaceCadSide', () => {
     openSheet();
     expect(screen.queryByText('Действия')).toBeNull();
     expect(screen.queryByText(/Запустить по выбранным/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Преобразовать лист в CAD' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Посчитать лист' })).toBeNull();
   });
 
   it('«Лист» с видом: ход свёрнут, инструменты документа не монтируются', () => {
     mount({ style: {} as NonNullable<IWorkspaceCadSideProps['style']>, jobs: JOBS() });
     openSheet();
-    expect(fold('Ход преобразования')).not.toHaveAttribute('open');
-    expect(fold('Ход преобразования')).toHaveTextContent('ход задания j1');
+    expect(fold('Ход расчёта')).not.toHaveAttribute('open');
+    expect(fold('Ход расчёта')).toHaveTextContent('ход задания j1');
     expect(screen.queryByText('панель профиля')).toBeNull();
     expect(screen.queryByText(/список заданий/)).toBeNull();
   });
@@ -730,7 +728,7 @@ describe('WorkspaceCadSide', () => {
     mount({ view: null, job: { ...JOB, failed: true } });
     expect(tabNames()).toEqual(['Лист']);
     expect(screen.getByText('ход задания j1')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Преобразовать лист в CAD' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Посчитать лист' })).toBeNull();
   });
 
   it('вкладки «Обработка» нет, по умолчанию открыты «Слои»', () => {
@@ -775,11 +773,11 @@ describe('WorkspaceCadSide', () => {
     expect(screen.getByText('ход задания j1')).toBeVisible();
   });
 
-  it('«Лист»: блок «Ход преобразования» показывает ход выбранного задания для листа', () => {
+  it('«Лист»: блок «Ход расчёта» показывает ход выбранного задания для листа', () => {
     mount();
     openSheet();
-    fireEvent.click(screen.getByText('Ход преобразования'));
-    expect(fold('Ход преобразования')).toHaveTextContent('ход задания j1');
+    fireEvent.click(screen.getByText('Ход расчёта'));
+    expect(fold('Ход расчёта')).toHaveTextContent('ход задания j1');
     expect(mocks.detail.mock.calls.at(-1)?.[0]).toMatchObject({ jobId: 'j1', selectedPage: 0 });
   });
 
@@ -826,19 +824,19 @@ describe('WorkspaceCadSide', () => {
 
   it('отказ чтения вида показан, задание остаётся доступным', () => {
     mount({ view: null, viewError: { code: 'CAD_JOB', text: 'не вышло' } });
-    expect(screen.getByText('Результат CAD не загружен')).toBeInTheDocument();
+    expect(screen.getByText('Результат расчёта не загружен')).toBeInTheDocument();
     expect(screen.getByText('ход задания j1')).toBeInTheDocument();
   });
 
   it('лист не преобразовывался: подсказка, панели с разделами нет, запуска здесь нет', () => {
     mount({ state: 'none', job: null, view: null });
-    expect(screen.getByText('Лист не преобразовывался')).toBeInTheDocument();
+    expect(screen.getByText('Лист ещё не считали')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('лист не преобразовывался: подсказка ведёт к статусу листа в шапке', () => {
+  it('лист не преобразовывался: подсказка ведёт к кнопке над чертежом', () => {
     mount({ state: 'none', job: null, view: null });
-    expect(screen.getByText(/нажмите статус листа вверху справа/)).toBeInTheDocument();
+    expect(screen.getByText(/кнопка «Посчитать лист» над чертежом/)).toBeInTheDocument();
   });
 
   it('лист не выбран', () => {
@@ -848,7 +846,7 @@ describe('WorkspaceCadSide', () => {
 
   it('загрузка заданий и отказ с повтором', () => {
     const { unmount } = mount({ state: 'loading', job: null, view: null });
-    expect(screen.getByRole('status', { name: 'Загрузка заданий CAD' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Загрузка заданий листа' })).toBeInTheDocument();
     unmount();
 
     const onRetry = vi.fn();
@@ -873,7 +871,7 @@ describe('WorkspaceCadSide', () => {
     const { unmount } = mount({ ...sheet, edit: REVIEW });
     expect(tabNames()).toEqual(['Лист']);
     expect(screen.getByRole('tab', { name: 'Лист' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Лист не преобразовывался')).toBeVisible();
+    expect(screen.getByText('Лист ещё не считали')).toBeVisible();
     unmount();
     mount({ ...sheet, edit: EDIT });
     expect(tabNames()).toEqual(['Зоны']);
@@ -984,11 +982,10 @@ describe('раздел «Кровля»', () => {
   });
 });
 
-describe('замечание к конструкции из карточки', () => {
-  const PLACE = [10, 20, 30, 40] as const;
+describe('выбранная конструкция в панели', () => {
   const card = {
     construction: construction({ id: 'wall' }),
-    place: PLACE,
+    place: [10, 20, 30, 40] as const,
     doors: 0,
     groupCount: 1,
     saving: false,
@@ -998,45 +995,12 @@ describe('замечание к конструкции из карточки', (
     onBulk: vi.fn(),
     onAccept: vi.fn(),
   };
-  const open = (draft: object | null, onDraftStart = vi.fn()) => {
-    mount({
-      view: {
-        ...VIEW,
-        remarks: { draft, onDraftStart } as unknown as NonNullable<
-          IWorkspaceCadSideProps['view']
-        >['remarks'],
-      },
-      constructionCard: card,
-      edit: REVIEW,
-    });
-    return onDraftStart;
-  };
-  const button = () => screen.queryByRole('button', { name: 'Замечание' });
 
-  beforeEach(() => {
-    mocks.permissions = ['cad.remark'];
-  });
-
-  it('черновика нет: кнопка начинает его с местом конструкции', () => {
-    const onDraftStart = open(null);
-    expect(button()).toBeEnabled();
-    fireEvent.click(button() as HTMLElement);
-    expect(onDraftStart).toHaveBeenCalledWith(PLACE);
-  });
-
-  it('черновик начат: кнопка недоступна и сказано почему', () => {
-    open({});
-    expect(button()).toBeDisabled();
-    expect(
-      screen.getByText('Сначала сохраните или отмените начатое замечание.'),
-    ).toBeInTheDocument();
-  });
-
-  it('без права cad.remark кнопки нет', () => {
-    mocks.permissions = [];
-    open({});
+  it('форма есть только в правке: без неё конструкцию показывает карточка над чертежом', () => {
+    const { unmount } = mount({ constructionCard: card, edit: REVIEW });
+    expect(screen.queryByTestId('construction-card')).toBeNull();
+    unmount();
+    mount({ constructionCard: card, edit: EDIT });
     expect(screen.getByTestId('construction-card')).toBeInTheDocument();
-    expect(button()).toBeNull();
-    expect(screen.queryByText(/начатое замечание/)).toBeNull();
   });
 });

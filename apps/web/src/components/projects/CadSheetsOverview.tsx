@@ -53,8 +53,8 @@ export const CadSheetsOverview: FC<ICadSheetsOverviewProps> = ({
   }[] = [
     { id: 'all', label: 'Все', count: totalSheetsCount },
     { id: 'launchable', label: 'Требуют запуска', count: launchableCount },
-    { id: 'done', label: 'Готовые', count: doneCount },
-    { id: 'failed', label: 'Ошибки', count: failedCount },
+    { id: 'done', label: 'Приняты', count: doneCount },
+    { id: 'failed', label: 'Ошибка', count: failedCount },
   ];
 
   return (
@@ -63,16 +63,16 @@ export const CadSheetsOverview: FC<ICadSheetsOverviewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-[var(--s-2)]">
           <p className="m-0 text-sm text-muted">
             {withoutCadCount > 0
-              ? `Планов: ${plansCount} · запускались: ${processedPlans} · без обработки: ${withoutCadCount}`
+              ? `Планов: ${plansCount} · запускались: ${processedPlans} · без контуров: ${withoutCadCount}`
               : `Планов: ${plansCount} · запускались все`}
-            {staleCount > 0 && ` · устарело: ${staleCount}`}
+            {staleCount > 0 && ` · доступен пересчёт: ${staleCount}`}
           </p>
           <div className="flex flex-wrap items-center gap-[var(--s-2)]">
             {runningCount > 0 && (
-              <StatusBadge tone="accent">{`В работе: ${runningCount}`}</StatusBadge>
+              <StatusBadge tone="accent">{`Считаются: ${runningCount}`}</StatusBadge>
             )}
-            {doneCount > 0 && <StatusBadge tone="success">{`Готово: ${doneCount}`}</StatusBadge>}
-            {failedCount > 0 && <StatusBadge tone="danger">{`Ошибки: ${failedCount}`}</StatusBadge>}
+            {doneCount > 0 && <StatusBadge tone="success">{`Приняты: ${doneCount}`}</StatusBadge>}
+            {failedCount > 0 && <StatusBadge tone="danger">{`Ошибка: ${failedCount}`}</StatusBadge>}
             {plansCount > 0 && (
               <span className="font-mono text-xs text-muted tabular">
                 {`${processedPlans} / ${plansCount} запускались`}
@@ -88,7 +88,7 @@ export const CadSheetsOverview: FC<ICadSheetsOverviewProps> = ({
             <div
               className={cx(
                 'h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none',
-                running || runningCount > 0 ? 'bg-accent' : 'bg-success',
+                running || runningCount > 0 ? 'bg-accent' : 'bg-fill-success',
               )}
               style={{ width: `${plansPercent}%` }}
             />

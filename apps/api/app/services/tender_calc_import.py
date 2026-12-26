@@ -493,7 +493,7 @@ async def _cross_checks(
             warnings.append(
                 TenderWarningRead(
                     code="base_stale",
-                    message="База устарела: вид перестроен движком после выпуска базы",
+                    message="База устарела: лист пересчитан после выпуска базы",
                     view_key=view.view_key,
                 )
             )

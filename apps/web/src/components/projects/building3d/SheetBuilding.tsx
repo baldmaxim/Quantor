@@ -14,19 +14,29 @@ import {
 import { Button, cx, StatusBadge } from '@/components/ui';
 import { readBuildingViewerColors } from '@/lib/cad/building-viewer-colors';
 import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-viewer-scene';
+import { elevationText } from '@/lib/cad/floor-names';
+import { volumeQuantities } from '@/lib/cad/floor-quantities';
+import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
 import { sharedRelease, type ISheetSource } from '@/lib/cad/sheet-building';
 import { createSheetPlanner, storeyRange, type SheetKind } from '@/lib/cad/sheet-building-plan';
 import { useSheetBuilding } from '@/lib/cad/sheet-building-queries';
+import { floorState, sheetRefOfPage } from '@/lib/cad/sheet-places';
 import { useTheme } from '@/lib/theme';
-import { useCompact } from '@/lib/use-compact';
 
-import { ModelViewTools } from './ModelViewTools';
+import { BuildingIfcExport } from './BuildingIfcExport';
+import { useBuildingChrome } from './shell/building-chrome';
+import { BuildingShell } from './shell/BuildingShell';
+import { Check } from './shell/Check';
+import { FloorRail } from './shell/FloorRail';
+import { Disclosure } from './shell/Disclosure';
+import { PanelGroup } from './shell/PanelGroup';
+import { QuantityList } from './shell/QuantityList';
+import { WholeCard } from './shell/WholeCard';
 import { SheetBuildingFilters, type FloorChoice } from './SheetBuildingFilters';
 import { SheetBuildingGaps } from './SheetBuildingGaps';
-import { SheetBuildingStorey } from './SheetBuildingStorey';
+import { NO_IFC_CHOICE, SheetBuildingIfc } from './SheetBuildingIfc';
+import { SheetBuildingStorey, storeyName } from './SheetBuildingStorey';
 import { SheetBuildingVolumes } from './SheetBuildingVolumes';
-
-type Panel = 'volumes' | 'filters' | 'gaps';
 
 export interface ISheetBuildingProps {
   readonly projectId: string;
@@ -41,8 +51,8 @@ export interface ISheetBuildingProps {
 const ALL_KINDS: ReadonlySet<SheetKind> = new Set(['slab', 'foundation', 'vertical']);
 
 /**
- * Черновик здания по маскам КР: все тома на общей сетке осей в одной сцене. Том, который не привязан к
- * сетке, в неё не ставится и открывается отдельно. Одобрения здесь нет: маски принимают в «Приёмке КР».
+ * Черновик здания по контурам КР: все тома на общей сетке осей в одной сцене. Том, который не привязан к
+ * сетке, в неё не ставится и открывается отдельно. Одобрения здесь нет: листы принимают на их странице.
  */
 export const SheetBuilding: FC<ISheetBuildingProps> = ({
   projectId,
@@ -53,7 +63,11 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
 }) => {
   const volumes = useSheetBuilding(projectId, sources);
   const solo = sources.some((item) => item.revisionId === requested) ? requested : null;
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const { places, masksUnverified } = useBuildingChrome();
+  const ifcEnabled = useModelIfcEnabled();
+  // Живёт здесь: закрытие панели размонтирует выгрузку, а выбор должен дождаться возвращения.
+  const [ifcChoice, setIfcChoice] = useState(NO_IFC_CHOICE);
+  const [measuring, setMeasuring] = useState(false);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [kinds, setKinds] = useState(ALL_KINDS);
   const [floor, setFloor] = useState<FloorChoice>(undefined);
@@ -62,7 +76,6 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
   const [labels, setLabels] = useState(true);
   const [failed, setFailed] = useState(false);
   const theme = useTheme();
-  const compact = useCompact();
   const [planner] = useState(createSheetPlanner);
   const deferredCut = useDeferredValue(cutMm);
 
@@ -163,6 +176,9 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
   useEffect(() => {
     viewer.current?.setColors(readBuildingViewerColors());
   }, [theme]);
+  useEffect(() => {
+    viewer.current?.setMeasuring(measuring);
+  }, [measuring]);
   const activeKey = selected?.key ?? null;
   useEffect(() => {
     picked.current = activeKey;
@@ -173,7 +189,25 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     setSelectedKey(null);
     setFloor(undefined);
     setCutMm(null);
+    setIfcChoice(NO_IFC_CHOICE);
     onSolo(revisionId);
+  };
+
+  const showAll = () => {
+    setOff(new Set());
+    setKinds(ALL_KINDS);
+    setFloor(undefined);
+    setCutMm(null);
+  };
+  const selectFloor = (key: string) => {
+    // Этаж скрыт срезом или слоем: выбор из списка возвращает его на модель.
+    if (plan?.hidden?.get(key) === 'all') showAll();
+    setSelectedKey(key);
+  };
+  const showWhole = () => {
+    setSelectedKey(null);
+    if (solo === null) viewer.current?.fit();
+    else chooseSolo(null);
   };
 
   let message: ReactNode = null;
@@ -183,43 +217,79 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     message = (
       <>
         По этим условиям показывать нечего.
-        <Button
-          onClick={() => {
-            setOff(new Set());
-            setKinds(ALL_KINDS);
-            setFloor(undefined);
-            setCutMm(null);
-          }}
-        >
-          Показать всё
-        </Button>
+        <Button onClick={showAll}>Показать всё</Button>
       </>
     );
   else if (loading) message = 'Собираем модель по листам…';
-  else if (loaded === 0) message = 'Модель не построена. Причины — во вкладке «Тома».';
+  else if (loaded === 0) message = 'Модель не построена. Причины — в панели «Конструкции».';
   else if (solo !== null) message = 'Видов в своих осях у этого тома нет.';
   else
     message =
-      'Ни один вид не стоит на общей сетке здания. Откройте том отдельно во вкладке «Тома».';
+      'Ни один вид не стоит на общей сетке здания. Откройте том отдельно в панели «Конструкции».';
 
   // Вид, который стоит в модели не целиком, в число непостроенных не входит.
   const gaps = volumes
     .flatMap(({ volume }) => volume?.notBuilt ?? [])
     .filter((item) => !item.partial).length;
-  const panels: readonly (readonly [Panel, string])[] = [
-    ['volumes', `Тома · ${sources.length}`],
-    ['filters', 'Срез и слои'],
-    ['gaps', loaded > 0 ? `Не построено · ${gaps}` : 'Не построено'],
-  ];
-  // На телефоне и планшете панель сворачивается, на десктопе открыта всегда.
-  const shown = panel ?? (compact ? null : 'volumes');
+  const groups = [...names].flatMap(([id, name]) => {
+    const own = storeys
+      .filter((storey) => storey.revisionId === id)
+      .sort((a, b) => b.topMm - a.topMm);
+    return own.length === 0
+      ? []
+      : [
+          {
+            key: id,
+            label: names.size > 1 ? name : null,
+            floors: own.map((storey) => ({
+              key: storey.key,
+              name: storeyName(storey),
+              note: elevationText(storey.topMm),
+              state: floorState(places, [sheetRefOfPage(storey.revisionId, storey.page)]),
+              title: storey.title ?? undefined,
+            })),
+          },
+        ];
+  });
+  const shownVolumes =
+    solo === null ? volumes : volumes.filter(({ source }) => source.revisionId === solo);
   return (
-    <section
-      aria-label="Черновая модель по маскам КР"
-      className="touch-scope flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"
-    >
-      <div className="flex min-h-64 min-w-0 flex-1 flex-col lg:min-h-0">
-        <div className="relative isolate min-h-52 flex-1 lg:min-h-0">
+    <BuildingShell
+      label="Черновая модель по листам КР"
+      current={selected ? storeyName(selected) : 'Всё здание'}
+      unverified={masksUnverified}
+      whole={selected === undefined}
+      onWhole={showWhole}
+      measuring={measuring}
+      onMeasure={failed ? undefined : () => setMeasuring(!measuring)}
+      notes={() => (
+        <>
+          {solo !== null && (
+            <StatusBadge dot={false} wrap>
+              Только {names.get(solo)}, в своих осях
+            </StatusBadge>
+          )}
+          {loading && (
+            <span
+              role="status"
+              className="rounded-full border border-border bg-surface px-[var(--s-3)] text-xs text-muted"
+            >
+              Загружено томов: {loaded} из {volumes.length}
+            </span>
+          )}
+        </>
+      )}
+      rail={
+        <FloorRail
+          groups={groups}
+          selectedKey={activeKey}
+          onWhole={showWhole}
+          onSelect={selectFloor}
+          onHover={(key) => viewer.current?.setStyle(picked.current, key)}
+        />
+      }
+      stage={
+        <>
           <div
             ref={host}
             role="img"
@@ -229,76 +299,35 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
               !labels && '[&>[data-level-label]]:hidden',
             )}
           />
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start gap-2 p-2 md:p-3">
-            <StatusBadge tone="warning" wrap>
-              Черновик по маскам КР, человеком не проверено
-            </StatusBadge>
-            {solo !== null && (
-              <StatusBadge dot={false} wrap>
-                Только {names.get(solo)}, в своих осях
-              </StatusBadge>
-            )}
-            {loading && (
-              <span
-                role="status"
-                className="rounded-full border border-border bg-surface/90 px-2 text-micro text-muted"
-              >
-                Загружено томов: {loaded} из {volumes.length}
-              </span>
-            )}
-          </div>
           {message && (
             <div className="absolute inset-0 z-10 grid place-content-center justify-items-center gap-3 p-6 text-center text-sm text-muted">
               {message}
             </div>
           )}
-          {!failed && visible && (
-            // На телефоне при открытой панели кнопки закрыли бы полмодели.
-            <div className={cx('max-lg:[&_button]:min-w-11', shown !== null && 'max-md:hidden')}>
-              <ModelViewTools
-                exploded={false}
-                onFit={() => viewer.current?.fit()}
-                onBack={solo === null ? undefined : () => chooseSolo(null)}
-                labels={labels}
-                onLabels={() => setLabels(!labels)}
-              />
-            </div>
-          )}
-        </div>
-        {selected && (
-          <SheetBuildingStorey
-            storey={selected}
-            volumeName={names.get(selected.revisionId) ?? ''}
-            onOpen={() => onOpen(selected.page, selected.revisionId)}
-            onClear={() => setSelectedKey(null)}
+        </>
+      }
+      layers={
+        <div className="divide-y divide-border">
+          <SheetBuildingFilters
+            plan={plan}
+            kinds={kinds}
+            onKinds={setKinds}
+            floors={floors}
+            floor={floor}
+            onFloor={setFloor}
+            range={range}
+            cutMm={cutMm}
+            onCut={setCutMm}
           />
-        )}
-      </div>
-      {/* Отступ снизу на телефоне - под ярлычок версии портала над нижней навигацией. */}
-      <aside
-        aria-label="Параметры черновика"
-        className="flex min-h-0 shrink-0 flex-col border-t border-border bg-surface text-sm max-md:pb-7 max-lg:max-h-[max(9rem,calc(100%-16rem))] lg:w-88 lg:border-t-0 lg:border-l"
-      >
-        <div className="flex shrink-0 gap-1 border-b border-border p-1">
-          {panels.map(([value, label]) => (
-            <Button
-              key={value}
-              variant="ghost"
-              aria-expanded={shown === value}
-              className="flex-auto px-2 aria-expanded:bg-accent-soft aria-expanded:text-accent"
-              onClick={() => setPanel(compact && panel === value ? null : value)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        <div
-          className={cx(
-            'overflow-y-auto overscroll-contain max-lg:h-[42dvh] lg:flex-1',
-            shown === null && 'hidden',
-          )}
-        >
-          {shown === 'volumes' && (
+          <PanelGroup title="Вид">
+            <Check checked={labels} onChange={setLabels}>
+              Подписи этажей на модели
+            </Check>
+          </PanelGroup>
+          <section aria-label="Тома">
+            <h3 className="px-[var(--s-5)] pt-[var(--s-4)] text-xs font-medium text-muted">
+              Тома, {sources.length}
+            </h3>
             <SheetBuildingVolumes
               volumes={volumes}
               off={off}
@@ -307,30 +336,73 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
               onOff={setOff}
               onSolo={chooseSolo}
             />
-          )}
-          {shown === 'filters' && (
-            <SheetBuildingFilters
-              plan={plan}
-              kinds={kinds}
-              onKinds={setKinds}
-              floors={floors}
-              floor={floor}
-              onFloor={setFloor}
-              range={range}
-              cutMm={cutMm}
-              onCut={setCutMm}
-            />
-          )}
-          {shown === 'gaps' && (
-            <SheetBuildingGaps
-              volumes={
-                solo === null ? volumes : volumes.filter(({ source }) => source.revisionId === solo)
-              }
-              onOpen={onOpen}
-            />
-          )}
+          </section>
         </div>
-      </aside>
-    </section>
+      }
+      download={
+        ifcEnabled && (
+          <div className="divide-y divide-border">
+            <SheetBuildingIfc
+              projectId={projectId}
+              volumes={volumes}
+              solo={solo}
+              choice={ifcChoice}
+              onChoice={setIfcChoice}
+            />
+            <BuildingIfcExport projectId={projectId} />
+          </div>
+        )
+      }
+      card={
+        <>
+          {selected ? (
+            <SheetBuildingStorey
+              storey={selected}
+              volumeName={names.get(selected.revisionId) ?? ''}
+              state={floorState(places, [sheetRefOfPage(selected.revisionId, selected.page)])}
+              onOpen={() => onOpen(selected.page, selected.revisionId)}
+            />
+          ) : (
+            <WholeCard>
+              {shownVolumes.map(({ source, volume, loading: busy, error, retry }) =>
+                volume === null ? (
+                  // Ход загрузки назван над моделью; здесь - только отказ.
+                  !busy &&
+                  error && (
+                    <div
+                      key={source.revisionId}
+                      className="flex flex-wrap items-center justify-between gap-[var(--s-3)]"
+                    >
+                      <p className="text-sm text-danger [overflow-wrap:anywhere]">
+                        {source.name} не загружен
+                      </p>
+                      <Button onClick={() => void retry()}>Повторить</Button>
+                    </div>
+                  )
+                ) : (
+                  <section key={source.revisionId} aria-label={source.name} className="min-w-0">
+                    {names.size > 1 && (
+                      <h3 className="text-sm font-medium [overflow-wrap:anywhere]">
+                        {source.name}
+                      </h3>
+                    )}
+                    {volumeQuantities(volume).map(({ state, rows }) => (
+                      <QuantityList key={String(state)} rows={rows} state={state} />
+                    ))}
+                  </section>
+                ),
+              )}
+            </WholeCard>
+          )}
+          {loaded > 0 && (
+            <div className="px-[var(--s-5)] py-[var(--s-2)]">
+              <Disclosure title={`Не построено, ${gaps}`}>
+                <SheetBuildingGaps volumes={shownVolumes} onOpen={onOpen} />
+              </Disclosure>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 };

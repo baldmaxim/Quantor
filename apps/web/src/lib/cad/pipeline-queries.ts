@@ -34,7 +34,7 @@ export const fetchCadPipeline = async (
   );
   // Ответ чужой ревизии не показываем: защита сверх ключа запроса.
   if (pipeline.revision_id !== revisionId) {
-    throw new Error('Ответ не относится к выбранной ревизии');
+    throw new Error('Ответ относится к другой версии файла');
   }
   return pipeline;
 };

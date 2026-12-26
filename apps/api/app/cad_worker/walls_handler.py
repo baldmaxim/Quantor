@@ -280,10 +280,10 @@ def _verified_output(
     name = f"{source.folder}/{cad_walls_service.WALLS_JSON}"
     present = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
     if present != {name}:
-        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "состав out/ не совпал с контрактом скрипта")
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "расчёт вернул не тот набор файлов")
     path = out / name
     if path.is_symlink() or not path.resolve().is_relative_to(out.resolve()):
-        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "скрипт выдал файл вне контракта")
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "расчёт вернул лишний файл")
     if path.stat().st_size > cad_service.MAX_JSON_ARTIFACT_BYTES:
         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "walls.json больше допустимого размера")
     raw = _read_json_file(path)
@@ -440,7 +440,9 @@ async def execute_cad_walls(
         else None
     )
     if revision is None:
-        return await _fail(session, job, CadError(ErrorCode.CAD_PARAMS_INVALID, "нет ревизии"))
+        return await _fail(
+            session, job, CadError(ErrorCode.CAD_PARAMS_INVALID, "файл задания не найден")
+        )
 
     owner, attempt = job.worker_id, job.attempt
     await jobs_service.start(session, job=job, stage="cad_walls")
@@ -459,7 +461,7 @@ async def execute_cad_walls(
             job.payload,
             attempt,
             "download",
-            "DXF вида и исходный PDF: чтение из хранилища и сверка SHA256",
+            "DXF вида и исходный PDF: чтение из хранилища и проверка",
             cad_progress.now(),
         )
         await session.commit()

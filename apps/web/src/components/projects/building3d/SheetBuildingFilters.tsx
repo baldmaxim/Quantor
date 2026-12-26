@@ -6,7 +6,7 @@ import type { ScenePlan } from '@/lib/cad/building-viewer-geometry';
 import type { SheetKind } from '@/lib/cad/sheet-building-plan';
 
 import { ModelColors, planTones } from './ModelColors';
-import { modelSelect } from './ModelViewTools';
+import { modelSelect } from './model-select';
 
 const KINDS: readonly (readonly [SheetKind, string])[] = [
   ['slab', 'Плиты'],
@@ -49,14 +49,14 @@ export const SheetBuildingFilters: FC<ISheetBuildingFiltersProps> = ({
   const high = range ? Math.ceil(range[1] / CUT_STEP) * CUT_STEP : 0;
   const cutText = cutMm === null ? 'без среза' : `ниже ${formatElevation(cutMm)} м`;
   return (
-    <div className="grid gap-4 p-4">
+    <div className="grid gap-4 px-[var(--s-5)] py-[var(--s-4)]">
       <div>
         <label className="flex flex-wrap justify-between gap-x-3">
           <span className="font-medium">Срез по высоте</span>
           <span className="tabular text-muted">{cutText}</span>
           <input
             type="range"
-            className="h-11 w-full cursor-pointer touch-pan-y accent-accent"
+            className="h-[44px] w-full cursor-pointer touch-pan-y accent-accent"
             min={low}
             max={high}
             step={CUT_STEP}
@@ -78,7 +78,7 @@ export const SheetBuildingFilters: FC<ISheetBuildingFiltersProps> = ({
       <label className="grid gap-2">
         <span className="font-medium">Этаж</span>
         <select
-          className={`${modelSelect} w-full max-lg:min-h-11`}
+          className={`${modelSelect} w-full max-lg:min-h-[44px]`}
           value={floor === undefined ? 'all' : String(floor)}
           onChange={({ target: { value } }) =>
             onFloor(value === 'all' ? undefined : value === 'null' ? null : Number(value))
@@ -95,7 +95,10 @@ export const SheetBuildingFilters: FC<ISheetBuildingFiltersProps> = ({
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="p-0 font-medium">Конструкции</legend>
         {KINDS.map(([kind, title]) => (
-          <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-3">
+          <label
+            key={kind}
+            className="flex min-h-[44px] cursor-pointer items-center gap-[var(--s-3)] lg:min-h-[34px]"
+          >
             <input
               type="checkbox"
               className="size-5 shrink-0 accent-accent"

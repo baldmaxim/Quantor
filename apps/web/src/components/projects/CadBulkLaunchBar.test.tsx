@@ -28,13 +28,13 @@ const bar = (overrides: Partial<ICadBulkLaunchBarProps> = {}) => {
 describe('панель массового запуска', () => {
   it('кнопка с числом выбранных; пока ничего не выбрано - неактивна', () => {
     bar();
-    expect(screen.getByRole('button', { name: 'Построить CAD (0)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Построить контуры (0)' })).toBeDisabled();
   });
 
   it('второй способ на странице: кнопка названа по источнику', () => {
     bar({ secondary: true, selectedCount: 2 });
     expect(screen.getByRole('button', { name: 'Построить по планам АР (2)' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /Построить CAD/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Построить контуры/ })).toBeNull();
   });
 
   it('частичный выбор: чекбокс неопределённый, «выбрать все» выбирает все доступные', async () => {
@@ -67,7 +67,7 @@ describe('панель массового запуска', () => {
   it('запуск: кнопка вызывает обработчик', async () => {
     const user = userEvent.setup();
     const { props } = bar({ selectedCount: 2 });
-    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить контуры (2)' }));
     expect(props.onLaunch).toHaveBeenCalledTimes(1);
   });
 
@@ -84,24 +84,26 @@ describe('панель массового запуска', () => {
 
   it('устаревших листов нет: фильтра и пересчёта нет', () => {
     bar();
-    expect(screen.queryByRole('checkbox', { name: 'Только устаревшие' })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /Пересчитать устаревшие/ }),
+      screen.queryByRole('checkbox', { name: 'Только старые расчёты' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Пересчитать старые расчёты/ }),
     ).not.toBeInTheDocument();
   });
 
-  it('устаревшие листы: фильтр и «Пересчитать устаревшие»', async () => {
+  it('устаревшие листы: фильтр и «Пересчитать старые расчёты»', async () => {
     const user = userEvent.setup();
     const { props } = bar({ staleCount: 4, staleRecomputableCount: 3 });
-    await user.click(screen.getByRole('checkbox', { name: 'Только устаревшие' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Только старые расчёты' }));
     expect(props.onStaleOnlyChange).toHaveBeenCalledWith(true);
-    await user.click(screen.getByRole('button', { name: 'Пересчитать устаревшие (3)' }));
+    await user.click(screen.getByRole('button', { name: 'Пересчитать старые расчёты (3)' }));
     expect(props.onRecomputeStale).toHaveBeenCalledTimes(1);
   });
 
   it('идёт партия или пересчитывать нечего: пересчёт устаревших заблокирован', () => {
     bar({ staleCount: 2, staleRecomputableCount: 2, running: true, total: 2 });
-    expect(screen.getByRole('button', { name: 'Пересчитать устаревшие (2)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Пересчитать старые расчёты (2)' })).toBeDisabled();
   });
 
   it('партия закончена: итог и ошибки по листам', () => {

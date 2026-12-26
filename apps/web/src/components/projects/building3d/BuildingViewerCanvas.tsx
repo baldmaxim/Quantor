@@ -20,6 +20,8 @@ interface IBuildingViewerCanvasProps {
   /** Наведённый этаж (мышь или список): подсвечивается. */
   readonly hoverKey: string | null;
   readonly exploded: boolean;
+  /** Замер по двум точкам вместо выбора этажа. */
+  readonly measuring: boolean;
   /** Команда «Вписать»: счётчик, чтобы повторное нажатие не терялось. */
   readonly fitSeq: number;
   /** Геометрия расчётов TENDER по этажам (слой «Расчёты», ADR-0051); нет - слоя нет. */
@@ -45,6 +47,7 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   selectedKey,
   hoverKey,
   exploded,
+  measuring,
   fitSeq,
   calcItems,
   onHover,
@@ -124,6 +127,10 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   useEffect(() => {
     view.current?.setExploded(exploded);
   }, [exploded]);
+
+  useEffect(() => {
+    view.current?.setMeasuring(measuring);
+  }, [measuring]);
 
   useEffect(() => {
     if (fitSeq > 0) view.current?.fit();

@@ -1,29 +1,33 @@
 'use client';
 
 import type { CadBuilding3dFloorRead } from '@quantor/api-client';
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 
 import { Button } from '@/components/ui';
-import { alignmentNote, alignmentQuality, formatElevation } from '@/lib/cad/building3d-geometry';
+import { AlignmentMark } from '@/components/workspace/cad/building3d/AlignmentMark';
+import { alignmentNote, alignmentQuality } from '@/lib/cad/building3d-geometry';
 import { countWalls } from '@/lib/cad/building-viewer-geometry';
+import { elevationText, shortFloorName } from '@/lib/cad/floor-names';
+import type { SheetState } from '@/lib/cad/sheet-state';
 import { formatNumber } from '@/lib/cad/view-format';
 
 import { BuildingFloorTotals } from './BuildingFloorTotals';
+import { FloorCard } from './shell/FloorCard';
 import type { IFloorViewParams } from './useFloorViewParams';
 
 interface IBuildingFloorPanelProps {
-  /** Выбранный этаж; `null` - ничего не выбрано. */
-  readonly floor: CadBuilding3dFloorRead | null;
+  readonly floor: CadBuilding3dFloorRead;
+  readonly state: SheetState | null;
   /** Число листов здания выбранного этажа: здание из одного листа совмещать не с чем. */
   readonly groupSheetCount: number;
   readonly view: IFloorViewParams;
-  /** Детальный вид уже открыт: кнопка «Этаж подробно» не нужна. */
+  /** Подробный вид уже открыт: кнопка «Этаж подробно» не нужна. */
   readonly detail: boolean;
   readonly onOpenDetail: () => void;
   readonly onOpenSheet: (floor: CadBuilding3dFloorRead) => void;
 }
 
-const Row: FC<{ label: string; value: string }> = ({ label, value }) => (
+const Row: FC<{ label: string; value: ReactNode }> = ({ label, value }) => (
   <div className="flex items-baseline justify-between gap-[var(--s-3)] py-[var(--s-1)] text-sm">
     <dt className="flex-none text-muted">{label}</dt>
     <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{value}</dd>
@@ -42,100 +46,97 @@ export const windowsSummary = (windows: CadBuilding3dFloorRead['windows']): stri
   return `принятые ${windows.length - candidates}, кандидаты ${candidates}`;
 };
 
-/** Параметры выбранного этажа, число конструкций по видам и итоги листа (считает сервер). */
+/** Карточка этажа по листу АР: количества листа считает сервер, параметры этажа - в «Подробнее». */
 export const BuildingFloorPanel: FC<IBuildingFloorPanelProps> = ({
   floor,
+  state,
   groupSheetCount,
   view,
   detail,
   onOpenDetail,
   onOpenSheet,
 }) => {
-  if (floor === null) {
-    return <p className="p-[var(--s-4)] text-sm text-muted">Нажмите на этаж</p>;
-  }
   const note = alignmentNote(floor, groupSheetCount);
   const typical = floor.typical_of ?? null;
   const heightUnknown = floor.floor_height_source === 'derived_stack' ? BY_STACK : NOT_DEFINED;
   const counts = countWalls(floor.walls);
   const pendingHeights = floor.walls?.filter((wall) => wall.height_pending).length ?? 0;
   const place = [
-    floor.corps ? `корпус ${floor.corps}` : null,
+    floor.corps ? `Корпус ${floor.corps}` : null,
     floor.section ? `секция ${floor.section}` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(', ');
 
   return (
-    <section aria-label="Этаж" className="flex min-w-0 flex-col gap-[var(--s-4)] p-[var(--s-4)]">
-      <div className="min-w-0">
-        <h2 className="text-base font-medium [overflow-wrap:anywhere]">{floor.label}</h2>
-        {place !== '' && <p className="text-xs text-muted">{place}</p>}
-        {typical !== null && (
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">
-            Этаж показан по типовому листу «{typical}»: геометрия листа на отметке этого этажа. В
-            объёмы листа этаж не входит.
-          </p>
-        )}
-      </div>
-      <dl className="divide-y divide-border">
-        <Row
-          label="Отметка"
-          value={floor.elevation_known ? formatElevation(floor.base_z_mm) : 'не определена'}
-        />
-        <Row
-          label="Высота этажа"
-          value={
-            floor.floor_height_known
-              ? meters(floor.floor_height_mm)
-              : `${heightUnknown} (${meters(floor.floor_height_mm)})`
-          }
-        />
-        <Row
-          label="Толщина плиты"
-          value={
-            floor.slab_thickness_known
-              ? meters(floor.slab_thickness_mm)
-              : `${NOT_DEFINED} (${meters(floor.slab_thickness_mm)})`
-          }
-        />
-        {note && <Row label="Совмещение" value={note.text} />}
-        {floor.alignment === 'axes' && (
-          <Row label="Качество совмещения" value={alignmentQuality(floor)} />
-        )}
-        {counts && (
-          <>
-            <Row label="Монолит, конструкций" value={String(counts.monolith)} />
-            <Row label="Кладка, конструкций" value={String(counts.masonry)} />
-            {counts.partition > 0 && (
-              <Row label="Перегородки ГКЛ, конструкций" value={String(counts.partition)} />
-            )}
-            <Row label="Окна" value={windowsSummary(floor.windows)} />
-          </>
-        )}
-      </dl>
-      {pendingHeights > 0 && (
-        <p className="text-xs text-warning">
-          Участков стен без высоты: {pendingHeights}. Эти контуры видны на листе, но не показаны в
-          3D. Проверьте помещения и высоты в CAD.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-[var(--s-3)]">
-        {!detail && (
+    <FloorCard
+      title={shortFloorName(floor.label, floor.group_label)}
+      place={place}
+      state={state}
+      elevation={floor.elevation_known ? elevationText(floor.base_z_mm) : null}
+      onOpenPlan={() => onOpenSheet(floor)}
+      secondary={
+        !detail && (
           <Button
-            variant="primary"
-            className="min-h-[44px]"
+            variant="ghost"
+            className="w-full justify-center"
             disabled={view.params === null}
             onClick={onOpenDetail}
           >
-            Этаж подробно
+            Этаж подробно в 3D
           </Button>
-        )}
-        <Button className="min-h-[44px]" onClick={() => onOpenSheet(floor)}>
-          Открыть лист в CAD
-        </Button>
-      </div>
-      {typical === null && <BuildingFloorTotals params={view.params} pending={view.pending} />}
-    </section>
+        )
+      }
+      details={
+        <dl className="divide-y divide-border">
+          <Row
+            label="Высота этажа"
+            value={
+              floor.floor_height_known
+                ? meters(floor.floor_height_mm)
+                : `${heightUnknown} (${meters(floor.floor_height_mm)})`
+            }
+          />
+          <Row
+            label="Толщина плиты"
+            value={
+              floor.slab_thickness_known
+                ? meters(floor.slab_thickness_mm)
+                : `${NOT_DEFINED} (${meters(floor.slab_thickness_mm)})`
+            }
+          />
+          {note && <Row label="Совмещение" value={<AlignmentMark note={note} />} />}
+          {floor.alignment === 'axes' && (
+            <Row label="Качество совмещения" value={alignmentQuality(floor)} />
+          )}
+          {counts && (
+            <>
+              <Row label="Монолит, конструкций" value={String(counts.monolith)} />
+              <Row label="Кладка, конструкций" value={String(counts.masonry)} />
+              {counts.partition > 0 && (
+                <Row label="Перегородки ГКЛ, конструкций" value={String(counts.partition)} />
+              )}
+              <Row label="Окна" value={windowsSummary(floor.windows)} />
+            </>
+          )}
+        </dl>
+      }
+    >
+      {typical === null ? (
+        <BuildingFloorTotals params={view.params} pending={view.pending} state={state} />
+      ) : (
+        // Объёмы листа у копии не показываются: типовой лист посчитан один раз, на своём этаже.
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">
+          Этаж показан по типовому листу «{typical}»: геометрия листа на отметке этого этажа. В
+          объёмы листа этаж не входит.
+        </p>
+      )}
+      {pendingHeights > 0 && (
+        <p className="text-xs text-warning">
+          Участков стен без высоты: {pendingHeights}. Эти контуры видны на листе, но не показаны в
+          3D. Проверьте помещения и высоты на листе.
+        </p>
+      )}
+    </FloorCard>
   );
 };

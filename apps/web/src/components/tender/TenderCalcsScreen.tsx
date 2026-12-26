@@ -3,9 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { FC } from 'react';
 
-import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, SegmentedControl, SkeletonRows, type ISegmentedOption } from '@/components/ui';
+import { PROJECT_MORE_LABELS } from '@/lib/project-sections';
 import { useFeatures, useMeta, useProject } from '@/lib/queries';
 import { useHasPermission } from '@/lib/session';
 import { TENDER_CALC_READ, tenderAccess } from '@/lib/tender/access';
@@ -46,19 +46,30 @@ export const TenderCalcsScreen: FC<IScreenProps> = ({ projectId }) => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const shown = { id: projectId, name: project.data?.name };
+  const bar = (
+    <TopBar project={shown} title={PROJECT_MORE_LABELS.calcs} titleClassName="max-w-[1200px]" />
+  );
+
   if (access === 'pending') {
     return (
-      <main className={MAIN}>
-        <SkeletonRows rows={6} />
-      </main>
+      <>
+        {bar}
+        <main className={MAIN}>
+          <SkeletonRows rows={6} />
+        </main>
+      </>
     );
   }
 
   if (access === 'hidden') {
     return (
-      <main className={MAIN}>
-        <EmptyState title="Страница не найдена" />
-      </main>
+      <>
+        <TopBar project={shown} ownHeading />
+        <main className={MAIN}>
+          <EmptyState title="Страница не найдена" />
+        </main>
+      </>
     );
   }
 
@@ -82,14 +93,7 @@ export const TenderCalcsScreen: FC<IScreenProps> = ({ projectId }) => {
 
   return (
     <>
-      <TopBar
-        crumbs={[
-          { label: 'Проекты', href: '/projects' },
-          { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
-          { label: 'Расчёты' },
-        ]}
-        sections={<ProjectSections projectId={projectId} />}
-      />
+      {bar}
       <main className={`${MAIN} md:py-[var(--s-7)]`}>
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--s-6)]">
           <SegmentedControl

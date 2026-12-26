@@ -24,7 +24,7 @@ export interface IStageDisplay {
 const STAGE_META: Readonly<Record<number, IStageDisplay>> = {
   1: {
     title: 'Координатная база и разбор',
-    subtitle: 'Оси, масштаб, векторный CAD',
+    subtitle: 'Оси, масштаб, контуры чертежа',
   },
   2: {
     title: 'ИИ-контроль и доводка',

@@ -12,6 +12,7 @@ import {
   type IBuildingViewerColors,
 } from './building-viewer-colors';
 import { createGroupLabels } from './building-viewer-labels';
+import { createViewerRuler } from './building-viewer-ruler';
 import { attachPivotOrbit } from './pivot-orbit';
 
 /**
@@ -49,6 +50,8 @@ export interface IBuildingViewer {
   /** Выбранный этаж (акцент) и наведённый (подсветка); остальные этажи при выборе приглушаются. */
   setStyle: (selectedKey: string | null, hoverKey: string | null) => void;
   setExploded: (exploded: boolean) => void;
+  /** Замер: щелчок ставит точку вместо выбора этажа; выключение убирает замер. */
+  setMeasuring: (measuring: boolean) => void;
   /** Подсветить элемент по id без пересборки модели; нет в модели или `null` - без подсветки. */
   setElement: (id: string | null) => void;
   /**
@@ -134,6 +137,8 @@ export const createBuildingViewer = (
   let disposed = false;
   let frame = 0;
   const labels = createGroupLabels(host);
+  const ruler = createViewerRuler(host, dom, scene, camera);
+  let measuring = false;
   const scratch = new THREE.Color();
   const accentColor = new THREE.Color();
 
@@ -163,6 +168,7 @@ export const createBuildingViewer = (
       const entry = entries.find((item) => item.key === key);
       return entry === undefined ? 0 : entry.offset * factor;
     });
+    ruler.update(host.clientWidth, host.clientHeight);
     if (moving || anim !== null) requestRender();
   };
   function requestRender(): void {
@@ -261,6 +267,7 @@ export const createBuildingViewer = (
 
   const applyStyle = (): void => {
     accentColor.set(colors.accent);
+    ruler.setColor(colors.accent);
     const dimOthers = selectedKey !== null;
     for (const entry of entries) {
       const selected = entry.key === selectedKey;
@@ -365,7 +372,7 @@ export const createBuildingViewer = (
         down.moved = true;
       return;
     }
-    if (event.pointerType === 'touch' || event.buttons !== 0) return;
+    if (event.pointerType === 'touch' || event.buttons !== 0 || measuring) return;
     hoverPoint = { x: event.clientX, y: event.clientY };
     if (hoverFrame === 0) hoverFrame = requestAnimationFrame(flushHover);
   };
@@ -373,6 +380,11 @@ export const createBuildingViewer = (
     const start = down;
     down = null;
     if (start === null || start.moved) return;
+    if (measuring) {
+      ruler.tap(rayHit(event.clientX, event.clientY), event.clientX, event.clientY);
+      requestRender();
+      return;
+    }
     if (options.onSelectElement) {
       options.onSelectElement(elementAtHits(rayHits(event.clientX, event.clientY)));
       return;
@@ -437,6 +449,7 @@ export const createBuildingViewer = (
       // Камера вписывается только при смене набора этажей: обновление данных вид не сбрасывает.
       if (next !== signature) {
         signature = next;
+        ruler.clear();
         fit(
           nextPlan.startDirection ? new THREE.Vector3(...nextPlan.startDirection) : START_DIRECTION,
         );
@@ -457,6 +470,12 @@ export const createBuildingViewer = (
       selectedKey = nextSelected;
       hoverKey = nextHover;
       applyStyle();
+    },
+    setMeasuring: (next) => {
+      if (disposed || next === measuring) return;
+      measuring = next;
+      if (!next) ruler.clear();
+      requestRender();
     },
     setCalcGroups: (next) => {
       for (const group of calcGroups?.values() ?? []) group.removeFromParent();
@@ -495,6 +514,7 @@ export const createBuildingViewer = (
       if (hoverFrame !== 0) cancelAnimationFrame(hoverFrame);
       observer.disconnect();
       labels.dispose();
+      ruler.dispose();
       dom.removeEventListener('pointerdown', onDown);
       dom.removeEventListener('pointermove', onMove);
       dom.removeEventListener('pointerup', onUp);

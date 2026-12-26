@@ -3,13 +3,13 @@
 import { useSearchParams } from 'next/navigation';
 import { useState, type FC } from 'react';
 
-import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, ErrorState, SkeletonRows, cx } from '@/components/ui';
 import { CadDraftsContext, useCadDraftGuard } from '@/components/workspace/cad/cad-drafts';
 import { cadAccess } from '@/lib/cad/access';
 import { useUnderground } from '@/lib/cad/underground-queries';
 import { extractCode } from '@/lib/errors';
+import { PROJECT_MORE_LABELS } from '@/lib/project-sections';
 import { useFeatures, useMeta, useProject } from '@/lib/queries';
 import { useHasPermission } from '@/lib/session';
 
@@ -65,19 +65,12 @@ export const UndergroundScreen: FC<IScreenProps> = ({ projectId }) => {
   const kind = params.get('kind');
   return (
     <CadDraftsContext value={draftGuard.drafts}>
-      <UndergroundLeaveGuard draftGuard={draftGuard}>
-        <TopBar
-          crumbs={[
-            { label: 'Проекты', href: '/projects' },
-            { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
-          ]}
-          sections={<ProjectSections projectId={projectId} current="underground" />}
-        />
-      </UndergroundLeaveGuard>
+      <UndergroundLeaveGuard draftGuard={draftGuard} />
+      <TopBar
+        project={{ id: projectId, name: project.data?.name }}
+        title={PROJECT_MORE_LABELS.underground}
+      />
       <main className={MAIN}>
-        <div className="flex-none border-b border-border-strong bg-surface px-[var(--s-5)] py-[var(--s-4)] md:px-[var(--s-6)]">
-          <h2 className="text-lg font-semibold">Подземная гидроизоляция</h2>
-        </div>
         {ledger.data ? (
           <UndergroundWorkspace
             key={session}
