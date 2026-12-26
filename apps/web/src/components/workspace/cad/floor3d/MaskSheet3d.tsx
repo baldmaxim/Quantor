@@ -106,13 +106,13 @@ export function MaskSheet3d({
       {!row
         ? 'Схема одного вида · высота и толщина условные, без расчёта объёмов.'
         : noTop
-          ? 'Нет соседней плиты в сборке. Вертикали показаны контурами.'
-          : 'Вертикали показаны до низа следующей плиты. Высота условная.'}
+          ? 'Нет соседней плиты в сборке. Стены и колонны показаны контурами.'
+          : 'Стены и колонны показаны до низа следующей плиты. Высота условная.'}
     </p>
   );
   return (
     <section
-      aria-label="3D листа по маскам КР"
+      aria-label="3D листа по контурам КР"
       className={cx('absolute inset-0 z-20 flex min-h-0 flex-col bg-bg', narrow && SCENE_3D_ROOT)}
     >
       <Scene3dControls
@@ -123,7 +123,7 @@ export function MaskSheet3d({
         wideClassName="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 text-xs"
         lead={
           <strong className={narrow ? 'min-w-0 truncate text-xs' : undefined}>
-            Лист {sheet.page_index} · Маски КР
+            Лист {sheet.page_index} · Контуры КР
           </strong>
         }
       >
@@ -159,7 +159,7 @@ export function MaskSheet3d({
               ))}
             </select>
           )}
-          {floor && <span>Вертикали: {floor.maskVerticals?.length ?? 0}</span>}
+          {floor && <span>Стены и колонны: {floor.maskVerticals?.length ?? 0}</span>}
           {!failed && plan && (
             <Button
               compact
@@ -179,8 +179,8 @@ export function MaskSheet3d({
           <p role="status" className="p-4 text-sm">
             {state.masksError ??
               (state.masksLoading
-                ? 'Загрузка масок…'
-                : 'Нет видимых конструкций. Включите слои маски КР.')}
+                ? 'Загрузка контуров…'
+                : 'Нет видимых конструкций. Включите слои контуров КР.')}
           </p>
         ) : failed ? (
           <MaskPlan plan={plan} />

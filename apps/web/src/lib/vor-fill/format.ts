@@ -62,10 +62,10 @@ export const differenceText = (
   item: Pick<VorFillItemRead, 'difference' | 'difference_percent'>,
 ): string => {
   if (item.difference === null) return NO_VALUE;
-  const sign = item.difference > 0 ? '+' : '';
+  const sign = item.difference > 0 ? '+' : item.difference < 0 ? '−' : '';
   const percent =
     item.difference_percent === null
       ? ''
-      : ` (${sign}${formatNumber(item.difference_percent, 1)} %)`;
-  return `${sign}${formatNumber(item.difference, 2)}${percent}`;
+      : ` (${sign}${formatNumber(Math.abs(item.difference_percent), 1)} %)`;
+  return `${sign}${formatNumber(Math.abs(item.difference), 2)}${percent}`;
 };

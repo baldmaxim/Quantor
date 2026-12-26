@@ -194,8 +194,8 @@ class TestExport:
 
         assert row["Проект"] == "Происхождение"
         assert row["Документ"] == "План 3 этажа.pdf"
-        assert row["Ревизия"] == "План 3 этажа.pdf"
-        assert row["Идентификатор ревизии"] == str(sheet.revision_id)
+        assert row["Версия файла"] == "План 3 этажа.pdf"
+        assert row["Идентификатор версии файла"] == str(sheet.revision_id)
         assert row["Лист"] == "1"
         assert row["Правило"] == "area.v1"
         assert row["Версия правила"] == "v1"

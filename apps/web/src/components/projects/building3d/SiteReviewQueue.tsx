@@ -12,7 +12,7 @@ export function SiteReviewQueue({
   if (!groups.length) return null;
   return (
     <details className="border-b border-border p-3 text-xs">
-      <summary className="cursor-pointer py-2 text-sm font-medium">
+      <summary className="max-lg:py-[13px] cursor-pointer py-2 text-sm font-medium">
         Очередь проверки · {groups.length} узлов
       </summary>
       <p className="text-muted">
@@ -20,7 +20,7 @@ export function SiteReviewQueue({
       </p>
       {groups.map(({ sample, typical, exceptions }, index) => (
         <details key={index} className="border-t border-border py-2">
-          <summary className="cursor-pointer [overflow-wrap:anywhere]">
+          <summary className="max-lg:py-[13px] cursor-pointer [overflow-wrap:anywhere]">
             <span className="block text-muted">
               {priorities[sample.priority]} · {sample.item.row.grid ?? 'без сетки'}
             </span>
@@ -41,7 +41,8 @@ export function SiteReviewQueue({
                 {formatElevation(row.top_mm)} м
               </span>
               <span className="block">
-                Плита {row.slab_view} {row.vertical_view && `· вертикали ${row.vertical_view}`}{' '}
+                Плита {row.slab_view}{' '}
+                {row.vertical_view && `· стены и колонны ${row.vertical_view}`}{' '}
                 {id && `· опора ${id}`}
               </span>
               <span className="block text-muted">{detail}</span>

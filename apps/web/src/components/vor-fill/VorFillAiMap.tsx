@@ -23,9 +23,9 @@ import { useStartVorAiMap, useVorAiMap } from '@/lib/vor-fill/queries';
 
 interface IProps {
   readonly projectId: string;
+  /** Право менять связи; без него предложения только видны. */
+  readonly canEdit: boolean;
 }
-
-const HEADING = 'text-micro font-semibold tracking-[0.06em] text-muted uppercase';
 
 const statusText = (state: AiVorMapRead): string | null => {
   if (state.status === 'queued') return 'В очереди';
@@ -40,7 +40,7 @@ const statusText = (state: AiVorMapRead): string | null => {
   return null;
 };
 
-export const VorFillAiMap: FC<IProps> = ({ projectId }) => {
+export const VorFillAiMap: FC<IProps> = ({ projectId, canEdit }) => {
   const state = useVorAiMap(projectId, true);
   const links = useCadVorLinks(projectId, true);
   const start = useStartVorAiMap(projectId);
@@ -56,12 +56,15 @@ export const VorFillAiMap: FC<IProps> = ({ projectId }) => {
   const visible = data.suggestions.filter((row) => !rejected.has(row.item.id));
   const highOpen = visible.filter((row) => row.confidence === 'high' && hasUnlinked(row));
 
+  // Запрос связи заменяет весь набор группы: без прочитанных связей «Принять» стёрло бы прежние.
+  const linked = links.data;
   const accept = async (rows: readonly AiVorMapSuggestionRead[]): Promise<void> => {
+    if (linked === undefined) return;
     setBusy(true);
     setFailure(null);
     try {
       // Запросы подряд: каждый ЗАМЕНЯЕТ набор строк группы, а набор считан до первого из них.
-      for (const step of planAccept(rows, links.data ?? [])) {
+      for (const step of planAccept(rows, linked)) {
         await put.mutateAsync({ groupKey: step.groupKey, itemIds: step.itemIds });
       }
     } catch (error) {
@@ -76,24 +79,25 @@ export const VorFillAiMap: FC<IProps> = ({ projectId }) => {
 
   return (
     <section aria-label="ИИ-сопоставление" className="flex flex-col gap-[var(--s-3)]">
-      <h2 className={HEADING}>Сопоставление позиций ВОР (Claude)</h2>
-      <p className="max-w-[80ch] text-xs text-muted">
+      <h2 className="m-0 text-lg font-semibold">Подсказки ИИ</h2>
+      <p className="m-0 max-w-[80ch] text-sm text-muted">
         Модель видит названия позиций и описания объектов, количеств у неё нет. Предложение — только
         кандидат: связь появится после «Принять».
       </p>
       <div className="flex flex-wrap items-center gap-[var(--s-3)]">
-        <Button
-          variant="primary"
-          disabled={active || start.isPending}
-          onClick={() => {
-            setRejected(new Set());
-            start.mutate();
-          }}
-        >
-          Предложить сопоставление (Claude)
-        </Button>
-        {highOpen.length > 0 && (
-          <Button disabled={busy} onClick={() => void accept(highOpen)}>
+        {canEdit && (
+          <Button
+            disabled={active || start.isPending}
+            onClick={() => {
+              setRejected(new Set());
+              start.mutate();
+            }}
+          >
+            Предложить сопоставление (Claude)
+          </Button>
+        )}
+        {canEdit && highOpen.length > 0 && (
+          <Button disabled={busy || linked === undefined} onClick={() => void accept(highOpen)}>
             Принять все с высокой уверенностью ({highOpen.length})
           </Button>
         )}
@@ -143,14 +147,19 @@ export const VorFillAiMap: FC<IProps> = ({ projectId }) => {
                 </span>
               </div>
               <div className="flex shrink-0 flex-wrap gap-[var(--s-2)]">
-                {hasUnlinked(row) && (
-                  <Button disabled={busy} onClick={() => void accept([row])}>
+                {canEdit && hasUnlinked(row) && (
+                  <Button
+                    disabled={busy || linked === undefined}
+                    onClick={() => void accept([row])}
+                  >
                     Принять
                   </Button>
                 )}
-                <Button variant="ghost" onClick={() => reject(row.item.id)}>
-                  Отклонить
-                </Button>
+                {canEdit && (
+                  <Button variant="ghost" onClick={() => reject(row.item.id)}>
+                    Отклонить
+                  </Button>
+                )}
               </div>
             </li>
           ))}

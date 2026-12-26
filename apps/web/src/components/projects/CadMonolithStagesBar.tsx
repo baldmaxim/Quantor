@@ -53,7 +53,7 @@ const formatRatio = (done: number, total: number): string =>
   total > 0 ? `${done} / ${total}` : `${done}`;
 
 /**
- * Этапы тома КР в блоке «Построение CAD» (ADR-0058):
+ * Этапы тома КР в блоке «Построение контуров» (ADR-0058):
  * 1) Масштаб и оси (координатная база)
  * 2) Шаблон монолита (ИИ) и прогон
  * 3) ИИ-проверка и доработка монолита
@@ -106,7 +106,7 @@ export const CadMonolithStagesBar: FC<ICadMonolithStagesBarProps> = ({
             : 'Проверьте контуры на PDF. После исправлений весь том публикуется заново. Предварительные объёмы не входят в сверку.'}
         </p>
         <Link
-          className="text-accent underline"
+          className="inline-flex items-center text-accent underline max-lg:min-h-[44px]"
           href={`/projects/${projectId}/building3d?source=masks&list=1&revision=${revisionId}`}
         >
           Сверить листы с PDF и 3D
@@ -195,7 +195,7 @@ export const CadMonolithStagesBar: FC<ICadMonolithStagesBarProps> = ({
           <div className="flex flex-col gap-[var(--s-1)]">
             <div className="flex items-start justify-between gap-[var(--s-2)]">
               <span className="text-xs font-semibold text-text">
-                2. Шаблон монолита (ИИ) и прогон
+                2. Шаблон монолита (ИИ) и расчёт
               </span>
               {stage2Badge && (
                 <StatusBadge tone={stage2Badge.tone} dot={false}>

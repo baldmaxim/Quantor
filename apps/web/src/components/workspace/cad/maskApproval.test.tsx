@@ -3,11 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DecisionBar } from '../sheet-frame/decision-fixture';
 import { MASK_APPROVAL_HINT } from './mask-approval';
 import { MaskAcceptance } from './MaskAcceptance';
 import { useSheetApproval } from './useSheetApproval';
 import { useWorkspaceCadMonolith } from './useWorkspaceCadMonolith';
-import { WorkspaceCadBar } from './WorkspaceCadBar';
 
 const api = vi.hoisted(() => ({ sheets: vi.fn(), masks: vi.fn(), update: vi.fn() }));
 vi.mock('@quantor/api-client', () => ({
@@ -75,15 +75,10 @@ const mount = (canApprove = true) => {
     });
     return (
       <>
-        <WorkspaceCadBar
-          diagnostics={null}
-          views={[]}
-          view={null}
-          onViewChange={vi.fn()}
-          onFit={vi.fn()}
-          notices={[]}
-          loading={false}
+        <DecisionBar
           approval={approval && { ...approval, canApprove }}
+          mask={state.side}
+          canApprove={canApprove}
         />
         {state.side?.review && (
           <aside>
@@ -101,7 +96,8 @@ const mount = (canApprove = true) => {
   return onOpen;
 };
 
-const accept = () => screen.getByRole('button', { name: 'Принять лист → лист 12а' });
+const accept = () => screen.getByRole('button', { name: 'Принять и дальше' });
+const check = () => screen.getByRole('button', { name: 'Проверить лист' });
 const passSteps = async () => {
   const start = await screen.findByText('Начать со сверки осей');
   await waitFor(() => expect(start).toBeEnabled());
@@ -109,7 +105,7 @@ const passSteps = async () => {
   for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText('Сверено · далее →'));
 };
 
-describe('приёмка листа КР кнопкой над чертежом', () => {
+describe('приёмка листа КР кнопкой в строке листа', () => {
   beforeEach(() => {
     api.sheets.mockReset().mockResolvedValue(report());
     api.masks.mockReset().mockResolvedValue({
@@ -122,18 +118,16 @@ describe('приёмка листа КР кнопкой над чертежом'
     api.update.mockReset().mockResolvedValue({ data: { ...KR, mask_status: 'approved' } });
   });
 
-  it('до конца сверки заблокирована с причиной, потом перечисляет замечания, шлёт прежний PATCH и ведёт на лист АР', async () => {
+  it('до сверки - «Проверить лист», пока идут шаги - ничего, потом приёмка перечисляет замечания, шлёт прежний PATCH и ведёт на лист АР', async () => {
     const onOpen = mount();
     const start = await screen.findByText('Начать со сверки осей');
     await waitFor(() => expect(start).toBeEnabled());
-    expect(accept()).toBeDisabled();
-    expect(screen.getByRole('note')).toHaveTextContent('Сначала сверьте лист с PDF');
+    expect(check()).toBeEnabled();
     fireEvent.click(start);
     for (let step = 1; step <= 4; step++) {
-      expect(accept()).toBeDisabled();
-      expect(screen.getByRole('note')).toHaveTextContent(`шаг ${step} из 4`);
+      // Главная кнопка сейчас одна - шаг сверки в панели.
+      expect(screen.queryByRole('button', { name: /^(Принять|Проверить) / })).toBeNull();
       expect(screen.queryByRole('group', { name: 'Приёмка закроет замечания' })).toBeNull();
-      fireEvent.click(accept());
       fireEvent.click(screen.getByText('Сверено · далее →'));
     }
     expect(api.update).not.toHaveBeenCalled();
@@ -142,7 +136,7 @@ describe('приёмка листа КР кнопкой над чертежом'
     expect(closes).toHaveTextContent('№1 · Край плиты');
     expect(closes).not.toHaveTextContent('Закрытое');
     expect(screen.getByText(MASK_APPROVAL_HINT)).toBeVisible();
-    // Кнопка принятия одна - над чертежом, в панели только шаги.
+    // Кнопка принятия одна - в строке листа, в панели только шаги.
     expect(screen.getAllByRole('button', { name: /Принять/ })).toEqual([accept()]);
     expect(screen.getByRole('complementary')).not.toContainElement(accept());
 
@@ -170,15 +164,14 @@ describe('приёмка листа КР кнопкой над чертежом'
   it('идёт построение тома: принять нельзя', async () => {
     api.sheets.mockResolvedValue(report({ job_id: 'next', status: 'running' }));
     mount();
-    await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('Идёт построение CAD'));
-    expect(accept()).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('Контуры строятся'));
+    expect(check()).toBeDisabled();
   });
 
   it('роль без права кнопки не видит', async () => {
     mount(false);
     await passSteps();
-    expect(screen.getByRole('group', { name: 'Решение по листу' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Принять|Проверить/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Приёмка закроет замечания' })).toBeNull();
   });
 });

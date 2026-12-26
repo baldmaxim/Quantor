@@ -139,7 +139,7 @@ export const useCadMonolithSheets = (
         }),
       );
       if (result.revision_id !== revisionId) {
-        throw new Error('Ответ не относится к выбранной ревизии');
+        throw new Error('Ответ относится к другой версии файла');
       }
       const previous = client.getQueryData<CadMonolithRevisionRead>(queryKey);
       if (result.published_job_id && previous?.published_job_id !== result.published_job_id) {

@@ -11,6 +11,65 @@
    ============================================================================ */
 
 /* ============================================================================
+   Шрифт Inter (OFL, fonts/OFL.txt). Переменный, свой файл на каждый алфавит: браузер берёт только
+   нужные. Файлы лежат рядом, поэтому сборка даёт им имена с хешем в /_next/static - их кэширует и
+   service worker; внешних запросов нет.
+
+   Не next/font/local: он не разводит файлы одного шрифта по unicode-range.
+   ============================================================================ */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-cyrillic-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Пока Inter грузится: Arial, подогнанный под его метрики, - строки не прыгают при подмене. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+
+/* ============================================================================
    Дизайн-токены Quantor.
 
    Единственный источник цвета и размера. Хардкод в компонентах запрещён без
@@ -58,6 +117,14 @@
   --danger-soft: #fae7e4;
   --info: #1a5fa8;
   --info-soft: #e2edf9;
+
+  /* --- заливки состояний ---
+     Полосы хода и точки листов: крупное пятно цветом текста выглядело бы грязным. В тёмной теме
+     значения те же, кроме «не посчитан»: светло-серый на тёмном выглядел бы главным. Текст и границы - только цветами статусов выше: здесь контраст ниже 4.5:1. */
+  --fill-success: #4f8f6d;
+  --fill-warning: #d9a441;
+  --fill-danger: #c4594e;
+  --fill-idle: #c3cad2;
 
   /* --- просмотрщик --- */
   --canvas: #fbfbf8;
@@ -245,11 +312,9 @@
   --h-ws-status: 34px;
 
   /* --- ширины --- */
-  --w-rail: 52px;
   --w-pane-left: 264px;
   --w-pane-right: 300px;
-  /* Нижняя навигация на телефоне: рейка туда не помещается, а до низа экрана
-     дотягивается большой палец. */
+  /* Нижняя навигация на телефоне: до низа экрана дотягивается большой палец. */
   --h-bottom-nav: 56px;
 
   /* --- движение ---
@@ -264,7 +329,9 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-sans:
+    'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial,
+    sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
 
   /* --- вырез экрана ---
@@ -309,6 +376,7 @@
     --success: #5cb887;
     --success-soft: #152a20;
     --warning: #d6a34a;
+    --fill-idle: #5b6673;
     --warning-soft: #2a2114;
     --danger: #ea7a70;
     --danger-soft: #2d1a18;
@@ -471,6 +539,7 @@
   --success: #5cb887;
   --success-soft: #152a20;
   --warning: #d6a34a;
+  --fill-idle: #5b6673;
   --warning-soft: #2a2114;
   --danger: #ea7a70;
   --danger-soft: #2d1a18;
@@ -641,6 +710,10 @@
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-fill-success: var(--fill-success);
+  --color-fill-warning: var(--fill-warning);
+  --color-fill-danger: var(--fill-danger);
+  --color-fill-idle: var(--fill-idle);
   --color-canvas: var(--canvas);
   --color-canvas-ink: var(--canvas-ink);
   --color-canvas-well: var(--canvas-well);
@@ -838,20 +911,17 @@
    если вместе с содержимым уезжает и шапка с навигацией, кажется, что дёрнулось
    всё окно, и непонятно, что именно сменилось. */
 ::view-transition-group(shell-topbar),
-::view-transition-group(shell-sidenav),
 ::view-transition-group(shell-bottomnav) {
   animation: none;
   z-index: 100;
 }
 
 ::view-transition-old(shell-topbar),
-::view-transition-old(shell-sidenav),
 ::view-transition-old(shell-bottomnav) {
   display: none;
 }
 
 ::view-transition-new(shell-topbar),
-::view-transition-new(shell-sidenav),
 ::view-transition-new(shell-bottomnav) {
   animation: none;
 }

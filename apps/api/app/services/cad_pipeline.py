@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, Literal
@@ -275,6 +275,23 @@ def sheet_titles_by_page(
     return titles
 
 
+def plan_pages_of(
+    sheet_rows: Sequence[Any], stamp_titles: dict[uuid.UUID, str], passports: dict[int, Any]
+) -> set[int]:
+    """Страницы листов-планов ревизии: одно правило у конвейера и у автозапуска."""
+    pages: set[int] = set()
+    for sheet_row in sheet_rows:
+        passport = passports.get(sheet_row.page_index)
+        if is_plan_sheet(
+            stamp_title=stamp_titles.get(sheet_row.id),
+            passport_kind=passport.sheet_kind if passport else None,
+            passport_title=(passport.title or "").strip() or None if passport else None,
+            page_label=sheet_row.page_label,
+        ):
+            pages.add(sheet_row.page_index)
+    return pages
+
+
 def _pipeline_of(
     revision_id: uuid.UUID,
     *,
@@ -297,18 +314,7 @@ def _pipeline_of(
     # (массовый запуск, ADR-0045). Название: штамп -> паспорт -> подпись страницы.
     labels: dict[int, str | None] = {row.page_index: row.page_label for row in sheet_rows}
     titles_by_page = sheet_titles_by_page(sheet_rows, stamp_titles, passports)
-    plan_pages: set[int] = set()
-    for sheet_row in sheet_rows:
-        passport = passports.get(sheet_row.page_index)
-        passport_title = (passport.title or "").strip() or None if passport else None
-        stamp_title = stamp_titles.get(sheet_row.id)
-        if is_plan_sheet(
-            stamp_title=stamp_title,
-            passport_kind=passport.sheet_kind if passport else None,
-            passport_title=passport_title,
-            page_label=sheet_row.page_label,
-        ):
-            plan_pages.add(sheet_row.page_index)
+    plan_pages = plan_pages_of(sheet_rows, stamp_titles, passports)
 
     titles: dict[int, tuple[int, CadSheetFloorTitle]] = {}
     for (_kind, parent, page_index, view), job in runs.walls_ok.items():
@@ -400,10 +406,12 @@ async def load_jobs(
     session: AsyncSession,
     *,
     workspace_id: uuid.UUID,
-    project_id: uuid.UUID,
+    project_id: uuid.UUID | Collection[uuid.UUID],
     revision_ids: Sequence[uuid.UUID],
 ) -> dict[str, list[Job]]:
     """Задания конвейера ревизий одним запросом; ключ - идентификатор ревизии строкой.
+
+    `project_id` - проект ревизий или несколько проектов сразу.
 
     Это лёгкие копии вне сессии, только для чтения: без истории попыток и остальных колонок.
     """
@@ -422,7 +430,7 @@ async def load_jobs(
             light_payload(),
         ).where(
             Job.workspace_id == workspace_id,
-            Job.project_id == project_id,
+            Job.project_id.in_([project_id] if isinstance(project_id, uuid.UUID) else project_id),
             Job.job_type.in_(_PIPELINE_TYPES),
             Job.payload["revision_id"].astext.in_(
                 [str(revision_id) for revision_id in revision_ids]
@@ -479,11 +487,13 @@ async def build_pipelines(
     session: AsyncSession,
     *,
     workspace_id: uuid.UUID,
-    project_id: uuid.UUID,
+    project_id: uuid.UUID | Collection[uuid.UUID],
     revision_ids: Sequence[uuid.UUID],
     pinned: PinnedVersions | None = None,
 ) -> dict[uuid.UUID, CadPipelineRead]:
     """Виды конвейера сразу для списка ревизий: тот же код сборки, что и у одной ревизии.
+
+    Ревизии могут быть из разных проектов одного пространства: тогда `project_id` - их список.
 
     Читает всё по одному запросу на таблицу для всех ревизий сразу, поэтому число запросов не
     зависит ни от числа ревизий, ни от числа листов. Ревизии проверяет вызывающий. `pinned` -

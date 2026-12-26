@@ -166,7 +166,8 @@ class _Row:
     rooms: int = 0
     # Завод на стены в составе площади: высота (мм) - площадь.
     upstands: dict[float, float] = field(default_factory=dict)
-    sources: list[SheetSource] = field(default_factory=list)
+    # Лист и его площадь со всеми этажами.
+    sources: dict[SheetSource, float] = field(default_factory=dict)
 
     def note(self) -> str:
         """Основание с площадью: позиция ВОР со связями на две строки покажет, что в ней чьё."""
@@ -195,14 +196,14 @@ def build_wet_objects(
             if template is None or room.total_m2 is None:
                 continue
             row = rows.setdefault(wet_key(template), _Row(wet_title(template), template.basis))
-            row.area_m2 += room.total_m2 * floors
+            area_m2 = room.total_m2 * floors
+            row.area_m2 += area_m2
+            row.sources[sheet.source] = row.sources.get(sheet.source, 0.0) + area_m2
             row.rooms += floors
             if room.upstand_mm is not None and room.upstand_m2 is not None:
                 row.upstands[room.upstand_mm] = (
                     row.upstands.get(room.upstand_mm, 0.0) + room.upstand_m2 * floors
                 )
-            if sheet.source not in row.sources:
-                row.sources.append(sheet.source)
     # Какого состава непринятое, неизвестно: неполны все строки мокрых помещений.
     incomplete = any(sheet.incomplete for sheet in sheets)
     return [
@@ -212,7 +213,10 @@ def build_wet_objects(
             title=row.title,
             quantities=[VorQuantityRead(unit="m2", value=round(row.area_m2, 4))],
             incomplete=incomplete,
-            sources=[source.read() for source in row.sources],
+            sources=[
+                source.read([VorQuantityRead(unit="m2", value=round(area, 4))])
+                for source, area in row.sources.items()
+            ],
             note=row.note(),
         )
         for key, row in sorted(rows.items(), key=lambda pair: (pair[1].title, pair[0]))

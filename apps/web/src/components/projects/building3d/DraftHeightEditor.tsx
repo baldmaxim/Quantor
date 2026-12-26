@@ -14,13 +14,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui';
+import { ClearableInput } from '@/components/ui/ClearableInput';
 import { cadErrorText } from '@/lib/cad/errors';
 import { siteKey } from '@/lib/cad/mask-site';
 import { extractCode, extractMessage } from '@/lib/errors';
 import { unwrap } from '@/lib/queries';
 import { useHasPermission } from '@/lib/session';
 
-import { modelSelect } from './ModelViewTools';
+import { modelSelect } from './model-select';
 
 interface Props {
   projectId: string;
@@ -62,7 +63,7 @@ function PartPicker({
     <div className="space-y-1">
       <svg
         className="h-48 w-full rounded border border-border bg-bg"
-        aria-label="Контуры вертикалей"
+        aria-label="Контуры стен и колонн"
         viewBox={`${left - pad} ${-top - pad} ${right - left + 2 * pad} ${top - bottom + 2 * pad}`}
       >
         {parts.map((part, i) => (
@@ -236,10 +237,11 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
               />
             )}
             {!picked && (
-              <label className="grid gap-1">
-                Толщина плиты этого уровня, мм
-                <input
-                  className={modelSelect}
+              <div className="grid gap-1">
+                <span>Толщина плиты этого уровня, мм</span>
+                <ClearableInput
+                  label="Толщина плиты этого уровня, мм"
+                  onClear={() => setDepth('')}
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -250,7 +252,7 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
                   onChange={(e) => setDepth(e.target.value)}
                 />
                 <span className="text-muted">Влияет на высоту этажа ниже.</span>
-              </label>
+              </div>
             )}
             {!picked && state.suggested_thickness_mm && (
               <Button
@@ -263,10 +265,11 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
             )}
             {!!parts.length && (
               <>
-                <label className="grid gap-1">
-                  Высота стен и колонн, мм
-                  <input
-                    className={modelSelect}
+                <div className="grid gap-1">
+                  <span>Высота стен и колонн, мм</span>
+                  <ClearableInput
+                    label="Высота стен и колонн, мм"
+                    onClear={() => setHeight('')}
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -276,7 +279,7 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
                     placeholder={picked ? 'Укажите высоту' : String(state.height_mm ?? 'Не задана')}
                     onChange={(e) => setHeight(e.target.value)}
                   />
-                </label>
+                </div>
                 {candidate !== null && (
                   <Button compact type="button" onClick={() => setHeight(String(candidate))}>
                     Подставить {candidate} мм
@@ -290,9 +293,9 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
                 )}
               </>
             )}
-            <input
-              className={`${modelSelect} w-full`}
-              aria-label="Источник правки"
+            <ClearableInput
+              label="Источник правки"
+              onClear={() => setSource('')}
               placeholder="Источник, например разрез А–А"
               value={source}
               maxLength={256}

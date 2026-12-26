@@ -2,21 +2,23 @@ import type { CadMonolithSheetRead, CadPipelineSheetRead } from '@quantor/api-cl
 import { useId, useState, type FC } from 'react';
 
 import { SectionMark } from '@/components/cad/SectionMark';
+import { SheetStatusBadge } from '@/components/cad/SheetStatusBadge';
 import { type BadgeTone, Button, ButtonLink, cx, StatusBadge } from '@/components/ui';
 import { IconChevronRight } from '@/components/ui/icons';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
+import { monolithCompactSummary } from '@/lib/cad/monolith-summary';
 import {
   isAutoScaleUnconfirmed,
   MAIN_STEP_KEYS,
   MAIN_STEP_TOTAL,
   PIPELINE_STEP_LABELS,
   sheetProgress,
-  sheetQualityBadge,
+  sheetQualityNote,
   sheetStaleHint,
   sheetStaleTexts,
   sheetSteps,
   sheetSummary,
-  sheetUpdateBadge,
+  sheetUpdateNote,
   type IPipelineStep,
   type PipelineStepKey,
   type PipelineStepState,
@@ -32,14 +34,14 @@ import { workspaceCadHref } from '@/lib/cad/workspace-url';
 import type { SectionId } from '@/lib/documentSections';
 import { sheetStatusOf } from '@/lib/sheet-status';
 
-import { CadMonolithMaskPreview, monolithCompactSummary } from './CadMonolithSection';
+import { CadMonolithMaskPreview } from './CadMonolithSection';
 import { CadPipelineSheetControls } from './CadPipelineSheetControls';
 import { isFinished, SheetPipelineStepper } from './SheetPipelineStepper';
 
 /**
- * Лист в панели «Обработка»: итог одной строкой, дорожка шагов конвейера и переход в рабочую
- * область на вкладку CAD. Нажатие на шапку раскрывает управление шагами (запуск, повтор, причина
- * отказа). Необязательный 3D DXF в дорожку не входит и показан отдельной меткой. Слева -
+ * Лист в панели «Обработка»: состояние одним словом, под дорожкой шагов - подробности к нему, и
+ * переход к листу. Нажатие на шапку раскрывает управление шагами (запуск, повтор, причина отказа).
+ * Необязательный 3D DXF в дорожку не входит и показан отдельной меткой. Слева -
  * чекбокс выбора для массового запуска: отдельная тап-цель, строку не раскрывает.
  */
 
@@ -47,7 +49,7 @@ export interface ICadPipelineSheetRowProps {
   readonly projectId: string;
   readonly revisionId: string;
   readonly sheet: CadPipelineSheetRead;
-  /** Данные маскирования конструктива КР (монолит) по листу, если есть. */
+  /** Контуры конструкций КР (монолит) на листе, если есть. */
   readonly monolith?: CadMonolithSheetRead | null;
   /** Задание тома КР в очереди или идёт. */
   readonly volumeRunning?: boolean;
@@ -107,7 +109,7 @@ const FLOOR3D_BADGES: Partial<Record<PipelineStepState, { tone: BadgeTone; label
   failed: { tone: 'danger', label: '3D DXF: ошибка' },
 };
 
-/** Маски есть - контуры построены, ждут только человека; иначе шаг говорит состояние листа. */
+/** Контуры есть - они построены, ждут только человека; иначе шаг говорит состояние листа. */
 const monolithWallsState = (state: SheetState, hasMasks: boolean): PipelineStepState => {
   if (hasMasks) return 'done';
   return state === 'failed' || state === 'running' ? state : 'todo';
@@ -154,13 +156,14 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
   const [maskOpen, setMaskOpen] = useState(false);
   const panelId = useId();
   const state = mergedSheetState(sheet.state, monolith, volumeRunning);
-  // Шаги и итог - по строке КР, если состояние решила она или работы CAD на листе ещё не было.
+  // Шаги - по строке КР, если состояние решила она или лист ещё не считали.
   const byMask =
     isStateByMask(sheet.state, monolith, volumeRunning) ||
     (sheet.state === 'idle' && sheet.convert === null);
   const maskRow = byMask ? monolith : null;
   const steps = maskRow ? monolithSteps(maskRow, state) : sheetSteps(sheet);
-  const summary = maskRow ? sheetStatusOf(state) : sheetSummary(sheet);
+  const status = sheetStatusOf(state);
+  const detail = maskRow ? null : sheetSummary(sheet).detail;
   const progress = maskRow
     ? {
         done: steps.filter(
@@ -174,9 +177,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
   const monolithSummaryText = monolith ? monolithCompactSummary(monolith) : '';
   const scaleMeta = scaleIndicator(sheet, monolith);
   const geometryMeta = geometryIndicator(sheet, monolith);
-  const updateBadge = sheetUpdateBadge(sheet);
-  const qualityBadge = sheetQualityBadge({ ...sheet, state });
-  const stale = sheetStaleTexts(sheet);
+  const update = sheetUpdateNote(sheet);
+  const quality = sheetQualityNote({ ...sheet, state });
   const staleHint = sheetStaleHint(sheet);
   const failed = steps.find((step) => step.state === 'failed' && step.key !== 'floor3d');
   const failedDetail = maskRow ? null : (failed?.detail ?? null);
@@ -185,9 +187,10 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
   const sheetName = `Лист ${sheet.page_label ?? sheet.page_index + 1}`;
   // Главное - этаж по заголовку плана или наименование листа; номер листа - серой подписью ниже.
   const floorTitle = formatFloorTitle(sheet.floor_title, '');
-  const name = floorTitle || sheet.title || sheetName;
+  const title = sheet.title || monolith?.title;
+  const name = floorTitle || title || sheetName;
   const subtitle =
-    name === sheetName ? null : [sheetName, floorTitle && sheet.title].filter(Boolean).join(' · ');
+    name === sheetName ? null : [sheetName, floorTitle && title].filter(Boolean).join(' · ');
 
   const toggle = () => setOpen((value) => !value);
 
@@ -270,33 +273,12 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
               </span>
             </span>
             <span className="flex flex-none flex-wrap items-center gap-[var(--s-2)] md:max-w-[55%] md:justify-end">
-              <StatusBadge tone={summary.tone} wrap>
-                {summary.label}
-              </StatusBadge>
-              {updateBadge && (
-                <span title={updateBadge.hint}>
-                  <StatusBadge tone={updateBadge.tone} wrap>
-                    {updateBadge.label}
-                  </StatusBadge>
-                </span>
-              )}
-              {qualityBadge && (
-                <span title={qualityBadge.reasons.join('; ')}>
-                  <StatusBadge tone="warning" wrap>
-                    {qualityBadge.label}
-                  </StatusBadge>
-                </span>
-              )}
-              {stale.length > 0 && (
-                <span title={[staleHint, ...stale].join(' · ')}>
-                  <StatusBadge tone="neutral" wrap>
-                    устарел
-                  </StatusBadge>
-                </span>
-              )}
+              <span title={detail ?? undefined}>
+                <SheetStatusBadge status={status} />
+              </span>
               <span
                 className="font-mono text-xs text-muted tabular"
-                title="Завершено основных шагов конвейера"
+                title="Завершено основных шагов"
               >
                 {`${progress.done} из ${progress.total}`}
               </span>
@@ -320,8 +302,8 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
           <ButtonLink
             href={href}
             compact
-            variant="primary"
-            aria-label={`Открыть ${name} в CAD`}
+            variant="default"
+            aria-label={`Открыть ${name}`}
             transitionTypes={['nav-forward']}
             className="flex-none max-md:h-[44px]"
           >
@@ -335,9 +317,28 @@ export const CadPipelineSheetRow: FC<ICadPipelineSheetRowProps> = ({
         <SheetPipelineStepper steps={steps} />
       </div>
 
-      {(failedDetail || floor3dBadge) && (
-        <div className="flex flex-wrap items-center gap-x-[var(--s-4)] gap-y-[var(--s-2)] px-[var(--s-2)]">
-          {failedDetail && <p className="m-0 text-xs text-danger">{failedDetail}</p>}
+      {/* Состояние - одно слово в шапке; этап, причина и что сделать - здесь. */}
+      {(detail || failedDetail || update || quality || staleHint || floor3dBadge) && (
+        <div className="flex flex-col items-start gap-[var(--s-2)] px-[var(--s-2)] text-xs [overflow-wrap:anywhere]">
+          {detail && (
+            <p className={cx('m-0', state === 'failed' ? 'text-danger' : 'text-muted')}>{detail}</p>
+          )}
+          {failedDetail && <p className="m-0 text-danger">{failedDetail}</p>}
+          {update && (
+            <p className={cx('m-0', update.tone === 'danger' ? 'text-danger' : 'text-accent')}>
+              {update.text}
+            </p>
+          )}
+          {quality && (
+            <p className="m-0 text-warning first-letter:uppercase">
+              {`${quality.label}: ${quality.reasons.join('; ')}`}
+            </p>
+          )}
+          {staleHint && (
+            <p title={sheetStaleTexts(sheet).join('; ')} className="m-0 text-muted">
+              {staleHint}
+            </p>
+          )}
           {floor3dBadge && (
             <StatusBadge tone={floor3dBadge.tone} dot={false}>
               {floor3dBadge.label}

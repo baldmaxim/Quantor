@@ -6,8 +6,6 @@ import { MonolithLaunch } from '@/components/cad/MonolithLaunch';
 import { Button, StatusBadge } from '@/components/ui';
 import { reviewSteps } from '@/lib/cad/manual-mask-review';
 import { maskLayer, MONOLITH_LAYERS } from '@/lib/cad/monolith-painter';
-import { mergedSheetState } from '@/lib/cad/sheet-state';
-import { sheetStatusOf } from '@/lib/sheet-status';
 
 import { ORIGINAL_STROKE, PREVIEW_STROKE } from './mask-comparison';
 import { MaskAcceptance } from './MaskAcceptance';
@@ -59,7 +57,7 @@ export const CadMonolithLayers: FC<IWorkspaceCadMonolith & { canEdit?: boolean }
   const shownLayers = MONOLITH_LAYERS.filter(({ key }) => layerCounts[key] > 0);
   return (
     <section
-      aria-label="Слои CAD"
+      aria-label="Слои контуров"
       className="flex flex-col gap-[var(--s-3)] border-b border-border pb-[var(--s-4)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-[var(--s-2)]">
@@ -164,8 +162,6 @@ export const CadMonolithPanel: FC<
     onRefineWithAi,
     onRecomputeSheet,
   } = props;
-  // Без контуров состояние листа решает не строка КР: его слово - в строке над чертежом.
-  const badge = sheet.has_masks ? sheetStatusOf(mergedSheetState(null, sheet, jobActive)) : null;
   const step = review?.step == null ? undefined : reviewSteps[review.step];
   const queueMasks = useMemo(
     () =>
@@ -191,12 +187,10 @@ export const CadMonolithPanel: FC<
   return (
     <section aria-label="Проверка листа" className="flex min-w-0 flex-col gap-[var(--s-5)] text-xs">
       <header className="flex flex-col gap-[var(--s-2)]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-sm [overflow-wrap:anywhere]">
-            {sheetLabel ? `Лист ${sheetLabel}` : 'Контуры листа'}
-          </strong>
-          {badge && <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
-        </div>
+        {/* Состояние листа написано над чертежом: здесь оно было бы вторым. */}
+        <strong className="text-sm [overflow-wrap:anywhere]">
+          {sheetLabel ? `Лист ${sheetLabel}` : 'Контуры листа'}
+        </strong>
         {sheet.title && <p className="text-muted [overflow-wrap:anywhere]">{sheet.title}</p>}
         <SheetMasksOrigin launch={launch} sheet={sheet} masks={masks} canEdit={canEdit} />
       </header>
@@ -252,7 +246,7 @@ export const CadMonolithPanel: FC<
           disabled={review?.drawing || !!review?.draft}
           className="grid min-w-0 gap-[var(--s-3)] disabled:opacity-60"
         >
-          <strong>Проверка контуров</strong>
+          <strong>Проверка листа КР</strong>
           <MaskReviewQueue
             key={`${sheet.id}:${latestJob.job_id}:${review?.step}`}
             masks={queueMasks}

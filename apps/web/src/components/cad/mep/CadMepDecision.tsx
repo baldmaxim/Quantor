@@ -26,8 +26,8 @@ export const CadMepDecision: FC<ICadMepDecisionProps> = ({ title, decision, chil
     {decision.carried_from_id && (
       <p className="text-xs text-muted" data-testid="mep-decision-carried">
         {decision.carried_from_decided_at
-          ? `Перенесено с прогона от ${formatTime(decision.carried_from_decided_at)} (геометрия не изменилась)`
-          : 'Перенесено с прошлого прогона (геометрия не изменилась)'}
+          ? `Перенесено с расчёта от ${formatTime(decision.carried_from_decided_at)} (геометрия не изменилась)`
+          : 'Перенесено с прошлого расчёта (геометрия не изменилась)'}
       </p>
     )}
     {decision.comment && <p className="text-xs [overflow-wrap:anywhere]">{decision.comment}</p>}

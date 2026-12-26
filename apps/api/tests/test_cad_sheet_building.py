@@ -87,6 +87,7 @@ def _assemble(
     *pages: dict[str, Any],
     masked: set[int] | None = None,
     grid: CadProjectCoordinationContext | None = None,
+    approved: set[int] | None = None,
 ) -> CadSheetBuildingRead:
     data = MonolithPagesFile.model_validate({"generator_version": "test", "pages": list(pages)})
     revision = DocumentRevision(
@@ -102,6 +103,7 @@ def _assemble(
         job_id=uuid.uuid4(),
         masks_sha256="a" * 64,
         grid=grid,
+        approved=approved or (),
     )
 
 
@@ -136,6 +138,22 @@ def test_two_views_with_a_shift_fall_on_the_same_place() -> None:
     assert model.accepted is False and "не проверено" in model.note
     assert (model.filename, model.excluded) == ("КР3.pdf", {})
     assert (model.slabs_m3, model.verticals_m3) == pytest.approx((0.4, 6.0))
+
+
+def test_volumes_are_split_by_accepted_sheets() -> None:
+    model = _assemble(_reference(), _moved(50, 70), approved={2})
+    assert {v.view: v.sheet_accepted for v in model.views} == {"1": False, "2": True}
+    split = model.split
+    assert split is not None
+    assert split.slabs_accepted_m3 and split.slabs_review_m3
+    assert split.verticals_accepted_m3 and split.verticals_review_m3
+    assert split.slabs_accepted_m3 + split.slabs_review_m3 == pytest.approx(model.slabs_m3)
+    verticals = split.verticals_accepted_m3 + split.verticals_review_m3
+    assert verticals == pytest.approx(model.verticals_m3)
+    # Принятых листов нет - величины нет, а не 0.
+    waiting = _assemble(_reference()).split
+    assert waiting is not None and waiting.slabs_accepted_m3 is None
+    assert waiting.slabs_review_m3 is not None
 
 
 def _rotated(rotation: int) -> dict[str, Any]:
@@ -226,15 +244,15 @@ def test_unconfirmed_scale_and_unpublished_masks_are_named() -> None:
     unscaled = _page(2, axes=_axes()) | {"scale": {"confirmed": False, "mm_per_pt": 100.0}}
     model = _assemble(_reference(), unscaled, _page(3, axes=_axes()), masked={1, 2})
     assert model.excluded["2"] == ["Масштаб вида не подтверждён"]
-    assert model.excluded["3"] == ["Маски листа не опубликованы"]
+    assert model.excluded["3"] == ["Контуры листа не сохранены: постройте контуры тома заново"]
 
 
 @pytest.mark.parametrize(
     ("parts", "reason"),
     [
-        ([{"reason": "no_plate_above"}], "Над вертикалью нет плиты"),
+        ([{"reason": "no_plate_above"}], "Над стеной или колонной нет плиты"),
         ([{"reason": "above_thickness_unknown", "candidate_mm": 3000}], "толщина плиты над"),
-        ([], "Повтор: вертикаль показана"),
+        ([], "Повтор: стена или колонна показана"),
     ],
 )
 def test_vertical_without_any_confirmed_height_stays_out(
@@ -259,7 +277,9 @@ def test_vertical_with_parts_of_different_height_takes_the_lowest() -> None:
     (vertical,) = model.verticals_m[floor.verticals or ""]
     assert vertical.height_mm == 2800
     different, bare = floor.vertical_gaps
-    assert "разной высоты" in different.reason and "Над вертикалью нет плиты" in bare.reason
+    assert (
+        "разной высоты" in different.reason and "Над стеной или колонной нет плиты" in bare.reason
+    )
     # Поставлено 0,75 м² × 2,8 м, не хватает 0,5 м² × 0,2 м; часть без высоты — без объёма.
     assert model.verticals_m3 == pytest.approx(0.75 * 2.8)
     assert (different.count, different.volume_gap_m3) == (1, pytest.approx(0.1))
@@ -373,10 +393,10 @@ def test_sheet_without_masks_is_listed_and_counted() -> None:
     model = _assemble(_reference(), titled, empty)
     assert (model.views_total, model.views_seated) == (5, 2)
     assert model.excluded["29"] == [
-        "Схема «Фундаментная плита» без масок. Масштаб листа не подтверждён",
-        "Схема «Стены −2 этажа» без масок. Масштаб листа не подтверждён",
+        "Схема «Фундаментная плита» без контуров. Масштаб листа не подтверждён",
+        "Схема «Стены −2 этажа» без контуров. Масштаб листа не подтверждён",
     ]
-    assert model.excluded["2"] == ["Схема «Покрытие» без масок. Причину движок не записал"]
+    assert model.excluded["2"] == ["Схема «Покрытие» без контуров. Причина не записана"]
 
 
 def test_skipped_view_is_listed_and_counted() -> None:

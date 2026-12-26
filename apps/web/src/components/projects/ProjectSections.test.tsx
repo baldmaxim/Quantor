@@ -62,22 +62,26 @@ describe('разделы проекта', () => {
       '/projects/p1/workspace?revision=r1',
     );
     expect(await within(nav()).findByRole('link', { name: /^Замечания\s*3$/ })).toBeInTheDocument();
-    expect(within(nav()).getByRole('link', { name: 'Сводка' })).toHaveAttribute(
+    expect(within(nav()).getByRole('link', { name: 'Обзор' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(within(nav()).getByRole('link', { name: 'Выпуск' })).toHaveAttribute(
-      'href',
-      '/projects/p1/model',
-    );
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
   });
 
-  it('переданные пропсы сильнее: запросов нет', () => {
-    mount({ sheetsHref: '/sheet', openRemarks: 0 });
+  it('переданный адрес «Листов» сильнее: документы не запрашиваются', () => {
+    mount({ sheetsHref: '/sheet' });
     expect(within(nav()).getByRole('link', { name: 'Листы' })).toHaveAttribute('href', '/sheet');
-    expect(within(nav()).getByRole('link', { name: 'Замечания' })).toBeInTheDocument();
     expect(client.listProjectDocuments).not.toHaveBeenCalled();
-    expect(client.listCadProjectRemarks).not.toHaveBeenCalled();
+  });
+
+  it('незакрытых замечаний нет - числа нет', async () => {
+    vi.mocked(client.listCadProjectRemarks).mockReturnValue(
+      ok({ items: [], counts: { open: 0, fixed: 0, closed: 4 } }),
+    );
+    mount();
+    await within(nav()).findByRole('link', { name: 'Листы' });
+    expect(within(nav()).getByRole('link', { name: 'Замечания' })).toBeInTheDocument();
   });
 
   it('`sheetsHref={null}` - раздела «Листы» нет; без `current` ничего не подчёркнуто', () => {

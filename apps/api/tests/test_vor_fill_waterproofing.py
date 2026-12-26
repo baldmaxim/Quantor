@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any, get_args
@@ -24,6 +25,7 @@ from app.contracts.vor_fill import VorObjectRead
 from app.models import CadVorItem
 from app.services import cad_building3d, project_volumes, vor_fill, vor_suggest_rules
 from app.services import vor_fill_waterproofing as wet_service
+from app.services.cad_sheet_state import SheetState
 from app.services.cad_vor_import import normalize_text
 from tests.cad_waterproofing_api_support import Wet, accept, wet  # noqa: F401
 from tests.cad_waterproofing_support import (
@@ -254,6 +256,31 @@ def test_volumes_group_has_no_common_sum() -> None:
     assert empty.quantities == [] and "не посчитаны" in empty.unavailable
 
 
+def test_split_follows_the_sheet_and_floors_carry_the_area() -> None:
+    accepted = on(bath_sheet())
+    levels = ((2, "2 этаж"), (3, "3 этаж"))
+    typical = wet_service.WetObjects(
+        replace(source("План 2-3", 2), page_index=1, levels=levels), bath_sheet()
+    )
+    sheets = [accepted, typical]
+    parts = project_volumes.contributions([], [], [], wet=sheets, wet_templates=TEMPLATES)
+    states: dict[tuple[uuid.UUID, int], SheetState] = {
+        (accepted.source.revision_id, 0): "done",
+        (typical.source.revision_id, 1): "review",
+    }
+    (obj,) = project_volumes.with_object_split(
+        wet_service.build_wet_objects(sheets, TEMPLATES), parts, states
+    )
+    assert obj.split is not None
+    assert [q.value for q in obj.split.accepted] == [6.92]
+    assert [q.value for q in obj.split.review] == [13.84]
+    assert [[q.value for q in floor.quantities] for floor in obj.sources[1].floors] == [
+        [6.92],
+        [6.92],
+    ]
+    assert vor_fill.awaiting(obj)
+
+
 def test_ai_map_knows_the_kind() -> None:
     (obj,) = wet_service.build_wet_objects([on(bath_sheet())], [REQUIRED])
     packed = package_object(obj)
@@ -361,7 +388,9 @@ async def test_fill_links_and_export_take_accepted_rooms(wet: Wet) -> None:  # n
     file = await wet.api.get(exported.json()["download_url"])
     sheet = load_workbook(BytesIO(file.content))["Расчет"]
     (extra,) = [line for line in sheet.iter_rows(values_only=True) if line[1] == row["title"]]
-    assert extra[2] == "м2" and extra[4] == 6.92
+    # Помещение принято, а лист - нет: площадь на проверке и в колонку количества не идёт.
+    assert extra[2] == "м2" and extra[4] is None
+    assert "ещё 6,92 м² на проверке" in str(extra[6])
     assert str(extra[6]).startswith("неполно") and row["note"] in str(extra[6])
 
     suggested = await wet.api.get(f"{vor}/suggest", params={"group_key": row["group_key"]})

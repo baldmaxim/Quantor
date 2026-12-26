@@ -349,7 +349,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CALC_DECISION_INVALID: "Решение должно выбрать действующее утверждение этого факта",
     ErrorCode.CALC_CONFLICT_CLOSED: "Расхождения больше нет — решать нечего",
     ErrorCode.CALC_DOCUMENT_NOT_RECOGNIZED: (
-        "У ревизии нет распознанного текста: факты собираются только из распознанного пакета"
+        "У документа нет распознанного текста: факты собираются только из распознанного пакета"
     ),
     ErrorCode.CALC_RULE_KEY_TAKEN: "Правило с таким ключом уже есть",
     ErrorCode.CALC_RULE_CONTENT_INVALID: "Содержание правила не прошло проверку",
@@ -373,36 +373,35 @@ MESSAGES: dict[ErrorCode, str] = {
         "Решение возможно только по диапазону кратности узла и внутри этого диапазона"
     ),
     ErrorCode.CALC_REVISION_NOT_LATEST: (
-        "У документа есть более новая ревизия — собирайте факты из неё"
+        "У документа есть более новая версия файла — собирайте факты из неё"
     ),
     ErrorCode.GEOMETRY_INVALID: "Контур не годится для площади",
     ErrorCode.STORAGE_UNAVAILABLE: "Хранилище файлов недоступно",
     ErrorCode.DATABASE_UNAVAILABLE: "База данных недоступна",
     ErrorCode.DATABASE_REJECTED: "Внутренняя ошибка портала: база отклонила запрос",
-    ErrorCode.CONTENT_NOT_AVAILABLE: "Файл ревизии недоступен",
+    ErrorCode.CONTENT_NOT_AVAILABLE: "Эта версия файла недоступна в хранилище",
     ErrorCode.JOB_TRANSITION_INVALID: "Недопустимый переход состояния задания",
     ErrorCode.JOB_LEASE_LOST: "Исполнитель перестал отвечать, задание брошено",
     ErrorCode.JOB_TIMEOUT: "Задание не уложилось в отведённое время",
-    ErrorCode.CAD_INPUT_INVALID: "PDF не подходит для преобразования в CAD",
-    ErrorCode.CAD_PARAMS_INVALID: "Параметры преобразования в CAD вне контракта",
-    ErrorCode.CAD_JOB_SUPERSEDED: "Задание заменено новым: сменилась версия генератора",
-    ErrorCode.CAD_INPUT_LIMIT_EXCEEDED: "PDF превышает пределы преобразования в CAD",
-    ErrorCode.CAD_ENGINE_FAILED: "Движок CAD не выдал проверенный результат",
-    ErrorCode.CAD_ENGINE_UNAVAILABLE: "Движок CAD не установлен или не прошёл проверку",
-    ErrorCode.CAD_RESULT_NOT_READY: "Результат преобразования в CAD ещё не готов",
-    ErrorCode.CAD_REMARKS_BINDING_MISMATCH: "Замечания относятся к другому результату CAD",
+    ErrorCode.CAD_INPUT_INVALID: "PDF не подходит для расчёта",
+    ErrorCode.CAD_PARAMS_INVALID: "Параметры расчёта не приняты: проверьте выбор страниц",
+    ErrorCode.CAD_JOB_SUPERSEDED: "Задание заменено новым: обновились правила расчёта",
+    ErrorCode.CAD_INPUT_LIMIT_EXCEEDED: "PDF слишком большой для расчёта: выберите меньше страниц",
+    ErrorCode.CAD_ENGINE_FAILED: "Расчёт листа не дал проверенного результата",
+    ErrorCode.CAD_ENGINE_UNAVAILABLE: "Расчёт листов на сервере не настроен или не прошёл проверку",
+    ErrorCode.CAD_RESULT_NOT_READY: "Результат расчёта ещё не готов",
+    ErrorCode.CAD_REMARKS_BINDING_MISMATCH: "Замечания относятся к другому результату расчёта",
     ErrorCode.CAD_REMARK_TRANSITION_INVALID: "Действие не подходит к состоянию замечания",
     ErrorCode.CAD_REMARK_ASSIGNEE_INVALID: "Этого пользователя нельзя назначить исполнителем",
-    ErrorCode.CAD_CALIBRATION_REQUIRED: "Откалибруйте масштаб выбранных листов перед "
-    "преобразованием в CAD",
+    ErrorCode.CAD_CALIBRATION_REQUIRED: "Откалибруйте масштаб выбранных листов перед расчётом",
     ErrorCode.CAD_AUTO_SCALE_UNCONFIRMED: "Масштаб листа не подтверждён размерами чертежа — "
-    "откалибруйте лист вручную и преобразуйте заново",
+    "откалибруйте лист вручную и посчитайте заново",
     ErrorCode.CAD_OPEN_REMARKS: "Есть неисправленные замечания к этому результату",
     ErrorCode.CAD_ALREADY_DECIDED: "Решение по этому результату уже принято",
     ErrorCode.CAD_VIEW_NOT_APPROVED: "Вид не одобрен для построения трасс",
     ErrorCode.CAD_SHEET_IS_SECTION: "Лист - разрез: 3D этажа не строится",
     ErrorCode.CAD_ROUTES_NOT_ACCEPTED: "Трассы не приняты: DXF трасс недоступен",
-    ErrorCode.CAD_MEP_NOT_BUILT: "Генератор не построил трассы",
+    ErrorCode.CAD_MEP_NOT_BUILT: "Трассы не построены: расчёт не нашёл решения",
     ErrorCode.CAD_ALREADY_REVOKED: "Решение уже отозвано",
     ErrorCode.CAD_SITE_PIN_INVALID: "Точки не годятся для привязки корпуса к площадке",
     ErrorCode.CAD_ROUTES_ACCEPTED: "По этому одобрению приняты трассы: сначала отзовите принятие",
@@ -428,11 +427,11 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CAD_ZONES_BUSY: "Разметка зон уже идёт",
     ErrorCode.CAD_ROUTES_NOT_FOUND: "Для листа нет построенных трасс механики",
     ErrorCode.CAD_ROUTES3D_MISSING: "Трассы построены прежней версией: перестройте трассы",
-    ErrorCode.CAD_EOM_NOT_BUILT: "Генератор не построил ЭОМ и СС этажа",
+    ErrorCode.CAD_EOM_NOT_BUILT: "ЭОМ и СС этажа не построены: расчёт не нашёл решения",
     ErrorCode.CAD_EOM_NOT_FOUND: "Для листа нет построенных ЭОМ и СС",
     ErrorCode.MODEL_PACKAGE_INVALID: "Пакет модели не прошёл проверку",
     ErrorCode.MODEL_VERSION_STATE: "Версия модели в другом состоянии",
-    ErrorCode.MODEL_IFC_NOT_BUILT: "Генератор не построил модель из IFC",
+    ErrorCode.MODEL_IFC_NOT_BUILT: "Модель из IFC не построена",
     ErrorCode.MODEL_IFC_NOT_FOUND: "В проекте нет загруженных IFC",
     ErrorCode.CAD_VOR_PARSE_FAILED: "Файл не удалось разобрать как ВОР",
     ErrorCode.CAD_STYLE_PROFILE_VERSION_CONFLICT: (
@@ -442,7 +441,7 @@ MESSAGES: dict[ErrorCode, str] = {
         "Предпросмотр профиля ещё не готов или не дал профиля: принимать нечего"
     ),
     ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED: (
-        "Закреплённая версия движка CAD не понимает профиль оформления"
+        "Расчёт пока не читает такой профиль оформления: дождитесь обновления портала"
     ),
     ErrorCode.CAD_FINISH_TEMPLATE_NAME_TAKEN: "Шаблон отделки с таким названием уже есть в проекте",
     ErrorCode.CAD_ROOF_TEMPLATE_NAME_TAKEN: "Состав кровли с таким названием уже есть в проекте",
@@ -476,9 +475,11 @@ MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.TENDER_VERSION_EMPTY: "В версии нет документов — замораживать нечего",
     ErrorCode.TENDER_VERSION_REVISION_NO_HASH: (
-        "У ревизии нет хеша исходного файла — заморозить комплект с ней нельзя"
+        "У одного из файлов нет контрольной суммы — заморозить комплект с ним нельзя"
     ),
-    ErrorCode.TENDER_VERSION_REVISION_MISMATCH: "Ревизия не принадлежит этому документу",
+    ErrorCode.TENDER_VERSION_REVISION_MISMATCH: (
+        "Выбранная версия файла не принадлежит этому документу"
+    ),
     ErrorCode.TENDER_VERSION_NUMBER_MISMATCH: (
         "Номер тендера в HUBTender не совпадает с номером проекта"
     ),
@@ -492,7 +493,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.TENDER_FIT_TOO_LARGE: "Привязка к осям хуже допустимой: отклонение больше 500 мм",
     ErrorCode.TENDER_PROJECT_MISMATCH: "Пакет расчёта составлен для другого проекта",
     ErrorCode.CAD_MEP_ENGINE_DISABLED: (
-        "Трассы ВИС движка отключены: расчёты систем приходят из TENDER"
+        "Построение трасс ВИС в портале отключено: расчёты систем приходят из TENDER"
     ),
     ErrorCode.TENDER_IMPORT_NOT_FOUND: "Пакетный импорт не найден",
     ErrorCode.TENDER_IMPORT_ITEM_NOT_FOUND: "В пакетном импорте нет такой позиции",

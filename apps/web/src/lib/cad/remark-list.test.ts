@@ -2,8 +2,8 @@ import type { CadRemarkListItem } from '@quantor/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
+  REMARK_FILTERS,
   REMARK_STATE_ACTIONS,
-  defaultRemarkFilter,
   matchesRemarkFilter,
   matchesRemarkSearch,
   parseRemarkFilter,
@@ -32,19 +32,18 @@ describe('общий список замечаний', () => {
     });
   });
 
-  it('фильтры не пересекают «Открытые» и «Сверить»', () => {
-    expect(keys('open')).toEqual(['a']);
+  it('«Открытые» - всё незакрытое, «Сверить» - исправленные из них', () => {
+    expect(keys('open')).toEqual(['a', 'b']);
     expect(keys('mine')).toEqual(['a']);
     expect(keys('check')).toEqual(['b']);
     expect(keys('closed')).toEqual(['c']);
     expect(matchesRemarkFilter(open, 'mine', null)).toBe(false);
   });
 
-  it('фильтр по умолчанию: «Сверить», только если открытых нет', () => {
-    expect(defaultRemarkFilter({ open: 1, fixed: 3 })).toBe('open');
-    expect(defaultRemarkFilter({ open: 0, fixed: 3 })).toBe('check');
-    expect(defaultRemarkFilter({ open: 0, fixed: 0 })).toBe('open');
+  it('фильтр из адреса: прежний «Сверить» действует, чужое значение - нет', () => {
+    expect(REMARK_FILTERS.map(({ label }) => label)).toEqual(['Открытые', 'Мне', 'Закрытые']);
     expect(parseRemarkFilter('mine')).toBe('mine');
+    expect(parseRemarkFilter('check')).toBe('check');
     expect(parseRemarkFilter('чужое')).toBeNull();
   });
 

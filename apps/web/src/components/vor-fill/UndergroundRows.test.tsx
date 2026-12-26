@@ -3,14 +3,15 @@ import type {
   VorObjectRead,
   VorObjectSourceRead,
 } from '@quantor/api-client';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/queries', () => ({ useSheets: () => ({ data: undefined }) }));
 
-import { ProjectVolumesTable } from '@/components/projects/ProjectVolumesTable';
+import { OriginDetails } from '@/components/volumes/OriginDetails';
 import { vorItem } from '@/lib/cad/vor-fixtures';
 import { groupOnSheet, sheetHref, sheetKey } from '@/lib/vor-fill/sheet-links';
+import { volumeSections } from '@/lib/volumes/table-model';
 
 import { VorFillObjects } from './VorFillObjects';
 import { VorFillTable } from './VorFillTable';
@@ -67,7 +68,7 @@ describe('ссылки подземной части', () => {
 });
 
 describe('строки подземной части', () => {
-  it('«Объёмы»: название, примечание, источник', () => {
+  it('«Объёмы»: площадь принята, лист ведёт на страницу подземной части', () => {
     const group: ProjectVolumeGroupRead = {
       kind: 'underground',
       title: 'Гидроизоляция подземной части',
@@ -75,13 +76,31 @@ describe('строки подземной части', () => {
       incomplete: true,
       incomplete_reason: 'часть не проверена',
       unavailable: null,
-      objects: [wall],
+      objects: [
+        {
+          ...wall,
+          sources: [source({ state: 'done' })].map((item) => ({
+            ...item,
+            quantities: wall.quantities,
+          })),
+          split: {
+            accepted: wall.quantities,
+            accepted_incomplete: true,
+            review: [],
+            review_incomplete: false,
+          },
+        },
+      ],
     };
-    render(<ProjectVolumesTable projectId="p1" groups={[group]} />);
-    fireEvent.click(screen.getByRole('button', { name: /Гидроизоляция подземной части/ }));
-    expect(screen.getByText(wall.title)).toBeInTheDocument();
-    expect(screen.getByText(NOTE)).toBeInTheDocument();
-    expect(link('КР1 · лист 12')).toHaveAttribute('href', HREF);
+    const row = volumeSections({ groups: [group] }, null)[0]?.rows[0];
+    const entry = row?.entries[0];
+    if (!row || !entry) throw new Error('строки нет');
+    expect(row).toMatchObject({ title: wall.title, note: NOTE, unit: 'm2' });
+    expect(row.parts?.accepted).toMatchObject({ value: 63.75, incomplete: true });
+    expect(row.parts?.review).toEqual({ state: 'none' });
+    render(<OriginDetails projectId="p1" origin={{ row, entry }} />);
+    expect(screen.getByText('КР1 · лист 12')).toBeInTheDocument();
+    expect(link('Открыть на листе')).toHaveAttribute('href', HREF);
   });
 
   it('объекты ВОР: вид назван; строка без листов не падает', () => {

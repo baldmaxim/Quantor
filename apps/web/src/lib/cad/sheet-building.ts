@@ -43,6 +43,7 @@ export type ISheetBuildingWire = Pick<
   | 'omitted_zones'
   | 'omitted_beams'
   | 'omitted_capitals'
+  | 'split'
 >;
 
 /* ------------------------------------------------------------------ то, с чем работает страница */
@@ -114,6 +115,12 @@ export interface ISheetOmission {
   readonly withoutVolume: number;
 }
 
+/** Объёмы тома по решению человека о листах, м³. */
+export interface ISheetSplit {
+  readonly accepted: { readonly slabsM3: number | null; readonly verticalsM3: number | null };
+  readonly review: { readonly slabsM3: number | null; readonly verticalsM3: number | null };
+}
+
 export interface ISheetVolume {
   readonly revisionId: string;
   readonly note: string;
@@ -123,6 +130,8 @@ export interface ISheetVolume {
   readonly viewsSeated: number;
   readonly slabsM3: number;
   readonly verticalsM3: number;
+  /** Сервер не разделил объёмы - `null`. */
+  readonly split: ISheetSplit | null;
   /** Недостающий объём вертикалей, где он известен. */
   readonly gapM3: number;
   readonly storeys: readonly ISheetStorey[];
@@ -213,6 +222,18 @@ export const toSheetVolume = (wire: ISheetBuildingWire): ISheetVolume => {
     viewsSeated: wire.views_seated,
     slabsM3: wire.slabs_m3,
     verticalsM3: wire.verticals_m3,
+    split: wire.split
+      ? {
+          accepted: {
+            slabsM3: wire.split.slabs_accepted_m3,
+            verticalsM3: wire.split.verticals_accepted_m3,
+          },
+          review: {
+            slabsM3: wire.split.slabs_review_m3,
+            verticalsM3: wire.split.verticals_review_m3,
+          },
+        }
+      : null,
     gapM3: wire.volume_gap_m3,
     storeys,
     notBuilt: Object.entries(wire.excluded)
@@ -261,7 +282,7 @@ export const readSheetVolume = async (
   const wire = await requestSheetBuilding(projectId, source.revisionId, signal);
   // Реестр масок и модель обязаны быть об одной публикации: иначе причины отказов от другого разбора.
   if (wire.revision_id !== source.revisionId || wire.job_id !== source.jobId) {
-    const message = 'Маски тома изменились. Нажмите «Обновить».';
+    const message = 'Контуры тома изменились. Нажмите «Обновить».';
     throw Object.assign(new Error(message), { detail: { code: 'CAD_RESULT_NOT_READY', message } });
   }
   return toSheetVolume(wire);

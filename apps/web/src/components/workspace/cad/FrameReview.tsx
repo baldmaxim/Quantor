@@ -52,7 +52,7 @@ function holdMessage(reason: string) {
     case 'excluded':
       return 'Рамка попала в исключённую область.';
     case 'unsupported':
-      return 'Для этого вида обводка недоступна.';
+      return 'Для этого вида контуры построить нельзя.';
     default:
       return `Проверьте границы по PDF. Код причины: ${reason}.`;
   }
@@ -94,7 +94,7 @@ export function FrameReview({
       </div>
       {c.launch && (
         <Button compact className="whitespace-normal" onClick={c.launch}>
-          Запустить обводку замечаний листа
+          Построить контуры по замечаниям
         </Button>
       )}
       {c.refresh && (

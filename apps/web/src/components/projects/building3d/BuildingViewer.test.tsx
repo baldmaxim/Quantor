@@ -1,11 +1,14 @@
 import * as client from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { floorKey } from '@/lib/cad/building3d-geometry';
+import { sheetPlaces } from '@/lib/cad/sheet-places';
+import { testFloor, testFloors, testGroup, testSheet } from '@/lib/overview/test-floors';
 
 import { BuildingViewer, type IBuildingViewerSelection } from './BuildingViewer';
+import { BuildingChromeContext, type IBuildingChrome } from './shell/building-chrome';
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof client>()),
@@ -14,18 +17,20 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   readCadConstructions: vi.fn(),
 }));
 
-// WebGL в jsdom нет: холст и детальный вид - подставки.
+// WebGL в jsdom нет: холст и подробный вид - подставки.
 vi.mock('./BuildingViewerCanvas', () => ({
   BuildingViewerCanvas: ({
     selectedKey,
     allGroups,
     exploded,
+    measuring,
     onSelect,
     onOpenDetail,
   }: {
     selectedKey: string | null;
     allGroups: unknown[] | null;
     exploded: boolean;
+    measuring: boolean;
     onSelect: (key: string | null) => void;
     onOpenDetail: (key: string) => void;
   }) => (
@@ -34,6 +39,7 @@ vi.mock('./BuildingViewerCanvas', () => ({
       data-selected={selectedKey ?? ''}
       data-all={String(allGroups !== null)}
       data-exploded={String(exploded)}
+      data-measuring={String(measuring)}
     >
       <button type="button" onClick={() => onSelect(null)}>
         снять выбор этажа
@@ -62,6 +68,19 @@ const wall = {
     [1000, 200],
     [0, 200],
   ],
+};
+
+const EMPTY_CONSTRUCTIONS = {
+  constructions: [],
+  totals: [],
+  warnings: [],
+  summary: {
+    door_openings_without_host: 0,
+    height_missing_count: 0,
+    thickness_check_count: 0,
+    total_count: 1,
+    unaccounted_gap_openings: 0,
+  },
 };
 
 const floor = (
@@ -99,19 +118,43 @@ const floor = (
   ...patch,
 });
 
-const mount = (selection: IBuildingViewerSelection, onSelectionChange = vi.fn()) => {
+const CHROME: IBuildingChrome = {
+  places: new Map(),
+  progress: null,
+  onOpenSheet: null,
+  masksUnverified: false,
+  volumesHref: null,
+  picker: null,
+  menu: null,
+};
+
+const mount = (
+  selection: IBuildingViewerSelection,
+  onSelectionChange = vi.fn(),
+  chrome: Partial<IBuildingChrome> = {},
+  onOpenSheet = vi.fn(),
+) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <BuildingViewer
-        projectId="p1"
-        selection={selection}
-        onSelectionChange={onSelectionChange}
-        onOpenSheet={vi.fn()}
-      />
+      <BuildingChromeContext value={{ ...CHROME, ...chrome }}>
+        <BuildingViewer
+          projectId="p1"
+          selection={selection}
+          onSelectionChange={onSelectionChange}
+          onOpenSheet={onOpenSheet}
+        />
+      </BuildingChromeContext>
     </QueryClientProvider>,
   );
   return onSelectionChange;
+};
+
+/** Пункт «Настроить модель» лежит в меню «Ещё». */
+const openSetup = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ещё по зданию' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Настроить модель' }));
+  return screen.getByRole('region', { name: 'Настроить модель' });
 };
 
 const NOTHING: IBuildingViewerSelection = { group: null, floor: null, detail: false };
@@ -145,7 +188,7 @@ beforeEach(() => {
 describe('Просмотрщик объекта', () => {
   it('запрашивает здание со стенами; ничего не выбрано - подсказка', async () => {
     mount(NOTHING);
-    expect(await screen.findByText('Нажмите на этаж')).toBeInTheDocument();
+    expect(await screen.findByText('Нажмите на этаж на модели или в списке')).toBeInTheDocument();
     expect(client.readCadBuilding3D).toHaveBeenCalledWith(
       expect.objectContaining({ path: { project_id: 'p1' }, query: { walls: true } }),
     );
@@ -238,30 +281,119 @@ describe('Просмотрщик объекта', () => {
     );
     // Объёмы листа у копии не показываются: она в них не входит.
     expect(screen.queryByText('Конструкции листа ещё не посчитаны.')).toBeNull();
-    // В списке у копии светофор: три оси - жёлтый.
-    expect(screen.getByRole('img', { name: 'совмещение приблизительное' })).toBeInTheDocument();
+    // Светофор совмещения - в карточке: три оси - жёлтый. В списке его нет, пока этаж стоит на осях.
+    const grade = screen.getByRole('img', { name: 'совмещение приблизительное', hidden: true });
+    expect(screen.getByRole('region', { name: 'Этаж' })).toContainElement(grade);
   });
 
-  it('«Разнести этажи» переключает режим холста', async () => {
+  it('«Конструкции»: «Разнести этажи» переключает режим холста, замер собирает этажи обратно', async () => {
     mount(NOTHING);
     await screen.findByTestId('canvas');
-    const button = screen.getByRole('button', { name: 'Разнести этажи' });
+    fireEvent.click(screen.getByRole('button', { name: 'Конструкции' }));
+    const explode = screen.getByRole('checkbox', { name: 'Разнести этажи' });
     expect(screen.getByTestId('canvas')).toHaveAttribute('data-exploded', 'false');
-    fireEvent.click(button);
+    fireEvent.click(explode);
     expect(screen.getByTestId('canvas')).toHaveAttribute('data-exploded', 'true');
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Измерить' }));
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-exploded', 'false');
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-measuring', 'true');
+    expect(screen.getByText('Отметьте на модели две точки')).toBeInTheDocument();
+    expect(explode).toBeDisabled();
   });
 
-  it('двойной щелчок открывает детальный вид в адресе', async () => {
+  it('карточка этажа: состояние листа, отметка, количества сервера под «На проверке», одна главная кнопка', async () => {
+    vi.mocked(client.readCadConstructions).mockResolvedValue({
+      data: {
+        ...EMPTY_CONSTRUCTIONS,
+        totals: [
+          {
+            kind: 'floor_slab',
+            material: 'concrete',
+            thickness_mm: 200,
+            count: 1,
+            length_m: null,
+            wall_area_m2: null,
+            volume_m3: 106.8,
+          },
+        ],
+        summary: { ...EMPTY_CONSTRUCTIONS.summary, door_count: 32 },
+      },
+    } as never);
+    const open = vi.fn();
+    const places = sheetPlaces(testFloors([testGroup([testFloor(1, [testSheet(0, 'review')])])]));
+    mount({ ...NOTHING, floor: 'j1:0:0' }, vi.fn(), { places }, open);
+    const card = await screen.findByRole('region', { name: 'Этаж' });
+    const review = await within(card).findByRole('region', { name: 'На проверке' });
+    expect(review).toHaveTextContent('Плита 200 мм106,8 м³');
+    expect(review).toHaveTextContent('Двери32 шт.');
+    expect(within(card).getByRole('heading', { name: '1 этаж' })).toBeInTheDocument();
+    expect(within(card).getByText('Проверить')).toBeInTheDocument();
+    expect(within(card).getByText('Отметка 0,000')).toBeInTheDocument();
+    // Лист не принят - одна пометка на модели; значок есть только у этажа, чей лист нашёлся.
+    expect(screen.getByText('Не проверено человеком')).toBeInTheDocument();
+    const rail = screen.getByRole('list', { name: 'Этажи' });
+    expect(within(rail).getAllByRole('img', { name: 'Проверить' })).toHaveLength(3);
+    fireEvent.click(within(card).getByRole('button', { name: 'Открыть план этажа' }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ job_id: 'j1' }));
+  });
+
+  it('состояния листов не пришли - значков нет, количества не названы ни принятыми, ни на проверке', async () => {
+    mount({ ...NOTHING, floor: 'j1:0:0' });
+    await screen.findByTestId('canvas');
+    expect(screen.queryByText('Не проверено человеком')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Проверить' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'На проверке' })).toBeNull();
+  });
+
+  it('«Всё здание» снимает выбор; карточка здания - сколько листов принято и что проверить', async () => {
+    const change = mount({ ...NOTHING, floor: 'j1:0:0' });
+    await screen.findByTestId('canvas');
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Модель' })).getByRole('button', {
+        name: 'Всё здание',
+      }),
+    );
+    expect(change).toHaveBeenCalledWith(NOTHING);
+    cleanup();
+
+    const onOpenSheet = vi.fn();
+    const next = testSheet(4, 'review');
+    mount(NOTHING, vi.fn(), {
+      progress: { done: 7, total: 9, review: 2, next },
+      onOpenSheet,
+      volumesHref: '/projects/p1/vor',
+    });
+    expect(await screen.findByText('Принято листов: 7 из 9')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить, 2' }));
+    expect(onOpenSheet).toHaveBeenCalledWith(next);
+    expect(screen.getByRole('link', { name: 'Объёмы' })).toHaveAttribute(
+      'href',
+      '/projects/p1/vor',
+    );
+  });
+
+  it('«Скачать модель»: без выбора - подсказка, у этажа - DXF', async () => {
+    mount(NOTHING);
+    await screen.findByTestId('canvas');
+    fireEvent.click(screen.getByRole('button', { name: 'Скачать модель' }));
+    expect(screen.getByText(/Чтобы скачать этаж в DXF/)).toBeInTheDocument();
+    cleanup();
+    mount({ ...NOTHING, floor: 'j1:0:0' });
+    await screen.findByTestId('canvas');
+    fireEvent.click(screen.getByRole('button', { name: 'Скачать модель' }));
+    expect(await screen.findByRole('button', { name: 'Подготовить DXF' })).toBeInTheDocument();
+  });
+
+  it('двойной щелчок открывает подробный вид в адресе', async () => {
     const change = mount(NOTHING);
     fireEvent.click(await screen.findByRole('button', { name: 'двойной щелчок по этажу' }));
     expect(change).toHaveBeenCalledWith({ ...NOTHING, floor: 'j1:0:0', detail: true });
   });
 
-  it('детальный вид: этаж только для чтения, «К зданию» снимает режим', async () => {
+  it('подробный вид: этаж только для чтения, «К зданию» снимает режим', async () => {
     const change = mount({ ...NOTHING, floor: 'j1:0:0', detail: true });
     expect(await screen.findByTestId('floor3d')).toHaveAttribute('data-readonly', 'true');
-    expect(screen.queryByRole('button', { name: 'Разнести этажи' })).toBeNull();
+    expect(screen.queryByRole('toolbar', { name: 'Модель' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /К зданию/ }));
     expect(change).toHaveBeenCalledWith({ ...NOTHING, floor: 'j1:0:0', detail: false });
   });
@@ -385,17 +517,17 @@ describe('Просмотрщик объекта: весь объект', () => {
 
   it('режим «Весь объект»: холст получает группы, не поставленный корпус назван с причиной', async () => {
     mount({ ...NOTHING, group: 'all' });
-    expect(
-      await screen.findByText(/Полупрозрачные корпуса не поставлены на объект/),
-    ).toBeInTheDocument();
+    const note = await screen.findByText(/Полупрозрачные корпуса не поставлены на объект/);
     expect(screen.getByTestId('canvas')).toHaveAttribute('data-all', 'true');
     expect(screen.getByRole('list', { name: 'Этажи: К9 · С3' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Этажи: К2 · С1' })).toBeInTheDocument();
-    const lost = screen.getByRole('region', { name: 'К2 · С1' });
-    expect(lost).toHaveTextContent(
+    // Пометка на модели ведёт туда, где причина и ручная привязка.
+    fireEvent.click(note);
+    const setup = screen.getByRole('region', { name: 'Настроить модель' });
+    expect(within(setup).getByRole('region', { name: 'К2 · С1' })).toHaveTextContent(
       'Не поставлен на объект: нет общих осей с поставленными зданиями',
     );
-    expect(screen.getByRole('region', { name: 'К9 · С3' })).not.toHaveTextContent('Не поставлен');
+    expect(within(setup).queryByRole('region', { name: 'К9 · С3' })).toBeNull();
   });
 
   it('обычный режим: пометки нет, холст без групп', async () => {
@@ -406,10 +538,11 @@ describe('Просмотрщик объекта: весь объект', () => {
 
   it('замечания сборки: чего нет в 3D и служебные листы', async () => {
     mount({ ...NOTHING, group: 'all' });
-    expect(await screen.findByText('Замечания сборки: 1, служебных листов: 1')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Замечания сборки' })).toHaveTextContent(
+    expect(await screen.findByText('Не построено, 1')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Не построено' })).toHaveTextContent(
       'плана этажа нет в 3D',
     );
+    expect(screen.getByText('Служебные листы, 1: в здание не входят')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Служебные листы' })).toHaveTextContent(
       'по паспорту листа - разрез',
     );
@@ -451,7 +584,7 @@ describe('Просмотрщик объекта: весь объект', () => {
       },
     } as never);
     mount({ ...NOTHING, group: 'all' });
-    expect(await screen.findByText('Привязан вручную: невязка 3 мм')).toBeInTheDocument();
+    expect(await openSetup()).toHaveTextContent('Привязан вручную: невязка 3 мм');
     expect(screen.queryByText(/Полупрозрачные корпуса/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Снять привязку' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Привязать вручную' })).toBeNull();

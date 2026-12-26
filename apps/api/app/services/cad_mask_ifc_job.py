@@ -30,9 +30,9 @@ from app.storage.keys import cad_mask_ifc_key
 
 FILE_NAME: Final = "model-preliminary.ifc"
 EMPTY_MESSAGES: Final[dict[SheetFrame, str]] = {
-    "building": "Выгружать нечего: на сетке здания по маскам не построено ни одной плиты и "
+    "building": "Выгружать нечего: на сетке здания по контурам не построено ни одной плиты и "
     "вертикали с отметкой",
-    "volume": "Выгружать нечего: в своих осях тома по маскам не построено ни одной плиты и "
+    "volume": "Выгружать нечего: в своих осях тома по контурам не построено ни одной плиты и "
     "вертикали с отметкой",
 }
 _ACTIVE: Final = (JobStatus.QUEUED, JobStatus.RUNNING)

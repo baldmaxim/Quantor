@@ -182,7 +182,7 @@ def _notes(model: CadSheetBuildingRead, partial_frame: bool) -> list[str]:
     verticals = f"{model.verticals_m3:.1f}".replace(".", ",")
     scope = " всего тома, включая виды вне файла" if partial_frame else ""
     notes.append(
-        f"Объём по маскам{scope}: плиты {slabs} м³, вертикали {verticals} м³. Контуры повторённых "
+        f"Объём по контурам{scope}: плиты {slabs} м³, вертикали {verticals} м³. Контуры повторённых "
         "участков целые, поэтому объём тел в файле может быть больше."
     )
     notes.append(NOTE_NO_GRID)

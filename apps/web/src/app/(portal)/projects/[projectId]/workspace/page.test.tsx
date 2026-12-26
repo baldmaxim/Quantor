@@ -6,11 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Queries from '@/lib/queries';
 
 import { CadDraftsContext, useCadDraft } from '@/components/workspace/cad/cad-drafts';
-import {
-  EditModeToggle,
-  type IEditModeToggleProps,
-} from '@/components/workspace/cad/EditModeToggle';
+import type { IWorkspaceSheetApproval } from '@/components/workspace/cad/types';
 import { pipelineSheet } from '@/components/workspace/cad/pipeline-fixtures';
+import type { ISheetCardsProps } from '@/components/workspace/sheet/SheetCards';
 import { buildConstructionIndex, buildShapes } from '@/lib/cad/constructions';
 import { construction } from '@/lib/cad/constructions-fixtures';
 import { Camera } from '@/lib/viewer/camera';
@@ -30,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   pipelineSteps: [] as { readonly state: string }[],
   pipelinePending: false,
   pipelineError: false,
-  approval: null as null | { pending: boolean; reviewed: boolean },
+  approval: null as IWorkspaceSheetApproval | null,
   approvalPages: [] as number[],
   approvalMasks: [] as number[],
 }));
@@ -51,6 +49,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/session', () => ({
   useHasPermission: (name: string) => mocks.permissions.includes(name),
 }));
+vi.mock('@/components/shell/AccountMenu', () => ({ AccountMenu: () => null }));
 
 const idle = { mutate: vi.fn(), isPending: false };
 vi.mock('@/lib/queries', async (importOriginal) => ({
@@ -99,26 +98,45 @@ vi.mock('@/components/viewer/usePageGeometry', () => ({
   usePageGeometry: () => ({ width: 1000, height: 1000 }),
 }));
 vi.mock('@/components/viewer/DrawingViewport', () => ({
+  DEFAULT_LOOK: { mode: 'fill', thin: false, lens: false },
   DrawingViewport: () => <div data-testid="viewport" />,
 }));
 vi.mock('@/components/workspace/WorkspaceShell', () => ({
   WorkspaceShell: ({
-    tabs,
-    sheet,
-    toolbar,
+    header,
     left,
     center,
+    rightTitle,
     right,
-    status,
-  }: Record<'tabs' | 'sheet' | 'toolbar' | 'left' | 'center' | 'right' | 'status', ReactNode>) => (
+    onCloseRight,
+    footer,
+  }: Record<'header' | 'left' | 'center' | 'rightTitle' | 'right' | 'footer', ReactNode> & {
+    onCloseRight: () => void;
+  }) => (
     <div>
-      {tabs}
-      <div data-testid="slot-sheet">{sheet}</div>
-      {toolbar}
-      {left}
+      <div data-testid="slot-header">{header}</div>
+      <div data-testid="slot-left">{left}</div>
       <div data-testid="slot-center">{center}</div>
-      {right}
-      <div data-testid="slot-status">{status}</div>
+      <div data-testid="slot-right">
+        <button type="button" onClick={onCloseRight}>
+          Закрыть панель
+        </button>
+        <span data-testid="slot-right-title">{rightTitle}</span>
+        {right}
+      </div>
+      <div data-testid="slot-footer">{footer}</div>
+    </div>
+  ),
+}));
+vi.mock('@/components/workspace/sheet/SheetCards', () => ({
+  SheetCards: ({ placement, onFix, onRemark }: ISheetCardsProps) => (
+    <div data-testid={`cards-${placement}`}>
+      <button type="button" onClick={() => onFix('constructions')}>
+        Исправить выбранное
+      </button>
+      <button type="button" onClick={onRemark}>
+        Замечание к выбранному
+      </button>
     </div>
   ),
 }));
@@ -148,38 +166,10 @@ vi.mock('@/components/workspace/cad/useWorkspaceCadPipeline', () => ({
     zonesError: null,
   }),
 }));
-vi.mock('@/components/workspace/cad/WorkspacePipelineBadge', () => ({
-  WorkspacePipelineBadge: ({
-    canEdit,
-    acceptShown,
-  }: {
-    canEdit: boolean;
-    acceptShown: boolean;
-  }) => (
-    <>
-      <p>обработка: {canEdit ? 'запуски' : 'чтение'}</p>
-      <p>кнопка «Принять» рядом: {acceptShown ? 'да' : 'нет'}</p>
-    </>
-  ),
-}));
-vi.mock('@/components/workspace/cad/WorkspaceCadBar', () => ({
-  WorkspaceCadBar: ({
-    editMode,
-    approval,
-    lead,
-    actions,
-  }: {
-    editMode: IEditModeToggleProps | null;
-    approval: { canApprove?: boolean } | null;
-    lead: ReactNode;
-    actions: ReactNode;
-  }) => (
-    <div>
-      {lead}
-      {actions}
-      {editMode && <EditModeToggle {...editMode} />}
-      <p>одобрение: {approval?.canApprove ? 'есть' : 'нет'}</p>
-    </div>
+vi.mock('@/components/workspace/cad/WorkspaceCadPipeline', () => ({
+  openablePanels: () => [],
+  WorkspaceCadPipeline: ({ canEdit }: { canEdit: boolean }) => (
+    <p>обработка: {canEdit ? 'запуски' : 'чтение'}</p>
   ),
 }));
 
@@ -222,8 +212,10 @@ const CAD = {
     constructions: null,
     viewLoading: false,
     monolith: null as unknown,
+    convert: null,
+    constructionCard: null,
   },
-  bar: {} as object | null,
+  bar: null as object | null,
   left: null,
   painter: null,
   pageOpacity: 1,
@@ -232,7 +224,6 @@ const CAD = {
   floor3d: null,
   floor3dPending: null,
   viewParams: null,
-  openMask3d: null,
   monolithSheetsByPageIndex: new Map<number, { mask_status: string; has_masks: boolean }>(),
   monolithJobActive: false,
   constructionPicker: {
@@ -271,6 +262,9 @@ const mount = () => {
 const button = (name: string) => screen.getByRole('button', { name });
 const height = () => screen.queryByLabelText('Высота');
 const page = () => new URLSearchParams(mocks.url).get('page');
+const nextSheet = () => fireEvent.keyDown(document.body, { key: 'PageDown' });
+const openMenu = () => fireEvent.click(button('Меню листа'));
+const menuItem = (name: RegExp) => fireEvent.click(screen.getByRole('menuitem', { name }));
 const type = () => fireEvent.change(height() as Element, { target: { value: '3200' } });
 const click = (x: number, y: number) => {
   const viewport = screen.getByTestId('viewport');
@@ -279,7 +273,30 @@ const click = (x: number, y: number) => {
   fireEvent.pointerUp(viewport, at);
 };
 
-const UNREVIEWED = { pending: false, reviewed: false };
+const UNREVIEWED: IWorkspaceSheetApproval = {
+  pending: false,
+  reviewed: false,
+  nextLabel: 'лист 2',
+  block: null,
+  hasOpenRemarks: false,
+  error: null,
+  justApproved: null,
+  onApprove: vi.fn(),
+  onNext: vi.fn(),
+  onBack: vi.fn(),
+  onOpenRemarks: vi.fn(),
+};
+/** Построенный вид листа на экране. */
+const BAR = {
+  diagnostics: null,
+  views: [1],
+  view: 1,
+  onViewChange: vi.fn(),
+  onFit: vi.fn(),
+  notices: [],
+  loading: false,
+  geometryShown: true,
+};
 
 /** Узкий экран: `matches` меняется, как при повороте планшета. */
 const stubWidth = (initial: boolean) => {
@@ -305,7 +322,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const SHEET_PATHS: readonly (readonly [string, () => void])[] = [
-  ['стрелка «Следующий лист»', () => fireEvent.click(button('Следующий лист'))],
+  ['клавиша PageDown', () => nextSheet()],
+  ['строка списка', () => fireEvent.click(screen.getByRole('button', { name: /^Лист 2/ }))],
   ['вкладка листа', () => fireEvent.click(screen.getByRole('tab', { name: /Лист 2/ }))],
 ];
 
@@ -322,13 +340,13 @@ describe('рабочая область: несохранённое и прав�
     mocks.pipelinePending = false;
     mocks.pipelineError = false;
     CAD.side.view.remarks = null;
-    CAD.bar = {};
+    CAD.bar = BAR;
     CAD.monolithSheetsByPageIndex = new Map();
     useWorkspaceStore.setState({
       mode: 'cad',
       leftTab: 'documents',
       tool: 'pointer',
-      rightCollapsed: false,
+      rightCollapsed: true,
     });
   });
 
@@ -361,21 +379,25 @@ describe('рабочая область: несохранённое и прав�
     });
   });
 
-  it('«CAD» → «Исходник»: «Остаться» оставляет режим, «Не сохранять» переключает', () => {
+  it('«Измерить» при несохранённом: «Остаться» оставляет лист, «Не сохранять» начинает обмер', () => {
     mount();
     type();
-    fireEvent.click(screen.getByRole('radio', { name: 'Исходник' }));
+    // В правке обмера в полосе нет: сначала «Готово».
+    expect(screen.queryByRole('button', { name: 'Измерить' })).toBeNull();
+    fireEvent.click(button('Готово'));
     fireEvent.click(button('Остаться в правке'));
     expect(useWorkspaceStore.getState().mode).toBe('cad');
     expect(height()).toHaveValue('3200');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Исходник' }));
+    fireEvent.click(button('Готово'));
     fireEvent.click(button('Не сохранять'));
+    fireEvent.click(button('Измерить'));
     expect(useWorkspaceStore.getState().mode).toBe('sheets');
     expect(height()).toBeNull();
   });
 
   it('щелчок выбирает конструкцию, а при инструменте обмера только ставит точку', () => {
+    mocks.url = 'revision=r1&page=1';
     useWorkspaceStore.setState({ leftTab: 'takeoff' });
     mount();
     click(300, 494);
@@ -387,7 +409,7 @@ describe('рабочая область: несохранённое и прав�
     click(300, 494);
     expect(mocks.onPick).not.toHaveBeenCalled();
 
-    fireEvent.click(button('Панорама'));
+    fireEvent.keyDown(document.body, { code: 'KeyH' });
     click(300, 494);
     fireEvent.click(button('Выбор'));
     click(800, 800);
@@ -398,7 +420,7 @@ describe('рабочая область: несохранённое и прав�
     mocks.permissions = [];
     mount();
     type();
-    fireEvent.click(button('Следующий лист'));
+    nextSheet();
     expect(page()).toBe('2');
   });
 
@@ -408,33 +430,39 @@ describe('рабочая область: несохранённое и прав�
     mocks.permissions = [];
     useWorkspaceStore.setState({ mode: 'sheets', leftTab: 'takeoff', tool: 'scale' });
     mount();
-    for (const name of [...TOOLS, 'Масштаб', 'Новая строка']) {
+    for (const name of [...TOOLS, 'Новая строка']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
+    expect(screen.queryByRole('button', { name: /^Масштаб\./ })).toBeNull();
     expect(button('Выбор')).toBeInTheDocument();
     expect(screen.getByText('Строк обмера нет')).toBeInTheDocument();
   });
 
   it('с этими правами инструменты на месте', () => {
-    useWorkspaceStore.setState({ mode: 'sheets', leftTab: 'takeoff' });
+    mocks.url = 'revision=r1&page=1&screen=sheets';
     mount();
-    for (const name of [...TOOLS, 'Масштаб', 'Новая строка']) {
+    for (const name of [...TOOLS, 'Новая строка']) {
       expect(button(name)).toBeInTheDocument();
     }
+    expect(screen.getByRole('button', { name: /^Масштаб\./ })).toBeInTheDocument();
   });
 
   it.each([
-    [['document.upload'], 'есть', 'запуски'],
-    [[], 'нет', 'чтение'],
-  ])('права %o доходят до строки над чертежом и окна обработки', (permissions, approve, run) => {
+    [['document.upload'], 1, 'запуски'],
+    [[], 0, 'чтение'],
+  ])('права %o доходят до решения по листу и окна обработки', (permissions, approve, run) => {
     mocks.permissions = permissions;
+    mocks.url = 'revision=r1&page=1';
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'review' }));
     mount();
-    expect(screen.getByText(`одобрение: ${approve}`)).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Принять и дальше' })).toHaveLength(approve);
+    openMenu();
+    menuItem(/^Обработка листа/);
     expect(screen.getByText(`обработка: ${run}`)).toBeInTheDocument();
   });
 });
 
-describe('рабочая область: строка листа, разделы и ряд инструментов', () => {
+describe('рабочая область: строка листа, решение и полоса под чертежом', () => {
   const PLAIN = 'revision=r1&page=1';
 
   beforeEach(() => {
@@ -448,35 +476,39 @@ describe('рабочая область: строка листа, разделы
     mocks.pipelinePending = false;
     mocks.pipelineError = false;
     CAD.side.view.remarks = null;
-    CAD.bar = {};
+    CAD.bar = BAR;
     CAD.monolithSheetsByPageIndex = new Map();
     useWorkspaceStore.setState({
       mode: 'cad',
       leftTab: 'documents',
       tool: 'pointer',
-      rightCollapsed: false,
+      rightCollapsed: true,
     });
   });
 
   const heading = () => screen.getByRole('heading', { level: 1 });
 
-  it('название листа без «.pdf» у документа; на краю стрелка назад недоступна', () => {
+  it('название листа, под ним шифр без «.pdf»; за последний лист клавиша не уводит', () => {
     mount();
-    expect(heading()).toHaveTextContent('АР1.1, лист 1');
-    expect(heading()).not.toHaveTextContent(/pdf/i);
-    expect(button('Предыдущий лист')).toBeDisabled();
-    fireEvent.click(button('Следующий лист'));
+    expect(heading()).toHaveTextContent('Лист 1');
+    expect(slot('header').getByText('АР1.1')).toBeInTheDocument();
+    expect(slot('header').queryByText(/pdf/i)).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'PageUp' });
+    expect(page()).toBe('1');
+    nextSheet();
     expect(page()).toBe('2');
-    expect(heading()).toHaveTextContent('АР1.1, лист 2');
-    expect(button('Следующий лист')).toBeDisabled();
+    expect(heading()).toHaveTextContent('Лист 2');
+    nextSheet();
+    expect(page()).toBe('2');
   });
 
   it('состояние открытого листа и «проверено N из M» - из конвейера', () => {
     mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'review' }));
     mount();
-    expect(screen.getByText('Не проверен')).toBeInTheDocument();
-    expect(screen.getByText('проверено 0 из 1')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Не проверены' })).toHaveTextContent('Лист 1');
+    expect(slot('header').getByText('Проверить')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Проверить' })).toHaveTextContent('Лист 1');
+    openMenu();
+    expect(screen.getByText('Проверено 0 из 1')).toBeInTheDocument();
   });
 
   it('очередь приёмки одна: в неё идут все листы и строки КР', () => {
@@ -491,40 +523,86 @@ describe('рабочая область: строка листа, разделы
     mount();
     expect(mocks.approvalPages).toEqual([0, 1]);
     expect(mocks.approvalMasks).toEqual([1]);
-    expect(screen.getByText('проверено 0 из 2')).toBeInTheDocument();
+    openMenu();
+    expect(screen.getByText('Проверено 0 из 2')).toBeInTheDocument();
   });
 
-  it('раздел из шифра документа - пометкой в строке листа и в списке', () => {
+  it('раздел из шифра документа - пометкой в списке', () => {
     mount();
-    expect(slot('sheet').getByText('Раздел АР')).toBeInTheDocument();
-    expect(screen.getAllByText('АР')).toHaveLength(3);
+    expect(slot('left').getAllByText('АР')).toHaveLength(2);
   });
 
   it('раздел по имени документа не определился - пометки нет, даже при маске КР', () => {
     mocks.documentName = 'План этажа.pdf';
     CAD.monolithSheetsByPageIndex = new Map([[0, { mask_status: 'ready', has_masks: true }]]);
     mount();
-    expect(screen.queryByText(/^Раздел/)).toBeNull();
+    expect(slot('left').queryByText('КР')).toBeNull();
   });
 
-  const slot = (name: 'sheet' | 'center' | 'status') => within(screen.getByTestId(`slot-${name}`));
+  const slot = (name: 'header' | 'left' | 'center') => within(screen.getByTestId(`slot-${name}`));
 
-  it('решение и «Правка» - в строке листа, управление видом - в нижней строке, не над чертежом', () => {
+  it('решение - в строке листа, вид, обмер и правка - в полосе на чертеже', () => {
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'review' }));
     mount();
-    expect(slot('sheet').getByText('одобрение: есть')).toBeInTheDocument();
-    expect(slot('sheet').getByRole('button', { name: 'Правка' })).toBeInTheDocument();
-    expect(slot('sheet').getByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(slot('status').getByRole('group', { name: 'Вид чертежа' })).toBeInTheDocument();
-    expect(slot('center').queryByText(/одобрение:/)).toBeNull();
-    expect(slot('center').queryByRole('button', { name: 'Правка' })).toBeNull();
-    expect(slot('center').queryByRole('group', { name: 'Вид чертежа' })).toBeNull();
+    expect(slot('header').getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(slot('header').getByRole('button', { name: 'Принять и дальше' })).toBeInTheDocument();
+    const strip = within(slot('center').getByRole('group', { name: 'Вид чертежа' }));
+    for (const name of ['Уменьшить', 'Увеличить', 'Весь лист', 'Измерить', 'Исправить'])
+      expect(strip.getByRole('button', { name })).toBeInTheDocument();
+    expect(slot('center').queryByRole('button', { name: /Принять/ })).toBeNull();
   });
 
-  it('в режиме «Исходник» строка листа остаётся', () => {
-    useWorkspaceStore.setState({ mode: 'sheets' });
+  it('обмер: строка листа остаётся, решения и карточки в нём нет', () => {
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'review' }));
+    useWorkspaceStore.setState({ mode: 'sheets', leftTab: 'takeoff' });
     mount();
-    expect(heading()).toHaveTextContent('АР1.1, лист 1');
-    expect(screen.queryByText(/одобрение:/)).toBeNull();
+    expect(heading()).toHaveTextContent('Лист 1');
+    expect(screen.queryByRole('group', { name: 'Решение по листу' })).toBeNull();
+    expect(screen.queryByTestId('cards-float')).toBeNull();
+  });
+
+  it('«Исправить» открывает панель, «Готово» и крестик её закрывают', () => {
+    mount();
+    const closed = () => useWorkspaceStore.getState().rightCollapsed;
+    expect(closed()).toBe(true);
+    expect(screen.getByTestId('cards-float')).toBeInTheDocument();
+    fireEvent.click(button('Исправить'));
+    expect(closed()).toBe(false);
+    expect(screen.queryByTestId('cards-float')).toBeNull();
+    fireEvent.click(button('Готово'));
+    expect(closed()).toBe(true);
+    fireEvent.click(button('Исправить'));
+    fireEvent.click(button('Закрыть панель'));
+    expect(closed()).toBe(true);
+    expect(button('Исправить')).toBeInTheDocument();
+  });
+
+  it('с карточки: «Исправить» открывает раздел правки, «Замечание» - раздел без рамки', () => {
+    const onMarkingChange = vi.fn();
+    CAD.side.view.remarks = {
+      marking: false,
+      markDisabledReason: null,
+      draft: null,
+      onMarkingChange,
+    };
+    mocks.permissions = ['document.upload', 'cad.remark'];
+    mount();
+    fireEvent.click(button('Замечание к выбранному'));
+    expect(screen.getByText('раздел: remarks')).toBeInTheDocument();
+    expect(onMarkingChange).not.toHaveBeenCalled();
+    fireEvent.click(button('Закрыть панель'));
+    fireEvent.click(button('Исправить выбранное'));
+    expect(screen.getByText('раздел: constructions')).toBeInTheDocument();
+    expect(useWorkspaceStore.getState().rightCollapsed).toBe(false);
+  });
+
+  it('лист принят: главной кнопки нет, есть «Следующий лист»', () => {
+    mocks.approval = { ...UNREVIEWED, reviewed: true };
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'done' }));
+    mount();
+    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
+    fireEvent.click(button('Следующий лист'));
+    expect(UNREVIEWED.onNext).toHaveBeenCalledTimes(1);
   });
 
   it('полоса разделов проекта: «Листы» открыт и ведёт на тот же лист', () => {
@@ -547,27 +625,35 @@ describe('рабочая область: строка листа, разделы
   it('вкладки листов: открыт один - ряда нет', () => {
     mount();
     expect(screen.queryByRole('tab', { name: /Лист 1/ })).toBeNull();
-    fireEvent.click(button('Следующий лист'));
+    nextSheet();
+    expect(page()).toBe('2');
     expect(screen.queryByRole('tab', { name: /Лист 2/ })).toBeNull();
   });
 
-  it('ряд инструментов обмера в CAD скрыт, пока не открыты «Обмеры»; вид доступен всегда', () => {
+  it('инструменты обмера появляются по «Измерить» и уходят по «Готово»', () => {
     mount();
-    for (const name of ['Выбор', 'Площадь']) {
+    for (const name of ['Выбор', 'Площадь'])
       expect(screen.queryByRole('button', { name })).toBeNull();
-    }
-    const view = within(screen.getByRole('group', { name: 'Вид чертежа' }));
-    for (const name of ['Целиком', 'По ширине', 'Панорама', 'Масштаб']) {
-      expect(view.getByRole('button', { name })).toBeInTheDocument();
-    }
-    fireEvent.click(screen.getByRole('tab', { name: 'Обмеры' }));
+    expect(screen.queryByRole('tab', { name: 'Обмеры' })).toBeNull();
+    fireEvent.click(button('Измерить'));
     for (const name of ['Выбор', 'Площадь']) expect(button(name)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Обмеры' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(button('Готово'));
+    expect(screen.queryByRole('button', { name: 'Площадь' })).toBeNull();
+    expect(useWorkspaceStore.getState()).toMatchObject({ mode: 'cad', leftTab: 'documents' });
   });
 
-  it('в режиме «Исходник» ряд инструментов виден', () => {
-    useWorkspaceStore.setState({ mode: 'sheets' });
+  it('меню листа: по ширине, панорама и распознавание', () => {
     mount();
-    expect(button('Выбор')).toBeInTheDocument();
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: 'По ширине' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Панорама' }));
+    expect(button('Панорама')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Распознавание' }));
+    expect(screen.getByRole('tab', { name: 'Распознавание' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('«Замечание» открывает раздел, включает отметку и из 3D переводит в «Рядом»', () => {
@@ -580,7 +666,7 @@ describe('рабочая область: строка листа, разделы
       draft: null,
       onMarkingChange,
     };
-    CAD.bar = { floor3d: { mode: '3d', onModeChange } };
+    CAD.bar = { ...BAR, floor3d: { mode: '3d', onModeChange } };
     useWorkspaceStore.setState({ rightCollapsed: true });
     mount();
     fireEvent.click(button('Замечание'));
@@ -600,7 +686,7 @@ describe('рабочая область: строка листа, разделы
       draft: null,
       onMarkingChange,
     };
-    CAD.bar = { floor3d: { mode: '3d', onModeChange } };
+    CAD.bar = { ...BAR, floor3d: { mode: '3d', onModeChange } };
     mount();
     fireEvent.click(button('Отменить отметку'));
     expect(onMarkingChange).toHaveBeenCalledWith(false);
@@ -615,11 +701,11 @@ describe('рабочая область: строка листа, разделы
       onMarkingChange: vi.fn(),
     };
     mount();
-    expect(slot('sheet').getByText('одобрение: есть')).toBeInTheDocument();
+    expect(heading()).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Замечание' })).toBeNull();
   });
 
-  const STATUS_WORDS = /^(Не проверен|Не обработан|С ошибкой|Считается|Принят|Прежний прогон)$/;
+  const STATUS_WORDS = /^(Проверить|Не посчитан|Ошибка|Считается|Принят|Прежний расчёт)$/;
 
   it.each([
     ['грузится', true, false],
@@ -629,12 +715,12 @@ describe('рабочая область: строка листа, разделы
     mocks.pipelineError = failed;
     mount();
     expect(heading()).toBeInTheDocument();
-    expect(slot('sheet').queryByText(STATUS_WORDS)).toBeNull();
+    expect(slot('header').queryByText(STATUS_WORDS)).toBeNull();
   });
 
-  it('конвейер прочитан, листа в нём нет - «Не обработан»', () => {
+  it('конвейер прочитан, листа в нём нет - «Не посчитан»', () => {
     mount();
-    expect(slot('sheet').getByText('Не обработан')).toBeInTheDocument();
+    expect(slot('header').getByText('Не посчитан')).toBeInTheDocument();
   });
 
   const showRun = (shown: string) => {
@@ -642,27 +728,27 @@ describe('рабочая область: строка листа, разделы
     const row = { ...base, convert: base.convert && { ...base.convert, job_id: 'latest' } };
     mocks.pipelineSheets.push(row);
     mocks.pipelineSheet = row;
-    CAD.bar = { diagnostics: { job_id: shown }, view: 1 };
+    CAD.bar = { ...BAR, diagnostics: { job_id: shown } };
     mount();
   };
 
-  it('на экране не последний прогон листа - «Прежний прогон»', () => {
+  it('на экране не последний расчёт листа - пометка рядом с состоянием', () => {
     showRun('old');
-    expect(slot('sheet').getByText('Прежний прогон')).toBeInTheDocument();
-    expect(slot('sheet').queryByText('Не проверен')).toBeNull();
+    expect(slot('header').getByText('Прежний расчёт')).toBeInTheDocument();
+    expect(slot('header').getByText('Проверить')).toBeInTheDocument();
   });
 
   it('на экране последний прогон - состояние листа', () => {
     showRun('latest');
-    expect(slot('sheet').getByText('Не проверен')).toBeInTheDocument();
-    expect(screen.queryByText('Прежний прогон')).toBeNull();
+    expect(slot('header').getByText('Проверить')).toBeInTheDocument();
+    expect(screen.queryByText('Прежний расчёт')).toBeNull();
   });
 
-  it('в «Исходнике» прогона на экране нет - состояние листа', () => {
+  it('в обмере прогона на экране нет - состояние листа', () => {
     useWorkspaceStore.setState({ mode: 'sheets' });
     showRun('old');
-    expect(slot('sheet').getByText('Не проверен')).toBeInTheDocument();
-    expect(screen.queryByText('Прежний прогон')).toBeNull();
+    expect(slot('header').getByText('Проверить')).toBeInTheDocument();
+    expect(screen.queryByText('Прежний расчёт')).toBeNull();
   });
 
   const query = () => new URLSearchParams(mocks.url);
@@ -673,14 +759,14 @@ describe('рабочая область: строка листа, разделы
     expect(query().get('revision')).toBe('r1');
   });
 
-  it('смена режима пишется в адрес; в «Исходнике» `tab` убирается', () => {
+  it('обмер пишется в адрес, `tab` при этом убирается', () => {
     mocks.url = `${PLAIN}&screen=cad&tab=cad`;
     mount();
     expect(query().get('tab')).toBe('cad');
-    fireEvent.click(screen.getByRole('radio', { name: 'Исходник' }));
+    fireEvent.click(button('Измерить'));
     expect(query().get('screen')).toBe('sheets');
     expect(query().has('tab')).toBe(false);
-    fireEvent.click(screen.getByRole('radio', { name: 'CAD' }));
+    fireEvent.click(button('Готово'));
     expect(query().get('screen')).toBe('cad');
   });
 
@@ -709,12 +795,12 @@ describe('ссылка «Новое на листе»', () => {
     mocks.url = LINK;
     mocks.replace.mockReset().mockImplementation(goTo);
     CAD.side.view.remarks = mark;
-    CAD.bar = {};
+    CAD.bar = BAR;
     useWorkspaceStore.setState({
       mode: 'cad',
       leftTab: 'documents',
       compactPane: null,
-      rightCollapsed: false,
+      rightCollapsed: true,
     });
   });
   afterEach(() => {
@@ -735,7 +821,7 @@ describe('ссылка «Новое на листе»', () => {
     expect(mark.onMarkingChange).not.toHaveBeenCalled();
 
     act(() => useWorkspaceStore.getState().setCompactPane(null));
-    fireEvent.click(button('Следующий лист'));
+    nextSheet();
     expect(page()).toBe('2');
     resize(false);
     resize(true);
@@ -748,7 +834,7 @@ describe('ссылка «Новое на листе»', () => {
     mount();
     expect(pane()).toBeNull();
     expect(flag()).toBe('remark');
-    fireEvent.click(button('Следующий лист'));
+    nextSheet();
     expect(flag()).toBeNull();
     CAD.side.viewLoading = false;
     resize(false);
@@ -778,20 +864,24 @@ describe('ссылка «Новое на листе»', () => {
     expect(pane()).toBeNull();
   });
 
-  it('на широком признак только убирается', () => {
+  it('на широком открывает панель и убирает признак', () => {
     stubWidth(false);
     mount();
     expect(flag()).toBeNull();
-    expect(pane()).toBeNull();
+    expect(useWorkspaceStore.getState().rightCollapsed).toBe(false);
     expect(screen.getByText('раздел: remarks')).toBeInTheDocument();
   });
 
   it('лист с масками КР: открыта «Проверка», комментарии там', () => {
-    stubWidth(true);
+    const resize = stubWidth(true);
     CAD.side.monolith = { sheet: { has_masks: true }, review: {} };
     mount();
     expect(pane()).toBe('right');
     expect(screen.getByText('раздел: review')).toBeInTheDocument();
+    // На телефоне слово стоит один раз, на вкладке; широкой панели нужен заголовок.
+    expect(screen.getByTestId('slot-right-title')).toBeEmptyDOMElement();
+    resize(false);
+    expect(screen.getByTestId('slot-right-title')).toHaveTextContent('Проверка');
   });
 });
 
@@ -801,7 +891,7 @@ describe('луч над чертежом', () => {
     mocks.permissions = ['document.upload'];
     mocks.url = 'revision=r1&page=1&screen=cad';
     mocks.replace.mockReset().mockImplementation(goTo);
-    CAD.bar = {};
+    CAD.bar = BAR;
     useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
   });
   afterEach(() => {
@@ -813,58 +903,12 @@ describe('луч над чертежом', () => {
     mocks.pipelineSteps = [{ state: 'running' }];
     mount();
     expect(screen.getByTestId('scan-beam')).toBeInTheDocument();
-    fireEvent.click(button('Правка'));
+    fireEvent.click(button('Исправить'));
     expect(screen.queryByTestId('scan-beam')).toBeNull();
     cleanup();
     mocks.pipelineSteps = [{ state: 'queued' }, { state: 'done' }];
     mount();
     expect(screen.queryByTestId('scan-beam')).toBeNull();
-  });
-});
-
-describe('бейдж обработки: стоит ли рядом «Принять лист»', () => {
-  const beside = () => screen.getByText(/кнопка «Принять» рядом/).textContent?.split(': ')[1];
-
-  beforeEach(() => {
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    mocks.permissions = ['document.upload'];
-    mocks.url = 'revision=r1&page=1&screen=cad';
-    mocks.replace.mockReset().mockImplementation(goTo);
-    CAD.bar = {};
-    useWorkspaceStore.setState({ mode: 'cad', compactPane: null });
-  });
-  afterEach(() => useWorkspaceStore.setState({ mode: 'cad', compactPane: null }));
-
-  it('непроверенный вид, право есть - стоит; в «Правке» и в «Исходнике» - нет', () => {
-    mount();
-    expect(beside()).toBe('да');
-    fireEvent.click(button('Правка'));
-    expect(beside()).toBe('нет');
-    fireEvent.click(button('Готово'));
-    expect(beside()).toBe('да');
-    fireEvent.click(screen.getByRole('radio', { name: 'Исходник' }));
-    expect(beside()).toBe('нет');
-  });
-
-  it.each([
-    ['вид уже принят', () => void (mocks.approval = { pending: false, reviewed: true })],
-    ['решать нечего', () => void (mocks.approval = null)],
-    ['роль без права', () => void (mocks.permissions = [])],
-    ['строки листа нет', () => void (CAD.bar = null)],
-  ])('%s - не стоит', (_name, arrange) => {
-    arrange();
-    mount();
-    expect(beside()).toBe('нет');
-  });
-
-  it('на узком экране строки листа нет, пока открыта панель', () => {
-    stubWidth(true);
-    mount();
-    expect(beside()).toBe('да');
-    act(() => useWorkspaceStore.getState().openRight());
-    expect(beside()).toBe('нет');
-    act(() => useWorkspaceStore.getState().setCompactPane('left'));
-    expect(beside()).toBe('да');
   });
 });
 
@@ -876,7 +920,7 @@ describe('ссылка из ВОР: группа и раздел не перех
     HTMLElement.prototype.scrollIntoView = vi.fn();
     mocks.permissions = [];
     mocks.replace.mockReset().mockImplementation(goTo);
-    CAD.bar = {};
+    CAD.bar = BAR;
     useWorkspaceStore.setState({ mode: 'cad' });
   });
 
@@ -893,7 +937,7 @@ describe('ссылка из ВОР: группа и раздел не перех
   it('без `group` раздел в адресе остаётся', () => {
     mocks.url = START;
     mount();
-    fireEvent.click(button('Следующий лист'));
+    nextSheet();
     expect(page()).toBe('2');
     expect(params().get('side')).toBe('zones');
   });

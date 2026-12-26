@@ -1,35 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
-import { projectExtraLinks, projectSections } from './project-sections';
+import { projectMoreLinks, projectRoute, projectSections } from './project-sections';
 
-/** Разделы проекта по флагам: закрытый флагом раздел не показывается. */
+/** Разделы проекта и меню «Ещё» по флагам: закрытое флагом не показывается. */
 
 const SHEETS = '/projects/p1/workspace?page=2';
 const keys = (features: Record<string, boolean>, sheetsHref: string | null = SHEETS) =>
   projectSections('p1', features, sheetsHref).map((section) => section.key);
 
 describe('projectSections', () => {
-  it('без флагов остаются «Сводка» и «Листы»', () => {
+  it('без флагов остаются «Обзор» и «Листы»', () => {
     expect(keys({})).toEqual(['summary', 'sheets']);
   });
 
-  it('cad.export открывает «Здание», «Объёмы», «Подземную» и «Замечания», но не «Выпуск»', () => {
+  it('cad.export открывает «Здание», «Объёмы» и «Замечания»', () => {
     expect(keys({ 'cad.export': true })).toEqual([
       'summary',
       'sheets',
       'building',
       'volumes',
-      'underground',
       'remarks',
     ]);
   });
 
-  it('model.import открывает только «Выпуск»; выключенный флаг раздел не открывает', () => {
-    expect(keys({ 'model.import': true, 'cad.export': false })).toEqual([
-      'summary',
-      'sheets',
-      'release',
-    ]);
+  it('model.import раздела не добавляет: база для TENDER - в «Ещё»', () => {
+    expect(keys({ 'model.import': true, 'cad.export': false })).toEqual(['summary', 'sheets']);
   });
 
   it('нет адреса листа - раздела «Листы» нет', () => {
@@ -39,34 +34,64 @@ describe('projectSections', () => {
   it('все разделы: подписи и адреса', () => {
     const sections = projectSections('p1', { 'cad.export': true, 'model.import': true }, SHEETS);
     expect(sections.map((section) => [section.label, section.href])).toEqual([
-      ['Сводка', '/projects/p1'],
+      ['Обзор', '/projects/p1'],
       ['Листы', SHEETS],
       ['Здание', '/projects/p1/building3d'],
       ['Объёмы', '/projects/p1/vor'],
-      ['Подземная гидроизоляция', '/projects/p1/underground'],
       ['Замечания', '/projects/p1/remarks'],
-      ['Выпуск', '/projects/p1/model'],
     ]);
   });
 });
 
-describe('projectExtraLinks', () => {
-  const links = (features: Record<string, boolean>) =>
-    projectExtraLinks('p1', features).map((link) => [link.label, link.href]);
-  const FRAME = ['Каркас здания', '/projects/p1/frame'];
-  const VERSIONS = ['Версии тендера', '/projects/p1/versions'];
+const UNDERGROUND = ['Подземная гидроизоляция', '/projects/p1/underground'];
+const FRAME = ['Этажи и корпуса', '/projects/p1/frame'];
+const VERSIONS = ['Версии тендера', '/projects/p1/versions'];
 
-  it('без своих флагов ссылок нет: cad.export их не открывает', () => {
+describe('projectMoreLinks', () => {
+  const links = (features: Record<string, boolean>, canReadCalcs = true) =>
+    projectMoreLinks('p1', features, canReadCalcs).map((link) => [link.label, link.href]);
+
+  it('без флагов меню пустое, cad.export даёт подземную гидроизоляцию', () => {
     expect(links({})).toEqual([]);
-    expect(links({ 'cad.export': true, 'project.consistency': false })).toEqual([]);
+    expect(links({ 'cad.export': true, 'project.consistency': false })).toEqual([UNDERGROUND]);
   });
 
-  it('каждая ссылка открывается своим флагом', () => {
-    expect(links({ 'project.consistency': true })).toEqual([FRAME]);
-    expect(links({ 'tender.versions': true })).toEqual([VERSIONS]);
-    expect(links({ 'project.consistency': true, 'tender.versions': true })).toEqual([
+  it('каждый пункт открывается своим флагом', () => {
+    expect(links({ 'project.consistency': true })).toEqual([
       FRAME,
-      VERSIONS,
+      ['Сведения о листах', '/projects/p1/sheets'],
+      ['Вопросы к документации', '/projects/p1/doc-questions'],
+    ]);
+    expect(links({ 'tender.versions': true })).toEqual([VERSIONS]);
+    expect(links({ 'model.import': true })).toEqual([['База для TENDER', '/projects/p1/model']]);
+    expect(links({ 'tender.exchange': true })).toEqual([['Расчёты TENDER', '/projects/p1/calcs']]);
+  });
+
+  it('без права на расчёты пункт ведёт на вкладку токенов, как ссылка на обзоре', () => {
+    expect(links({ 'tender.exchange': true }, false)).toEqual([
+      ['Расчёты TENDER', '/projects/p1/calcs?tab=tokens'],
     ]);
   });
+});
+
+describe('projectRoute', () => {
+  it.each([
+    ['/projects/p1', 'summary'],
+    ['/projects/p1/', 'summary'],
+    ['/projects/p1/workspace', 'sheets'],
+    ['/projects/p1/building3d', 'building'],
+    ['/projects/p1/vor', 'volumes'],
+    ['/projects/p1/remarks', 'remarks'],
+    ['/projects/p1/sheets', null],
+    ['/projects/p1/model', null],
+  ])('%s - раздел %s', (pathname, section) => {
+    expect(projectRoute(pathname)).toEqual({ projectId: 'p1', section });
+  });
+
+  it.each([null, '/', '/projects', '/projects/new', '/settings', '/queue'])(
+    '%s - вне проекта',
+    (pathname) => {
+      expect(projectRoute(pathname)).toBeNull();
+    },
+  );
 });

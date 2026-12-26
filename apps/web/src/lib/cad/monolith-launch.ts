@@ -43,7 +43,7 @@ const warningsOf = (report: CadMonolithRevisionRead): readonly string[] => {
     KEEP_UNTIL_DONE,
     ...(mode === 'mask_snapshot'
       ? [
-          'Сейчас показан снимок, который загрузила команда CAD. Контуры, исправленные в нём вручную, не переносятся: весь том обводится заново по PDF.',
+          'Сейчас показан снимок, который загрузила команда Quantor. Контуры, исправленные в нём вручную, не переносятся: контуры всего тома строятся заново по PDF.',
           'Поэтажный расчёт плит из снимка относится к прежним контурам и перестанет показываться в «Здании». Если новый не соберётся, предварительных объёмов по тому не будет.',
         ]
       : [
@@ -77,7 +77,8 @@ const statusOf = (
       };
     }
     case 'succeeded':
-      return { status: 'done', statusText: 'Готово' };
+      // Успешное построение - норма: о нём говорят сами контуры и состояния листов.
+      return { status: 'done', statusText: null };
     default:
       return { status: 'none', statusText: null };
   }
@@ -96,10 +97,10 @@ export const monolithLaunch = (
   else if (report.approved_count > 0)
     blocked = `Принято листов: ${report.approved_count}. Принятые листы не перестраиваются: верните их на проверку`;
   else if (!report.current_generator_version)
-    blocked = 'Движок CAD для схем КР на сервере не настроен';
+    blocked = 'Построение контуров по схемам КР на сервере не настроено';
   const previous = report.published_job_id;
   return {
-    label: rebuild ? 'Построить CAD заново' : 'Построить CAD',
+    label: rebuild ? 'Построить контуры заново' : 'Построить контуры',
     rebuild,
     body: previous
       ? { stage_mode: 'auto_masks', previous_job_id: previous }

@@ -144,7 +144,7 @@ export const SheetPipelineStepper: FC<{ readonly steps: readonly IPipelineStep[]
 
   return (
     <div className="@container w-full cursor-pointer select-none">
-      <ol className="m-0 grid list-none grid-cols-6 gap-0 p-0" aria-label="Шаги конвейера">
+      <ol className="m-0 grid list-none grid-cols-6 gap-0 p-0" aria-label="Шаги расчёта">
         {track.map((step, index) => {
           const previous = index > 0 ? track[index - 1] : null;
           const prevDone =

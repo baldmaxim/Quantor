@@ -85,21 +85,11 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
     >
       <header className="flex shrink-0 flex-wrap items-center gap-[var(--s-4)] border-b border-border bg-surface-muted/35 px-[var(--s-6)] py-[var(--s-3)]">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-[var(--s-2)]">
-            <p className="m-0 text-micro font-semibold tracking-[0.06em] text-muted uppercase">
-              Обработка
-            </p>
-            {!document.include_in_calc && (
-              <StatusBadge tone="neutral" dot={false}>
-                Вне расчёта
-              </StatusBadge>
-            )}
-            {preparationNormal && showCad && geometry && (
-              <StatusBadge tone={geometry.tone} dot={false}>
-                {geometry.label}
-              </StatusBadge>
-            )}
-          </div>
+          {!document.include_in_calc && (
+            <StatusBadge tone="neutral" dot={false}>
+              Вне расчёта
+            </StatusBadge>
+          )}
           <h2 className="mt-0.5 text-sm font-semibold text-text [overflow-wrap:anywhere]">
             {document.display_name}
           </h2>
@@ -117,17 +107,17 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
           {openable ? (
             <ButtonLink
               href={`/projects/${projectId}/workspace?revision=${openable.id}`}
-              variant="primary"
-              aria-label={`Открыть ${document.display_name} в рабочей области`}
+              variant="default"
+              aria-label={`Открыть листы: ${document.display_name}`}
               transitionTypes={['nav-forward']}
             >
               Открыть
             </ButtonLink>
           ) : (
             <Button
-              variant="primary"
+              variant="default"
               disabled
-              title={state ? noTargetReason([state]) : 'Ревизии документа ещё загружаются'}
+              title={state ? noTargetReason([state]) : 'Версии файла ещё загружаются'}
             >
               Открыть
             </Button>
@@ -143,7 +133,13 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
             ) : (
               <div className="flex flex-col gap-[var(--s-3)]">
                 <div className="flex flex-wrap items-center gap-[var(--s-4)]">
-                  {geometry && <StatusBadge tone={geometry.tone}>{geometry.label}</StatusBadge>}
+                  {/* Подготовленные листы - норма: плашка только у подготовки и отказа. */}
+                  {geometry && latest?.geometry_status !== 'ready' && (
+                    <StatusBadge tone={geometry.tone}>{geometry.label}</StatusBadge>
+                  )}
+                  {preparationNormal && geometry && (
+                    <p className="m-0 text-sm text-muted">Листы можно открыть.</p>
+                  )}
                   {recognition && (
                     <StatusBadge tone={recognition.tone}>{recognition.label}</StatusBadge>
                   )}
@@ -165,7 +161,7 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
         )}
 
         {showCad && openable && (
-          <Section title="CAD">
+          <Section title="Расчёт листов">
             <DocumentCadPipeline
               projectId={projectId}
               revisionId={openable.id}

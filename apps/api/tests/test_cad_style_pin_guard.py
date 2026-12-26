@@ -191,7 +191,7 @@ async def test_worker_refuses_a_job_queued_before_the_pin_rollback(
         await db_session.commit()
         read = (await api.get(f"{base}/{job_id}")).json()
         assert read["status"] == "failed" and read["retryable"] is True
-        assert read["error_message"].endswith("Дождитесь обновления движка.")
+        assert read["error_message"].endswith("Дождитесь обновления портала.")
         assert cad_service.ENGINE_VERSION in read["error_message"]
         assert all(name in read["error_message"] for name in OPTIONAL)
         assert read["result_status"] == "failed"

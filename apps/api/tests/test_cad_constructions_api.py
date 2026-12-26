@@ -241,7 +241,7 @@ def test_params_hash_and_versions_come_from_pins(walls_tools: Path, tmp_path: Pa
     assert params.sha256 == cad_service.params_sha256(PARAMS)
     # Параметры в образе исполнителя другие, чем в пине, - понятная ошибка.
     (walls_tools / "params" / "v1.json").write_text(json.dumps({**PARAMS, "x": 1}), "utf-8")
-    with pytest.raises(Exception, match="не совпадает с пином"):
+    with pytest.raises(Exception, match="обновлён не полностью"):
         cad_walls_service.load_params(settings)
 
 
@@ -478,7 +478,7 @@ async def test_worker_passes_stored_zones_to_the_script(
         ("fail", "CAD_INPUT_INVALID", "PDF не открывается"),
         ("badsha", "CAD_ENGINE_FAILED", "не относится"),
         ("badschema", "CAD_ENGINE_FAILED", "не относится"),
-        ("extra", "CAD_ENGINE_FAILED", "состав out/"),
+        ("extra", "CAD_ENGINE_FAILED", "не тот набор файлов"),
     ],
 )
 async def test_worker_fails_on_bad_script_output_and_publishes_nothing(

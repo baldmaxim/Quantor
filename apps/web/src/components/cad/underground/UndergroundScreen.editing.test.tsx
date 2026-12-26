@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -33,15 +32,11 @@ vi.mock('@/lib/queries', async (importOriginal) => ({
   useProject: () => ({ data: { name: 'Объект' } }),
 }));
 vi.mock('@/components/shell/TopBar', () => ({
-  TopBar: ({ sections }: { sections: ReactNode }) => (
+  TopBar: () => (
     <header>
       <a href={mocks.links.projects}>Проекты</a>
-      {sections}
     </header>
   ),
-}));
-vi.mock('@/components/projects/ProjectSections', () => ({
-  ProjectSections: () => <a href={mocks.links.volumes}>Объёмы</a>,
 }));
 vi.mock('./useSheetNames', () => ({
   useSheetDocuments: () => [],
@@ -72,6 +67,10 @@ const open = async (ledger: Ledger) => {
   const tree = () => (
     <QueryClientProvider client={client}>
       <UndergroundScreen projectId="p1" />
+      {/* Нижняя полоса телефона: её ставит раскладка портала, вне экрана. */}
+      <nav>
+        <a href={mocks.links.volumes}>Объёмы</a>
+      </nav>
     </QueryClientProvider>
   );
   const view = render(tree());

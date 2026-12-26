@@ -226,7 +226,7 @@ describe('конвейер CAD документа: массовый запуск
     renderList('ar');
 
     expect(
-      await screen.findByText('Планов: 2 · запускались: 1 · без обработки: 1'),
+      await screen.findByText('Планов: 2 · запускались: 1 · без контуров: 1'),
     ).toBeInTheDocument();
     expect(screen.getByText('1 / 2 запускались')).toBeInTheDocument();
     const labels = screen
@@ -259,7 +259,7 @@ describe('конвейер CAD документа: массовый запуск
     ]);
     renderList('ar');
 
-    await screen.findByText('Планов: 4 · запускались: 3 · без обработки: 1');
+    await screen.findByText('Планов: 4 · запускались: 3 · без контуров: 1');
     expect(checkbox('1')).toBeEnabled();
     expect(checkbox('2')).toBeDisabled();
     expect(checkbox('3')).toBeDisabled();
@@ -271,12 +271,12 @@ describe('конвейер CAD документа: массовый запуск
     respond([sheet(0), sheet(1, { convert: stage() }), sheet(2)]);
     renderList('ar');
 
-    await screen.findByText('Планов: 3 · запускались: 1 · без обработки: 2');
-    const launch = screen.getByRole('button', { name: /^Построить CAD/ });
+    await screen.findByText('Планов: 3 · запускались: 1 · без контуров: 2');
+    const launch = screen.getByRole('button', { name: /^Построить контуры/ });
     expect(launch).toBeDisabled();
 
     await user.click(checkbox('1'));
-    expect(screen.getByRole('button', { name: 'Построить CAD (1)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Построить контуры (1)' })).toBeEnabled();
     expect(
       screen.getByRole<HTMLInputElement>('checkbox', { name: 'Выбрать все доступные' })
         .indeterminate,
@@ -285,7 +285,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(screen.queryByRole('list', { name: 'Шаги листа' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    expect(screen.getByRole('button', { name: 'Построить CAD (2)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Построить контуры (2)' })).toBeEnabled();
     expect(checkbox('2').checked).toBe(false);
   });
 
@@ -303,9 +303,9 @@ describe('конвейер CAD документа: массовый запуск
     });
     renderList('ar');
 
-    await screen.findByText('Планов: 3 · запускались: 1 · без обработки: 2');
+    await screen.findByText('Планов: 3 · запускались: 1 · без контуров: 2');
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить контуры (2)' }));
 
     await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(2));
     const bodies = mocks.createJob.mock.calls.map((call) => (call[0] as { body: unknown }).body);
@@ -341,16 +341,16 @@ describe('конвейер CAD документа: массовый запуск
     });
     renderList('ar');
 
-    await screen.findByText('Планов: 2 · запускались: 0 · без обработки: 2');
+    await screen.findByText('Планов: 2 · запускались: 0 · без контуров: 2');
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать все доступные' }));
-    await user.click(screen.getByRole('button', { name: 'Построить CAD (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Построить контуры (2)' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Листов с ошибкой: 1');
     expect(alert).toHaveTextContent('Лист 2:');
   });
 
-  it('быстрые фильтры-чипы фильтруют листы по состоянию (Все / Требуют запуска / Готовые / Ошибки)', async () => {
+  it('быстрые фильтры-чипы фильтруют листы по состоянию (Все / Требуют запуска / Приняты / Ошибка)', async () => {
     const user = userEvent.setup();
     const readyView: CadPipelineViewRead = {
       ...doneView,
@@ -372,18 +372,18 @@ describe('конвейер CAD документа: массовый запуск
     ]);
     renderList();
 
-    await screen.findByText('Планов: 3 · запускались: 2 · без обработки: 1');
+    await screen.findByText('Планов: 3 · запускались: 2 · без контуров: 1');
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
     // Число «готово» - подсчёт состояния сервера: в плашке и в фильтре одно и то же.
-    expect(screen.getByText('Готово: 1')).toBeInTheDocument();
-    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('1');
+    expect(screen.getByText('Приняты: 1')).toBeInTheDocument();
+    expect(within(filters).getByRole('button', { name: /Приняты/ })).toHaveTextContent('1');
 
-    await user.click(within(filters).getByRole('button', { name: /Ошибки/ }));
+    await user.click(within(filters).getByRole('button', { name: /Ошибка/ }));
     expect(screen.getByText('Лист 3')).toBeInTheDocument();
     expect(screen.queryByText('Лист 1')).not.toBeInTheDocument();
     expect(screen.queryByText('Лист 2')).not.toBeInTheDocument();
 
-    await user.click(within(filters).getByRole('button', { name: /Готовые/ }));
+    await user.click(within(filters).getByRole('button', { name: /Приняты/ }));
     expect(screen.getByText('Лист 2')).toBeInTheDocument();
     expect(screen.queryByText('Лист 3')).not.toBeInTheDocument();
 
@@ -448,33 +448,33 @@ describe('конвейер CAD документа: массовый запуск
     renderList();
 
     const firstTitle = await screen.findByText('Плита перекрытия 2 этажа');
-    expect(screen.getByText('Планов: 2 · запускались: 1 · без обработки: 1')).toBeInTheDocument();
+    expect(screen.getByText('Планов: 2 · запускались: 1 · без контуров: 1')).toBeInTheDocument();
     expect(screen.getByText('1 / 2 запускались')).toBeInTheDocument();
 
     const firstRow = firstTitle.closest('li') as HTMLElement;
-    expect(within(firstRow).getByText('Не проверен')).toBeInTheDocument();
+    expect(within(firstRow).getByText('Проверить')).toBeInTheDocument();
     expect(within(firstRow).getByText('плита 1862 м² · 22 кол · 2 ядра')).toBeInTheDocument();
     expect(within(firstRow).getByText('Масштаб: оси')).toBeInTheDocument();
     expect(within(firstRow).getByText('Отрисован')).toBeInTheDocument();
     // Лист уже отработан контуром монолита КР и не требует массового запуска CAD.
     expect(checkbox('1')).toBeDisabled();
 
-    const steps = within(firstRow).getByRole('list', { name: 'Шаги конвейера' });
+    const steps = within(firstRow).getByRole('list', { name: 'Шаги расчёта' });
     expect(within(steps).getByText('оси')).toBeInTheDocument();
     expect(within(steps).getByText('вектор')).toBeInTheDocument();
     expect(within(steps).getByText('контуры')).toBeInTheDocument();
 
     const secondRow = screen.getByText('Стены подвала').closest('li') as HTMLElement;
-    expect(within(secondRow).getByText('С ошибкой')).toBeInTheDocument();
+    expect(within(secondRow).getByText('Ошибка')).toBeInTheDocument();
     expect(within(secondRow).getByText('растр')).toBeInTheDocument();
     expect(within(secondRow).getByText('Не отрисован')).toBeInTheDocument();
     expect(within(secondRow).getByRole('button', { name: 'Контуры' })).toBeDisabled();
 
-    // Фильтры «Готовые», «Ошибки» и «Требуют запуска» учитывают статусы монолита.
+    // Фильтры «Приняты», «Ошибка» и «Требуют запуска» учитывают статусы монолита.
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
-    // `ready` - ждёт человека, в «Готовые» не входит.
-    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('0');
-    expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('1');
+    // `ready` - ждёт человека, в «Приняты» не входит.
+    expect(within(filters).getByRole('button', { name: /Приняты/ })).toHaveTextContent('0');
+    expect(within(filters).getByRole('button', { name: /Ошибка/ })).toHaveTextContent('1');
     expect(within(filters).getByRole('button', { name: /Требуют запуска/ })).toHaveTextContent('1');
 
     // Открытие встроенного предпросмотра Canvas2D по кнопке «Контуры».
@@ -542,12 +542,12 @@ describe('конвейер CAD документа: массовый запуск
 
     const rowOf = async (page: string) =>
       within((await screen.findByLabelText(`Выбрать лист ${page}`)).closest('li') as HTMLElement);
-    expect((await rowOf('1')).getByText('Не проверен')).toBeInTheDocument();
-    expect((await rowOf('2')).getByText('Готово')).toBeInTheDocument();
+    expect((await rowOf('1')).getByText('Проверить')).toBeInTheDocument();
+    expect((await rowOf('2')).getByText('Принят')).toBeInTheDocument();
     expect((await rowOf('3')).getByText('Принят')).toBeInTheDocument();
     const filters = screen.getByRole('group', { name: 'Фильтр листов по состоянию' });
-    expect(within(filters).getByRole('button', { name: /Готовые/ })).toHaveTextContent('2');
-    expect(within(filters).getByRole('button', { name: /Ошибки/ })).toHaveTextContent('0');
+    expect(within(filters).getByRole('button', { name: /Приняты/ })).toHaveTextContent('2');
+    expect(within(filters).getByRole('button', { name: /Ошибка/ })).toHaveTextContent('0');
   });
 
   it('раздел документа - пометкой у строки; не определился - пометки нет', async () => {
@@ -557,7 +557,7 @@ describe('конвейер CAD документа: массовый запуск
     expect(await screen.findByText('Раздел КР')).toBeInTheDocument();
     unmount();
     renderList(null);
-    expect(await screen.findByText('Не проверен')).toBeInTheDocument();
+    expect(await screen.findByText('Проверить')).toBeInTheDocument();
     expect(screen.queryByText(/^Раздел/)).toBeNull();
   });
 
@@ -624,6 +624,32 @@ describe('конвейер CAD документа: массовый запуск
     });
   });
 
+  it('строка листа: состояние одним словом, причины и пометки - строками под дорожкой', async () => {
+    const walls = stage({
+      job_type: 'cad_walls',
+      result_status: 'walls_ready',
+      quality_status: 'review',
+      quality_reasons: ['высота этажа не определена'],
+    });
+    respond([
+      sheet(0, {
+        convert: stage(),
+        views: [{ ...doneView, walls }],
+        state: 'review',
+        update: stage({ status: 'failed', result_status: null, error_code: 'CAD_ENGINE_FAILED' }),
+        stale: [{ stage: 'convert', view: null, was: '1', now: '2' }],
+      }),
+    ]);
+    renderList('ar');
+    expect(await screen.findAllByText('Проверить')).toHaveLength(1);
+    expect(screen.getByText(/^Нужно: /)).toBeInTheDocument();
+    expect(screen.getByText(/^на проверку: высота этажа не определена$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Новый расчёт не удался: .+ Показан прежний результат$/)).toHaveClass(
+      'text-danger',
+    );
+    expect(screen.getByText(/^Доступен пересчёт: /)).toHaveAttribute('title');
+  });
+
   it('пересчёт устаревших: сказано, что приёмку вида придётся сделать заново', async () => {
     const user = userEvent.setup();
     respond([
@@ -635,14 +661,14 @@ describe('конвейер CAD документа: массовый запуск
       }),
     ]);
     renderList('ar');
-    await user.click(await screen.findByRole('button', { name: 'Пересчитать устаревшие (1)' }));
+    await user.click(await screen.findByRole('button', { name: 'Пересчитать старые расчёты (1)' }));
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'а приёмку вида и трассы потребуется сделать заново',
     );
   });
 
   const launchBlock = async () =>
-    within(await screen.findByRole('region', { name: 'Построение CAD' }));
+    within(await screen.findByRole('region', { name: 'Построение контуров' }));
   const other = (block: Awaited<ReturnType<typeof launchBlock>>) =>
     block.getByText('Другой способ построения').closest('details') as HTMLDetailsElement;
 
@@ -653,10 +679,10 @@ describe('конвейер CAD документа: массовый запуск
     const details = other(block);
     expect(details.open).toBe(false);
     expect(details).not.toContainElement(
-      block.getByRole('button', { name: 'Построить CAD (0)', hidden: true }),
+      block.getByRole('button', { name: 'Построить контуры (0)', hidden: true }),
     );
     expect(await within(details).findByText('Построить по схемам КР')).toBeInTheDocument();
-    expect(block.getAllByText(/^Построить CAD/)).toHaveLength(1);
+    expect(block.getAllByText(/^Построить контуры/)).toHaveLength(1);
     expect(checkbox('1')).toBeEnabled();
   });
 
@@ -665,7 +691,7 @@ describe('конвейер CAD документа: массовый запуск
     mocks.createMonolithJob.mockResolvedValue({ data: { job_id: 'job-1', status: 'queued' } });
     renderList('kr');
     const block = await launchBlock();
-    const main = await block.findByRole('button', { name: 'Построить CAD' });
+    const main = await block.findByRole('button', { name: 'Построить контуры' });
     const details = other(block);
     expect(details.open).toBe(false);
     expect(details).not.toContainElement(main);
@@ -685,8 +711,8 @@ describe('конвейер CAD документа: массовый запуск
     respond([sheet(0)]);
     respondVolumes({});
     renderList('other');
-    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Как построить CAD' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Построить контуры' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Как построить контуры' })).toBeNull();
   });
 
   it.each([[null], ['other' as const]])(
@@ -694,13 +720,13 @@ describe('конвейер CAD документа: массовый запуск
     async (section) => {
       respond([sheet(0)]);
       renderList(section);
-      const choice = within(await screen.findByRole('group', { name: 'Как построить CAD' }));
+      const choice = within(await screen.findByRole('group', { name: 'Как построить контуры' }));
       expect(screen.queryByRole('button', { name: /^Построить/ })).toBeNull();
       expect(checkbox('1')).toBeDisabled();
       expect(choice.getByRole('button', { name: 'По схемам КР' })).toBeEnabled();
 
       await userEvent.click(choice.getByRole('button', { name: 'По планам АР' }));
-      expect(screen.getByRole('button', { name: 'Построить CAD (0)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Построить контуры (0)' })).toBeInTheDocument();
       expect(checkbox('1')).toBeEnabled();
       expect(mocks.createJob).not.toHaveBeenCalled();
       expect(mocks.createMonolithJob).not.toHaveBeenCalled();
@@ -711,7 +737,7 @@ describe('конвейер CAD документа: массовый запуск
     respond([sheet(0)]);
     mocks.monolithSheets.mockRejectedValue({ status: 404 });
     renderList(null);
-    expect(await screen.findByRole('group', { name: 'Как построить CAD' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Как построить контуры' })).toBeInTheDocument();
   });
 
   it('документ КР с устаревшими листами: фильтр и пересчёт на виду', async () => {
@@ -734,15 +760,15 @@ describe('конвейер CAD документа: массовый запуск
     renderList('kr');
     const block = await launchBlock();
     expect(other(block).open).toBe(true);
-    expect(block.getByRole('checkbox', { name: 'Только устаревшие' })).toBeInTheDocument();
-    expect(block.getByRole('button', { name: /Пересчитать устаревшие/ })).toBeInTheDocument();
+    expect(block.getByRole('checkbox', { name: 'Только старые расчёты' })).toBeInTheDocument();
+    expect(block.getByRole('button', { name: /Пересчитать старые расчёты/ })).toBeInTheDocument();
   });
 
   it('без раздела можно выбрать том КР', async () => {
     respond([sheet(0)]);
     renderList(null);
     await userEvent.click(await screen.findByRole('button', { name: 'По схемам КР' }));
-    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Построить контуры' })).toBeEnabled();
   });
 
   it('принятые листы: том не перестроить, причина - рядом с кнопкой', async () => {
@@ -750,7 +776,7 @@ describe('конвейер CAD документа: массовый запуск
     respondMonolith([makeMonolithSheet({ mask_status: 'approved' })]);
     renderList('kr');
     const block = await launchBlock();
-    expect(await block.findByRole('button', { name: 'Построить CAD заново' })).toBeDisabled();
+    expect(await block.findByRole('button', { name: 'Построить контуры заново' })).toBeDisabled();
     expect(block.getByText(/Принятые листы не перестраиваются/)).toBeInTheDocument();
   });
 

@@ -1,6 +1,6 @@
 import * as client from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Suspense, type ComponentType } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -8,10 +8,10 @@ import type * as queries from '@/lib/queries';
 
 import Building3dPage from './page';
 
-const url = vi.hoisted(() => ({ query: '' }));
+const url = vi.hoisted(() => ({ query: '', replace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: url.replace }),
   usePathname: () => '/projects/p1/building3d',
   useSearchParams: () => new URLSearchParams(url.query),
 }));
@@ -104,5 +104,45 @@ it('прежняя сборка есть - остаётся она', async () =>
 it('отчёт «АР и КР» - отдельный раздел: масок и стен здания он не запрашивает', async () => {
   await open('source=compare', {});
   expect(await screen.findByText('Отчёт АР и КР')).toBeVisible();
+  expect(screen.getByRole('link', { name: /Здание/ })).toBeVisible();
   expect(client.readCadBuildingMasks).not.toHaveBeenCalled();
+});
+
+const openMenu = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ещё по зданию' }));
+  return within(screen.getByRole('menu'));
+};
+
+it('прежние вкладки лежат в «Ещё»: модели, таблицы монолита, листы КР', async () => {
+  await open('source=masks&list=1', { preview: { floors: [], revision_id: 'а' } as never });
+  const menu = await openMenu();
+  expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+    'Модель по листам КР',
+    'Модель по листам АР',
+  ]);
+  fireEvent.click(menu.getByRole('menuitemradio', { name: 'Модель по листам АР' }));
+  expect(url.replace).toHaveBeenLastCalledWith('/projects/p1/building3d?source=sheets', {
+    scroll: false,
+  });
+  fireEvent.click(menu.getByRole('menuitem', { name: 'Таблицы монолита' }));
+  expect(url.replace).toHaveBeenLastCalledWith('/projects/p1/building3d?source=monolith', {
+    scroll: false,
+  });
+  fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'АР и КР' }));
+  expect(url.replace).toHaveBeenLastCalledWith('/projects/p1/building3d?source=compare', {
+    scroll: false,
+  });
+  fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Листы КР' }));
+  expect(url.replace).toHaveBeenLastCalledWith('/projects/p1/building3d?source=masks&list=1', {
+    scroll: false,
+  });
+});
+
+it('с экрана без модели назад ведёт на «Здание»', async () => {
+  await open('source=monolith', {});
+  expect(await screen.findByText('Таблицы монолита')).toBeVisible();
+  expect(screen.getByRole('link', { name: /Здание/ })).toHaveAttribute(
+    'href',
+    '/projects/p1/building3d',
+  );
 });

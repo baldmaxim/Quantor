@@ -48,13 +48,13 @@ const state = (patch: Partial<AiVorMapRead> = {}): AiVorMapRead => ({
   ...patch,
 });
 
-const mount = () => {
+const mount = (canEdit = true) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <VorFillAiMap projectId="p1" />
+      <VorFillAiMap projectId="p1" canEdit={canEdit} />
     </QueryClientProvider>,
   );
 };
@@ -150,6 +150,21 @@ describe('ИИ-сопоставление ВОР', () => {
       await screen.findByRole('button', { name: 'Предложить сопоставление (Claude)' }),
     );
     expect(client.startVorAiMap).toHaveBeenCalledTimes(1);
+  });
+
+  it('без права менять связи предложения только видны', async () => {
+    vi.mocked(client.readVorAiMap).mockReturnValue(ok(state()));
+    mount(false);
+    expect(await screen.findByText('Кладка 190 мм')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('связи ещё не прочитаны: принимать нельзя - запрос стёр бы прежние', async () => {
+    vi.mocked(client.readVorAiMap).mockReturnValue(ok(state()));
+    vi.mocked(client.listCadVorLinks).mockReturnValue(new Promise(() => undefined) as never);
+    mount();
+    const row = (await screen.findByText('Кладка 190 мм')).closest('li') as HTMLElement;
+    expect(within(row).getByRole('button', { name: 'Принять' })).toBeDisabled();
   });
 
   it('устаревший результат предложений не показывает', async () => {

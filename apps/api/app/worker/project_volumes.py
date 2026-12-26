@@ -49,13 +49,22 @@ async def _compute(
     built = await build_project_objects(
         session, storage, settings, _Tenant(project.workspace_id), project
     )
+    collected = built.collected
     volumes = project_volumes.build_volumes(
         computed_at=started,
         objects=built.objects,
-        sheets=built.collected.sheets,
+        sheets=collected.sheets,
         unavailable=built.unavailable,
         warnings=built.warnings,
-        skipped_sheets=built.collected.skipped,
+        skipped_sheets=collected.skipped,
+        parts=project_volumes.contributions(
+            collected.sheets,
+            collected.finishes,
+            collected.roofs,
+            wet=collected.wet,
+            wet_templates=collected.wet_templates,
+            underground=collected.underground,
+        ),
     )
     await project_volumes.save(storage, project, volumes, inputs)
     return volumes.sheets_counted

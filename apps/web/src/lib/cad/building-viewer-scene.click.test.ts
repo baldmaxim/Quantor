@@ -171,4 +171,22 @@ describe('просмотрщик объекта: щелчок по этажу', 
     click();
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it('замер: щелчки ставят точки, а не выбирают этаж; выключили - подписи нет', () => {
+    const chip = host.querySelector<HTMLElement>('[role="status"]');
+    viewer.setMeasuring(true);
+    click();
+    expect(chip).not.toBeVisible();
+    // Мимо здания точки нет: замер ждёт вторую.
+    click(2, 2);
+    expect(chip).not.toBeVisible();
+    click(440, 300);
+    expect(chip).toBeVisible();
+    expect(chip).toHaveTextContent(/^\d[\d\s]* мм/);
+    expect(onSelect).not.toHaveBeenCalled();
+    viewer.setMeasuring(false);
+    expect(chip).not.toBeVisible();
+    click();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(FLOOR_KEY);
+  });
 });

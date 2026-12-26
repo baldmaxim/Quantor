@@ -8,8 +8,7 @@ import { useWorkspaceStore } from '@/store/workspace';
 import { ConstructionCard } from './ConstructionCard';
 import type { IWorkspaceCadConstructionCard } from './types';
 
-/** Форма параметров есть только в «Правке»: её тесты идут в этом режиме. */
-const mount = (patch: Partial<IWorkspaceCadConstructionCard> = {}, editing = true) => {
+const mount = (patch: Partial<IWorkspaceCadConstructionCard> = {}) => {
   const handlers = {
     onClose: vi.fn(),
     onSave: vi.fn(),
@@ -18,7 +17,6 @@ const mount = (patch: Partial<IWorkspaceCadConstructionCard> = {}, editing = tru
   };
   render(
     <ConstructionCard
-      editing={editing}
       construction={construction({ id: 'a' })}
       place={null}
       doors={2}
@@ -47,76 +45,6 @@ describe('ConstructionCard: содержимое', () => {
     mount();
     expect(screen.getByText('Не проверено')).toBeInTheDocument();
     expect(screen.queryByText('Принято')).toBeNull();
-  });
-
-  it('«Замечание» есть, только когда его можно оставить', () => {
-    mount();
-    expect(screen.queryByRole('button', { name: 'Замечание' })).toBeNull();
-    cleanup();
-    const onRemark = vi.fn();
-    render(
-      <ConstructionCard
-        construction={construction({ id: 'a' })}
-        place={[1, 2, 3, 4]}
-        doors={0}
-        groupCount={1}
-        saving={false}
-        error={null}
-        onClose={vi.fn()}
-        onSave={vi.fn()}
-        onBulk={vi.fn()}
-        onAccept={vi.fn()}
-        onRemark={onRemark}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Замечание' }));
-    expect(onRemark).toHaveBeenCalledTimes(1);
-  });
-
-  it('замечание уже начато: кнопка недоступна и сказано почему', () => {
-    const onRemark = vi.fn();
-    render(
-      <ConstructionCard
-        construction={construction({ id: 'a' })}
-        place={[1, 2, 3, 4]}
-        doors={0}
-        groupCount={1}
-        saving={false}
-        error={null}
-        onClose={vi.fn()}
-        onSave={vi.fn()}
-        onBulk={vi.fn()}
-        onAccept={vi.fn()}
-        onRemark={onRemark}
-        remarkStarted
-      />,
-    );
-    const button = screen.getByRole('button', { name: 'Замечание' });
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
-    expect(onRemark).not.toHaveBeenCalled();
-    expect(
-      screen.getByText('Сначала сохраните или отмените начатое замечание.'),
-    ).toBeInTheDocument();
-  });
-
-  it('пояснения о начатом замечании нет, когда самой кнопки нет', () => {
-    render(
-      <ConstructionCard
-        construction={construction({ id: 'a' })}
-        place={null}
-        doors={0}
-        groupCount={1}
-        saving={false}
-        error={null}
-        onClose={vi.fn()}
-        onSave={vi.fn()}
-        onBulk={vi.fn()}
-        onAccept={vi.fn()}
-        remarkStarted
-      />,
-    );
-    expect(screen.queryByText(/начатое замечание/)).toBeNull();
   });
 
   it('расчёт: величины с единицами, источник высоты, двери', () => {
@@ -286,7 +214,6 @@ describe('ConstructionCard: чужой Esc и черновик', () => {
     const handlers = { onClose: vi.fn(), onSave: vi.fn(), onBulk: vi.fn(), onAccept: vi.fn() };
     const card = (suspended: boolean) => (
       <ConstructionCard
-        editing
         construction={construction({ id: 'a' })}
         place={null}
         doors={0}
@@ -490,7 +417,6 @@ describe('ConstructionCard: закрытие крестиком', () => {
     render(
       <div>
         <ConstructionCard
-          editing
           construction={construction({ id: 'a' })}
           place={null}
           doors={0}

@@ -138,14 +138,14 @@ export const MONOLITH_LAYERS: readonly IMonolithLayerStyle[] = [
   },
   {
     key: 'vertical',
-    label: 'Вертикали',
+    label: 'Стены и колонны',
     fill: 'rgba(105, 127, 145, 0.70)',
     stroke: '#1f4e73',
     swatch: '#697f91',
   },
   {
     key: 'vertical_review',
-    label: 'Вертикали на проверку',
+    label: 'Стены и колонны на проверку',
     fill: 'rgba(105, 127, 145, 0.25)',
     stroke: '#b45309',
     swatch: '#b45309',

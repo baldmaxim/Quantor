@@ -5,16 +5,9 @@ import { Suspense, useState, ViewTransition } from 'react';
 
 import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog';
 import { TenderHubDialog } from '@/components/projects/TenderHubDialog';
-import { ProjectsTable } from '@/components/projects/ProjectsTable';
+import { ProjectsGrid, ProjectsGridSkeleton } from '@/components/projects/ProjectsGrid';
 import { TopBar } from '@/components/shell/TopBar';
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  SearchInput,
-  SegmentedControl,
-  SkeletonRows,
-} from '@/components/ui';
+import { Button, EmptyState, ErrorState, SearchInput, SegmentedControl } from '@/components/ui';
 import { DOCUMENTS_FORMS, PROJECTS_FORMS, countOf } from '@/lib/format';
 import { useFeatures, useProjects, type ProjectsParams } from '@/lib/queries';
 
@@ -46,43 +39,30 @@ const ProjectsPage = () => {
 
   return (
     <>
-      <TopBar
-        crumbs={[{ label: 'Проекты' }]}
-        // Счётчик показывается только при полученных данных: «0 проектов» на экране
-        // ошибки утверждало бы, что проектов нет, хотя их просто не удалось прочитать.
-        summary={data ? summaryLine(data.total, documentTotal(data.items)) : null}
-        actions={
-          <>
-            <SearchInput
-              label="Поиск по названию"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onClear={() => setSearch('')}
-              // Минимальная ширина, а не min-w-0: иначе поле сжимается до «Поиск по»,
-              // вместо того чтобы отправить сортировку на вторую строку.
-              className="min-w-[200px] flex-1 md:w-[240px] md:flex-none"
-            />
-            <SortToggle value={sort} onChange={setSort} />
-          </>
-        }
-      />
+      <TopBar title="Проекты" />
 
-      <main className="min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] md:py-[var(--s-7)]">
-        <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-[var(--s-6)]">
-          {/* Заголовок и счётчик живут в шапке — здесь остаётся только действие.
-              На телефоне кнопка во всю ширину: это главное действие экрана, и
-              промахнуться по нему не должно быть можно. Счётчик дублируется тут же,
-              потому что в узкую шапку он не помещается. */}
-          <header className="flex flex-col gap-[var(--s-4)] sm:flex-row sm:items-center">
-            <p className="text-sm text-muted sm:hidden">
-              {isPending ? ' ' : summaryLine(data?.total ?? 0, documentTotal(data?.items))}
+      <main className="touch-scope min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] xl:py-[48px]">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--s-6)] md:gap-[var(--s-7)]">
+          <header className="flex flex-col gap-[var(--s-5)] lg:flex-row lg:items-center lg:justify-between">
+            {/* Счётчик только при полученных данных: «0 проектов» на экране ошибки утверждало бы, что
+                проектов нет, хотя их просто не удалось прочитать. */}
+            <p className="m-0 min-h-[28px] flex-none text-lg font-semibold">
+              {data ? summaryLine(data.total, documentTotal(data.items)) : null}
             </p>
-            <div className="flex flex-col gap-[var(--s-4)] sm:ml-auto sm:flex-row">
-              {/* Кнопка появляется, только когда на сервере есть ключ: предлагать
-                  источник, из которого ничего не прочитать, — пустое обещание. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-[var(--s-4)]">
+              <SearchInput
+                label="Поиск по названию"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onClear={() => setSearch('')}
+                className="min-w-[200px] flex-1 max-lg:[&_input]:h-[44px] lg:w-[240px] lg:flex-none"
+              />
+              <SortToggle value={sort} onChange={setSort} />
+              {/* Кнопка появляется, только когда на сервере есть ключ: предлагать источник, из
+                  которого ничего не прочитать, — пустое обещание. */}
               {features['integrations.tenderhub'] === true && (
                 <Button
-                  className="w-full justify-center sm:w-auto"
+                  className="justify-center max-sm:w-full"
                   onClick={() => router.push('/projects?tenderhub=1')}
                 >
                   Из TenderHUB
@@ -90,7 +70,7 @@ const ProjectsPage = () => {
               )}
               <Button
                 variant="primary"
-                className="w-full justify-center sm:w-auto"
+                className="justify-center max-sm:w-full"
                 onClick={() => router.push('/projects?create=1')}
               >
                 + Создать проект
@@ -98,11 +78,7 @@ const ProjectsPage = () => {
             </div>
           </header>
 
-          {isPending && (
-            <div className="overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-surface">
-              <SkeletonRows rows={6} />
-            </div>
-          )}
+          {isPending && <ProjectsGridSkeleton />}
 
           {isError && (
             <ErrorState
@@ -124,18 +100,11 @@ const ProjectsPage = () => {
                   ? 'Попробуйте изменить запрос — поиск идёт по названию проекта.'
                   : 'Создайте проект и загрузите распознанный пакет или PDF проектной документации.'
               }
-              action={
-                search ? undefined : (
-                  <Button variant="primary" onClick={() => router.push('/projects?create=1')}>
-                    Создать проект
-                  </Button>
-                )
-              }
             />
           )}
 
           {!isPending && !isError && data && data.items.length > 0 && (
-            <ProjectsTable projects={data.items} />
+            <ProjectsGrid projects={data.items} />
           )}
         </div>
       </main>

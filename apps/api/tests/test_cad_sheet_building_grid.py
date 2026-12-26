@@ -11,14 +11,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad_project_context import CadProjectCoordinationContext
+from app.contracts.cad_slab_preview import CadSheetBuildingRead
 from app.contracts.tender_exchange import ObjectBaseCoordination
 from app.models import Project, Sheet, TenderBaseRelease, Workspace
+from app.services import cad_sheet_building
 from app.services import projects as projects_service
 from app.services.cad_mask_import import publish
+from app.services.cad_sheet_building import assemble
 from tests.conftest import DEV_WORKSPACE_ID, FakeObjectStorage, make_context
 from tests.test_cad_monolith_api import FLAG_OFF, FLAG_ON, _seed_revision
 from tests.test_cad_monolith_refresh import _auto_volume, _settings
@@ -257,7 +261,7 @@ async def test_route_is_closed_without_flag_login_and_workspace(
         )
         response = await client.get(url)
         assert response.status_code == 409
-        assert "авторазбор" in response.text
+        assert "нет сведений об отметках" in response.text
     foreign = make_context(platform_admin=False, workspace_id=second_workspace.id)
     async with build_api(foreign, settings=FLAG_ON) as client:
         assert (await client.get(url)).status_code == 404
@@ -293,10 +297,11 @@ async def test_route_reads_the_volume_and_the_grid_of_its_project(
     fake_storage: FakeObjectStorage,
     monolith_tools: Path,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = _settings(monolith_tools, tmp_path)
     async with build_api(make_context(), settings=settings) as api:
-        project_id, _, job = await _auto_volume(
+        project_id, base, job = await _auto_volume(
             db_session, fake_storage, api, settings, monolith_tools
         )
         url = _url(project_id, job.payload["revision_id"])
@@ -311,6 +316,21 @@ async def test_route_reads_the_volume_and_the_grid_of_its_project(
         assert (body["revision_id"], body["job_id"]) == (job.payload["revision_id"], str(job.id))
         assert body["accepted"] is False and body["views_seated"] == 0
         assert (await api.get(_url(project_id, uuid.uuid4()))).status_code == 404
+
+        # Приёмка листа доходит до сборки сразу, без пересборки масок.
+        seen: list[set[int]] = []
+
+        def spy(*args: Any, **kwargs: Any) -> CadSheetBuildingRead:
+            seen.append(set(kwargs["approved"]))
+            return assemble(*args, **kwargs)
+
+        monkeypatch.setattr(cad_sheet_building, "assemble", spy)
+        assert (await api.get(url)).status_code == 200
+        sheet = (await api.get(f"{base}/sheets")).json()["sheets"][0]
+        accept = {"mask_status": "approved", "expected_updated_at": sheet["updated_at"]}
+        assert (await api.patch(f"{base}/sheets/1", json=accept)).status_code == 200
+        assert (await api.get(url)).status_code == 200
+        assert seen == [set(), {1}]
 
         # Чужой проект того же пространства: ни его сетки, ни своего тома под его именем.
         other: Project = await projects_service.create_project(

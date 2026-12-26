@@ -4,6 +4,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { pipelineSheet } from '@/components/workspace/cad/pipeline-fixtures';
+import { sheetNameOf } from '@/components/workspace/sheet-frame/sheet-names';
+import { sheetGroupOf } from '@/components/workspace/SheetList';
+import { sheetTitle } from '@/lib/overview/floor-groups';
+import { SHEET_STATUS } from '@/lib/sheet-status';
 
 import { CadPipelineSheetRow } from './CadPipelineSheetRow';
 
@@ -24,7 +28,7 @@ const KR: CadMonolithSheetRead = {
   updated_at: '2026-12-07T10:00:00Z',
 };
 
-const openRow = (monolith: CadMonolithSheetRead | null) => {
+const openRow = (monolith: CadMonolithSheetRead | null, volumeRunning = false) => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ul>
@@ -34,6 +38,7 @@ const openRow = (monolith: CadMonolithSheetRead | null) => {
           position={3}
           sheet={pipelineSheet({ state: 'idle', convert: null, views: [] })}
           monolith={monolith}
+          volumeRunning={volumeRunning}
           selected={false}
           selectable
           onSelectedChange={vi.fn()}
@@ -57,5 +62,35 @@ describe('CadPipelineSheetRow: раскрытая строка', () => {
     openRow(null);
     expect(screen.getByRole('list', { name: 'Шаги листа' })).toBeInTheDocument();
     expect(screen.queryByText(/Лист КР строится/)).not.toBeInTheDocument();
+  });
+});
+
+describe('CadPipelineSheetRow: лист тома КР назван так же, как в списке листов и на «Обзоре»', () => {
+  it.each([
+    ['approved', true, false, 'Принят'],
+    ['ready', true, false, 'Проверить'],
+    ['needs_review', true, true, 'Проверить'],
+    ['failed', false, true, 'Ошибка'],
+    ['pending', false, true, 'Считается'],
+    ['pending', false, false, 'Не посчитан'],
+  ] as const)('%s, контуры: %s, том считается: %s - «%s»', (status, hasMasks, running, word) => {
+    openRow({ ...KR, mask_status: status, has_masks: hasMasks }, running);
+    expect(screen.getByText(word)).toBeInTheDocument();
+    const group = sheetGroupOf({
+      id: 's1',
+      index: 1,
+      label: null,
+      state: null,
+      monolith: { status, hasMasks, volumeRunning: running },
+    });
+    expect(SHEET_STATUS[group].label).toBe(word);
+  });
+
+  it('штампа нет: имя - из строки КР', () => {
+    openRow(KR);
+    const title = 'Плита перекрытия';
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(sheetNameOf({ index: 1, label: null, title }).short).toBe(title);
+    expect(sheetTitle({ title, page_index: 1 })).toBe(title);
   });
 });

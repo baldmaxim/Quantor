@@ -723,8 +723,8 @@ def test_fields_beyond_the_pin_are_refused_by_name(
     assert caught.value.code is ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED
     assert caught.value.status_code == 409
     assert caught.value.detail == (
-        f"Закреплённая версия движка CAD {cad_service.ENGINE_VERSION} не понимает поля профиля "
-        f"оформления: {', '.join(refused)}. Дождитесь обновления движка."
+        f"Расчёт (версия {cad_service.ENGINE_VERSION}) пока не читает поля профиля оформления: "
+        f"{', '.join(refused)}. Дождитесь обновления портала."
     )
 
 

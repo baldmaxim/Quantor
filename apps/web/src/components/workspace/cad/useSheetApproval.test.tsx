@@ -233,7 +233,7 @@ describe('useSheetApproval', () => {
   });
 
   it.each<[string, Partial<IWorkspaceCadMonolith>]>([
-    ['Идёт построение CAD', { jobActive: true }],
+    ['Контуры строятся', { jobActive: true }],
     ['Контуров на листе нет', { masks: null }],
     ['недоступны', { masksError: 'сеть' }],
     ['загружаются', { masksLoading: true }],

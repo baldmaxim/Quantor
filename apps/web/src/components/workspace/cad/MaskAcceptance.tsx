@@ -180,8 +180,8 @@ export function MaskAcceptance({
               <>
                 <strong>Проверка по PDF · {reviewSteps.length} шага</strong>
                 <p>
-                  Сначала сверьте оси. Затем проверьте плиты, стены и лестницы. Ищите и то, что
-                  обводка пропустила.
+                  Сначала сверьте оси. Затем проверьте плиты, стены и лестницы. Ищите и то, чего на
+                  контурах нет.
                 </p>
                 <Button
                   variant="primary"
@@ -218,8 +218,8 @@ export function MaskAcceptance({
                     {current.layers.includes('vertical_review') &&
                       layerCounts.vertical_review > 0 && (
                         <p>
-                          Вертикали за сеткой осей: {layerCounts.vertical_review}. Оранжевый пунктир
-                          отмечает возможные стены и колонны. Сверьте их с PDF.
+                          Стены и колонны за сеткой осей: {layerCounts.vertical_review}. Оранжевый
+                          пунктир отмечает возможные стены и колонны. Сверьте их с PDF.
                         </p>
                       )}
                     {current.layers.includes('review') && review.stairsHref && (
@@ -247,7 +247,7 @@ export function MaskAcceptance({
                 ) : (
                   <>
                     <p>
-                      Сверьте лист целиком. Приёмка обводки не утверждает пробную 3D-модель и
+                      Сверьте лист целиком. Приёмка контуров не утверждает пробную 3D-модель и
                       объёмы.
                     </p>
                     {open.length > 0 && (
@@ -286,7 +286,7 @@ export function MaskAcceptance({
                     disabled={busy || (draft && sourcePreview)}
                     onClick={() => onVisibleChange(!visible)}
                   >
-                    {visible ? 'Только PDF' : 'Вернуть обводку'}
+                    {visible ? 'Только PDF' : 'Вернуть контуры'}
                   </Button>
                 </div>
                 {ready && review.frameArea ? (

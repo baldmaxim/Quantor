@@ -5,8 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { useSyncExternalStore } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as accountMenu from '@/components/shell/AccountMenu';
 import type * as queries from '@/lib/queries';
 import { remarkItem } from '@/lib/cad/remark-test-data';
+import { testFloor, testFloors, testGroup, testSheet } from '@/lib/overview/test-floors';
 
 import { RemarksScreen } from './RemarksScreen';
 
@@ -18,6 +20,7 @@ const api = vi.hoisted(() => ({
   exportCadProjectRemarks: vi.fn(),
   readCadSummary: vi.fn(),
   readCadPipeline: vi.fn(),
+  readCadFloorStates: vi.fn(),
   listRevisionSheets: vi.fn(),
 }));
 
@@ -27,6 +30,7 @@ const state = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   canRemark: true,
   cad: true,
+  consistency: false,
   compact: true,
   replaced: [] as string[],
 }));
@@ -88,7 +92,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof queries>()),
   useMeta: () => ({ isSuccess: true }),
-  useFeatures: () => ({ 'cad.export': state.cad }),
+  useFeatures: () => ({ 'cad.export': state.cad, 'project.consistency': state.consistency }),
   useProject: () => ({ data: { name: 'Объект' } }),
   useSheets: () => ({ isPending: false, data: { items: [{ page_index: 4 }] } }),
   useProjectDocuments: () => ({
@@ -111,7 +115,15 @@ vi.mock('@/lib/session', () => ({
   useSession: () => ({ data: { user: { id: 'u-me' } } }),
 }));
 
-vi.mock('@/components/ui/ThemeToggle', () => ({ ThemeToggle: () => null }));
+vi.mock('@/components/shell/AccountMenu', async (importOriginal) => ({
+  ...(await importOriginal<typeof accountMenu>()),
+  AccountMenu: () => null,
+}));
+
+// Таблица вопросов проверяется у себя; здесь - что вкладка её открывает.
+vi.mock('./RemarkQuestions', () => ({
+  RemarkQuestions: ({ projectId }: { projectId: string }) => <p>вопросы: {projectId}</p>,
+}));
 
 const OPEN = remarkItem({
   remark_key: 'open',
@@ -166,6 +178,7 @@ beforeEach(() => {
   state.pushed = [];
   state.canRemark = true;
   state.cad = true;
+  state.consistency = false;
   state.compact = true;
   state.replaced = [];
   api.listCadProjectRemarks.mockResolvedValue(listOf([OPEN, FIXED, CLOSED]));
@@ -189,6 +202,7 @@ beforeEach(() => {
       ],
     },
   });
+  api.readCadFloorStates.mockRejectedValue(new Error('нет ответа'));
   api.listRevisionSheets.mockResolvedValue({ data: { items: [{ page_index: 4 }] } });
 });
 
@@ -202,15 +216,21 @@ describe('страница «Замечания»', () => {
         within(filters)
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Открытые 1', 'Мне 1', 'Сверить 1', 'Закрытые 1']),
+      ).toEqual(['Открытые 2', 'Мне 1', 'Закрытые 1']),
     );
     expect(screen.getByText('Открытое замечание')).toBeInTheDocument();
-    expect(screen.queryByText('Исправленное замечание')).toBeNull();
+    expect(screen.getByText('Исправленное замечание')).toBeInTheDocument();
+    expect(screen.queryByText('Закрытое замечание')).toBeNull();
     expect(screen.getByText('Ответов: 2')).toBeInTheDocument();
     expect(state.pushed).toEqual([]);
 
-    await user.click(within(filters).getByRole('button', { name: 'Сверить 1' }));
+    await user.click(screen.getByRole('button', { name: 'Исправлено, сверьте: 1' }));
     expect(state.pushed).toEqual(['/projects/p1/remarks?filter=check']);
+    expect(screen.queryByText('Открытое замечание')).toBeNull();
+    expect(within(filters).getByRole('button', { name: 'Открытые 2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await user.click(screen.getByRole('button', { name: /Исправленное замечание/ }));
     expect(state.pushed.at(-1)).toBe('/projects/p1/remarks?filter=check&remark=r1%3Afixed');
     await user.click(screen.getByRole('button', { name: 'К списку' }));
@@ -268,14 +288,58 @@ describe('страница «Замечания»', () => {
     expect(state.replaced).toEqual([]);
   });
 
-  it('открытых нет, есть что сверить - по умолчанию «Сверить»', async () => {
+  it('открытых нет, есть что сверить - исправленные видны сразу', async () => {
     api.listCadProjectRemarks.mockResolvedValue(listOf([FIXED, CLOSED]));
     mount();
     expect(await screen.findByText('Исправленное замечание')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Сверить 1' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Открытые 1' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  });
+
+  it('этаж листа известен - назван он, иначе документ и лист', async () => {
+    const other = { ...OPEN, remark_key: 'other', page_index: 7, sheet_label: 'Лист 8' };
+    api.listCadProjectRemarks.mockResolvedValue(listOf([OPEN, other]));
+    api.readCadFloorStates.mockResolvedValue({
+      data: testFloors([testGroup([testFloor(16, [testSheet(4, 'done')])])]),
+    });
+    mount();
+    expect(await screen.findByText('16 этаж')).toBeInTheDocument();
+    expect(screen.getByText('АР1.1, Лист 8')).toBeInTheDocument();
+    expect(screen.queryByText('АР1.1, Лист 5')).toBeNull();
+  });
+
+  it('телефон: у открытой карточки главная кнопка одна, фокус - на возврате к списку', async () => {
+    mount();
+    const { card } = await openCard('Открытое замечание');
+    expect(screen.getByRole('button', { name: 'К списку' })).toHaveFocus();
+    expect(within(card).getByRole('button', { name: 'Исправлено' })).toHaveClass('bg-accent');
+    expect(screen.getByRole('button', { name: 'Новое на листе' })).not.toHaveClass('bg-accent');
+  });
+
+  it('вопросы к документации - вкладка раздела, только с флагом', async () => {
+    const view = mount();
+    expect(await screen.findByText('Открытое замечание')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Что показать' })).toBeNull();
+    view.unmount();
+
+    state.consistency = true;
+    state.url = 'tab=questions';
+    state.compact = false;
+    mount();
+    const tabs = screen.getByRole('navigation', { name: 'Что показать' });
+    expect(within(tabs).getByRole('link', { name: 'Вопросы к документации' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(tabs).getByRole('link', { name: 'Замечания' })).toHaveAttribute(
+      'href',
+      '/projects/p1/remarks',
+    );
+    expect(screen.getByText('вопросы: p1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Новое на листе' })).toBeNull();
+    expect(state.replaced).toEqual([]);
   });
 
   it('поиск с крестиком', async () => {
@@ -283,7 +347,7 @@ describe('страница «Замечания»', () => {
     const user = userEvent.setup();
     const field = await screen.findByRole('searchbox', { name: 'Поиск замечаний' });
     await user.type(field, 'лестница');
-    expect(screen.getByText('По этому фильтру замечаний нет.')).toBeInTheDocument();
+    expect(screen.getByText('По этому фильтру замечаний нет')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Очистить: Поиск замечаний' }));
     expect(screen.getByText('Открытое замечание')).toBeInTheDocument();
   });
@@ -312,7 +376,7 @@ describe('страница «Замечания»', () => {
     const card = await screen.findByRole('article', { name: 'Замечание' });
     const user = userEvent.setup();
     expect(within(card).queryByRole('button', { name: 'Исправлено' })).toBeNull();
-    expect(within(card).getByRole('link', { name: 'Открыть лист' })).toHaveAttribute(
+    expect(within(card).getByRole('link', { name: 'Открыть на листе' })).toHaveAttribute(
       'href',
       '/projects/p1/workspace?revision=r1&page=1&tab=cad&job=j1&view=1&side=remarks&remark=fixed',
     );
@@ -328,7 +392,7 @@ describe('страница «Замечания»', () => {
     const card = await screen.findByRole('article', { name: 'Замечание' });
     const user = userEvent.setup();
     expect(within(card).queryByRole('button', { name: 'Закрыть' })).toBeNull();
-    expect(within(card).getByRole('link', { name: 'Открыть лист' })).toHaveAttribute(
+    expect(within(card).getByRole('link', { name: 'Открыть на листе' })).toHaveAttribute(
       'href',
       '/projects/p1/workspace?revision=r1&page=1&tab=cad&view=1&side=remarks&remark=closed',
     );
@@ -405,15 +469,17 @@ describe('страница «Замечания»', () => {
     api.exportCadProjectRemarks.mockResolvedValueOnce({ data: new Blob(['x']) });
     mount();
     const user = userEvent.setup();
-    const button = await screen.findByRole('button', { name: 'Выгрузить в Excel' });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
+    const runExport = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Ещё по замечаниям' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Выгрузить в Excel' }));
+    };
+    await runExport();
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(api.exportCadProjectRemarks).toHaveBeenCalledWith(
       expect.objectContaining({ parseAs: 'blob' }),
     );
     api.exportCadProjectRemarks.mockRejectedValue(new Error('сеть'));
-    await user.click(button);
+    await runExport();
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось выгрузить в Excel.');
     click.mockRestore();
   });

@@ -304,10 +304,10 @@ def _verified_output(out: Path, source: _Input) -> tuple[list[dict[str, Any]], Z
     name = f"{source.folder}/{auto.ZONES_JSON}"
     present = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
     if present != {name}:
-        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "состав out/ не совпал с контрактом CLI")
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "расчёт вернул не тот набор файлов")
     path = out / name
     if path.is_symlink() or not path.resolve().is_relative_to(out.resolve()):
-        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "CLI выдал файл вне контракта")
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "расчёт вернул лишний файл")
     if path.stat().st_size > cad_service.MAX_JSON_ARTIFACT_BYTES:
         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "zones.json больше допустимого размера")
     raw = _read_json_file(path)
@@ -419,7 +419,9 @@ async def execute_cad_zones(
         else None
     )
     if revision is None:
-        return await _fail(session, job, CadError(ErrorCode.CAD_PARAMS_INVALID, "нет ревизии"))
+        return await _fail(
+            session, job, CadError(ErrorCode.CAD_PARAMS_INVALID, "файл задания не найден")
+        )
 
     owner, attempt = job.worker_id, job.attempt
     # Ручное пересоздание листа, где все зоны созданы авторазметкой.
@@ -449,7 +451,7 @@ async def execute_cad_zones(
             job.payload,
             attempt,
             "download",
-            "Исходный PDF и файлы вида родителя: чтение из хранилища и сверка SHA256",
+            "Исходный PDF и контуры вида: чтение из хранилища и проверка",
             cad_progress.now(),
         )
         await session.commit()
@@ -481,7 +483,8 @@ async def execute_cad_zones(
             # Пин сменился после постановки: то же задание ставится с действующими параметрами.
             if not requeue.can_requeue(job):
                 raise CadError(
-                    ErrorCode.CAD_PARAMS_INVALID, "параметры или версия генератора изменены"
+                    ErrorCode.CAD_PARAMS_INVALID,
+                    "правила расчёта обновились: запустите расчёт заново",
                 )
             if not await _still_owned(session, job, owner, attempt, lock=True):
                 return job

@@ -19,14 +19,14 @@ import { useWorkspaceStore } from '@/store/workspace';
 import type { IWorkspaceCadConvert } from './types';
 
 /**
- * Кнопка «Преобразовать лист в CAD»: задание на одну страницу открытого листа. Масштаб клиент не
+ * Кнопка «Посчитать лист»: задание на одну страницу открытого листа. Масштаб клиент не
  * передаёт, только `auto_scale: true`: сервер берёт калибровку листа (ADR-0018), если она есть,
  * а для некалиброванного листа масштаб определит движок по размерным цепочкам (ADR-0045). Если
  * не подтвердит — задание упадёт с `CAD_AUTO_SCALE_UNCONFIRMED`, лист калибруют вручную: рядом
  * кнопка «Откалибровать» включает инструмент «Масштаб» на открытом листе в текущем окне; пока
  * инструмент включён, показана подсказка.
  *
- * Режим `again` — для листа, уже преобразованного в CAD: вторичная кнопка «Преобразовать заново»
+ * Режим `again` — для листа, уже преобразованного в CAD: вторичная кнопка «Посчитать заново»
  * с подтверждением. Сервер идемпотентен (ревизия + версия движка + параметры): если он вернул
  * текущее задание, повтор не нужен и об этом сказано под кнопкой.
  *
@@ -78,7 +78,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
           // (движок детерминирован) возвращается как есть: показываем причину, а не открываем задание.
           if (job.status === 'failed' && !job.retryable) {
             setProblem(
-              job.retry_blocked_reason ?? 'Преобразование завершилось отказом, повтор недоступен.',
+              job.retry_blocked_reason ?? 'Расчёт листа завершился ошибкой, повторить его нельзя.',
             );
             return;
           }
@@ -116,7 +116,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
           onClick={() => setConfirming(true)}
           className="max-md:h-[44px] max-md:w-full"
         >
-          Преобразовать заново
+          Посчитать заново
         </Button>
       ) : (
         <Button
@@ -126,7 +126,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
           onClick={launch}
           className="max-md:h-[44px] max-md:w-full"
         >
-          Преобразовать лист в CAD
+          Посчитать лист
         </Button>
       )}
       {upToDate && (
@@ -135,7 +135,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
             Уже актуально
           </StatusBadge>
           <p className="m-0 text-xs [overflow-wrap:anywhere]">
-            Лист уже преобразован текущей версией движка с этой калибровкой — CAD не перезапускался.
+            Лист уже посчитан с этой калибровкой по действующим правилам, заново он не считался.
             Изменения стен, плиты и зон применяются пересчётом шага «Конструкции» или «Зоны»,
             упавший шаг — кнопкой «Повторить» у шага.
           </p>
@@ -147,8 +147,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
             Нет калибровки
           </StatusBadge>
           <p className="m-0 min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
-            Масштаб определит движок по размерам чертежа; если не подтвердится — откалибруйте
-            вручную.
+            Масштаб определится по размерам чертежа; если не подтвердится — откалибруйте вручную.
           </p>
           {manualEnabled && compact ? (
             <span className="text-xs text-muted">Калибровка — на экране от 1024 px.</span>
@@ -181,22 +180,22 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
           open={confirming}
           onClose={() => setConfirming(false)}
           busy={create.isPending}
-          title="Преобразовать лист заново?"
+          title="Посчитать лист заново?"
           footer={
             <DialogActions>
               <Button onClick={() => setConfirming(false)} disabled={create.isPending}>
                 Отмена
               </Button>
               <Button variant="primary" loading={create.isPending} onClick={launch}>
-                Преобразовать заново
+                Посчитать заново
               </Button>
             </DialogActions>
           }
         >
           <p className="text-sm">
-            Лист будет преобразован текущей версией CAD-движка. Конструкции пересчитаются
-            автоматически, зоны листа сохранятся. Приёмку вида и трассы нужно будет сделать заново;
-            ручные параметры части конструкций могут сброситься.
+            Лист будет посчитан по действующим правилам. Конструкции пересчитаются автоматически,
+            зоны листа сохранятся. Приёмку вида и трассы нужно будет сделать заново; ручные
+            параметры части конструкций могут сброситься.
           </p>
         </Dialog>
       )}

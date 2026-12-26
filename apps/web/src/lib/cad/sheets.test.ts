@@ -74,6 +74,6 @@ describe('отказ 409 CAD_STYLE_PROFILE_UNSUPPORTED', () => {
     const message = 'Закреплённая версия движка CAD 1 не понимает поля профиля оформления: a.';
     expect(cadErrorText({ detail: { code, message } })).toBe(message);
     expect(cadErrorText({ detail: { code } })).toBe(cadCodeText(code));
-    expect(cadCodeText(code)).toContain('дождитесь обновления движка');
+    expect(cadCodeText(code)).toContain('дождитесь обновления портала');
   });
 });

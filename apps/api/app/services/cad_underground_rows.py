@@ -53,6 +53,8 @@ class UndergroundRow:
     note: str
     part_ids: tuple[uuid.UUID, ...]
     sheets: tuple[CadUndergroundSheetRef, ...]
+    # Площадь частей каждого листа в порядке `sheets`; части без листа - только в `area_m2`.
+    sheet_areas_m2: tuple[float, ...]
     # В ведомости есть непринятое или не определённое: сумма может вырасти.
     incomplete: bool
 
@@ -114,24 +116,27 @@ def underground_rows(
         title = _title(part.kind, template, basis)
         found.setdefault(key, (part.kind, basis, title, []))[3].append(part)
     order = list(KIND_TITLES)
-    rows = [
-        UndergroundRow(
-            group_key=key,
-            title=title,
-            kind=kind,
-            basis=basis,
-            area_m2=math.fsum(part.area_m2 or 0.0 for part in parts),
-            note=_note(parts),
-            part_ids=tuple(part.id for part in parts),
-            sheets=tuple(
-                {
-                    (part.sheet.revision_id, part.sheet.page_index): part.sheet
-                    for part in parts
-                    if part.sheet is not None
-                }.values()
-            ),
-            incomplete=ledger.incomplete,
+    rows: list[UndergroundRow] = []
+    for key, (kind, basis, title, parts) in found.items():
+        sheets: dict[tuple[uuid.UUID, int], CadUndergroundSheetRef] = {}
+        areas: dict[tuple[uuid.UUID, int], list[float]] = {}
+        for part in parts:
+            if part.sheet is not None:
+                page = (part.sheet.revision_id, part.sheet.page_index)
+                sheets[page] = part.sheet
+                areas.setdefault(page, []).append(part.area_m2 or 0.0)
+        rows.append(
+            UndergroundRow(
+                group_key=key,
+                title=title,
+                kind=kind,
+                basis=basis,
+                area_m2=math.fsum(part.area_m2 or 0.0 for part in parts),
+                note=_note(parts),
+                part_ids=tuple(part.id for part in parts),
+                sheets=tuple(sheets.values()),
+                sheet_areas_m2=tuple(math.fsum(area) for area in areas.values()),
+                incomplete=ledger.incomplete,
+            )
         )
-        for key, (kind, basis, title, parts) in found.items()
-    ]
     return sorted(rows, key=lambda row: (order.index(row.kind), row.title, row.group_key))

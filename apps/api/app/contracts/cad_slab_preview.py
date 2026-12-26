@@ -293,6 +293,9 @@ class CadSheetViewRead(BaseModel):
     frame_note: str | None = Field(
         description="Почему вид не на сетке здания, через какие виды посажен, какие марки спорят"
     )
+    sheet_accepted: bool = Field(
+        default=False, description="Маски листа приняты человеком: вид входит в принятую часть"
+    )
 
 
 class CadSheetSlabRead(BaseModel):
@@ -343,6 +346,15 @@ class CadSheetOmittedRead(BaseModel):
     )
 
 
+class CadSheetBuildingSplitRead(BaseModel):
+    """Объёмы модели по приёмке листов; null — тел этого вида в части нет."""
+
+    slabs_accepted_m3: float | None
+    slabs_review_m3: float | None
+    verticals_accepted_m3: float | None
+    verticals_review_m3: float | None
+
+
 class CadSheetBuildingRead(BaseModel):
     """Черновая 3D-модель одного тома по маскам КР. Корпус не назначается."""
 
@@ -377,6 +389,9 @@ class CadSheetBuildingRead(BaseModel):
     excluded: dict[str, list[str]]
     slabs_m3: float
     verticals_m3: float
+    split: CadSheetBuildingSplitRead | None = Field(
+        default=None, description="`slabs_m3` и `verticals_m3`: принято и на проверке"
+    )
     volume_gap_m3: float = Field(description="Сумма известных `vertical_gaps` этажей")
     omitted_zones: CadSheetOmittedRead = Field(description="Участки плит другой толщины")
     omitted_beams: CadSheetOmittedRead

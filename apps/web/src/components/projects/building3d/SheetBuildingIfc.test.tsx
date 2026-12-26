@@ -33,6 +33,7 @@ vi.mock('@/lib/cad/building-viewer-scene', () => ({
     setPlan: vi.fn(),
     setColors: vi.fn(),
     setStyle: vi.fn(),
+    setMeasuring: vi.fn(),
     fit: vi.fn(),
     dispose: vi.fn(),
   }),
@@ -181,9 +182,9 @@ describe('SheetBuildingIfc', () => {
     expect(screen.queryByText(/обновил/)).toBeNull();
   });
 
-  it('по умолчанию берёт том, открытый отдельно, и замечает обновлённые маски', async () => {
+  it('по умолчанию берёт том, открытый отдельно, и замечает обновлённые контуры', async () => {
     show(READY, [state('b'), state('c')], 'c');
-    expect(await screen.findByText(/Маски обновились после выгрузки/)).toBeInTheDocument();
+    expect(await screen.findByText(/Контуры обновились после выгрузки/)).toBeInTheDocument();
     const volumes = screen.getByRole('combobox', { name: 'Том' });
     expect(volumes).toHaveValue('c');
     fireEvent.change(volumes, { target: { value: 'b' } });
@@ -316,7 +317,7 @@ describe('SheetBuildingIfc', () => {
   });
 });
 
-describe('вкладка IFC черновика', () => {
+describe('IFC черновика в панели «Скачать модель»', () => {
   const building = (ids: readonly string[] = ['a']) =>
     wrap(
       <SheetBuilding
@@ -328,29 +329,33 @@ describe('вкладка IFC черновика', () => {
       />,
     );
 
-  it('без выключателя выгрузки вкладки нет', () => {
+  const toggle = () => fireEvent.click(screen.getByRole('button', { name: 'Скачать модель' }));
+
+  it('без выключателя выгрузки скачивать нечего', () => {
     flags.value = { 'cad.export': true };
     building();
-    expect(screen.queryByRole('button', { name: 'IFC' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Скачать модель' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Черновик в IFC' })).toBeNull();
   });
 
-  it('с выключателем вкладка открывает выгрузку тома', async () => {
+  it('с выключателем панель открывает выгрузку тома', async () => {
     flags.value = { 'cad.export': true, 'cad.ifc_export': true };
     api.readCadMaskIfc.mockResolvedValue({ data: null });
     building();
-    fireEvent.click(screen.getByRole('button', { name: 'IFC' }));
-    // Модель тома в этом тесте не приходит: вкладка получает её от той же загрузки, что и сцена.
+    toggle();
+    // Модель тома в этом тесте не приходит: панель получает её от той же загрузки, что и сцена.
     expect(await screen.findByRole('button', { name: 'Подготовить IFC' })).toBeDisabled();
     expect(screen.getByText(/Собираем модель тома/)).toBeInTheDocument();
   });
 
-  it('выбранный том остаётся после перехода на другую вкладку', async () => {
+  it('выбранный том остаётся после закрытия панели', async () => {
     flags.value = { 'cad.export': true, 'cad.ifc_export': true };
     building(['a', 'b']);
-    fireEvent.click(screen.getByRole('button', { name: 'IFC' }));
+    toggle();
     fireEvent.change(screen.getByRole('combobox', { name: 'Том' }), { target: { value: 'b' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Тома/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'IFC' }));
+    toggle();
+    expect(screen.queryByRole('combobox', { name: 'Том' })).toBeNull();
+    toggle();
     expect(screen.getByRole('combobox', { name: 'Том' })).toHaveValue('b');
   });
 });

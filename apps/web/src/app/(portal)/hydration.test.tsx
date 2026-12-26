@@ -7,7 +7,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BottomNav } from '@/components/shell/BottomNav';
-import { SideNav } from '@/components/shell/SideNav';
+import { TopBar } from '@/components/shell/TopBar';
 import { VorFillScreen } from '@/components/vor-fill/VorFillScreen';
 import { queryKeys } from '@/lib/queries';
 import { sessionQueryKey } from '@/lib/session';
@@ -50,6 +50,20 @@ const SESSION: SessionResponse = {
   workspaces: [],
 };
 
+const DOCUMENT = {
+  id: 'd1',
+  display_name: 'АР1.pdf',
+  document_kind: 'pdf',
+  include_in_calc: true,
+};
+const REVISION = {
+  id: 'r1',
+  document_id: 'd1',
+  geometry_status: 'ready',
+  sheet_count: 3,
+  created_at: '2026-12-01T10:00:00Z',
+};
+
 const client = (loaded: boolean): QueryClient => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
@@ -57,6 +71,9 @@ const client = (loaded: boolean): QueryClient => {
   if (loaded) {
     queryClient.setQueryData(queryKeys.meta, META);
     queryClient.setQueryData(sessionQueryKey, SESSION);
+    // Их спрашивает нижняя полоса, которая гидрируется раньше страницы.
+    queryClient.setQueryData(queryKeys.documents('p1'), { items: [DOCUMENT], total: 1 });
+    queryClient.setQueryData(queryKeys.projectRevisions('p1'), [REVISION]);
   }
   return queryClient;
 };
@@ -71,6 +88,9 @@ const withClient = (loaded: boolean, children: ReactNode) => (
   <QueryClientProvider client={client(loaded)}>{children}</QueryClientProvider>
 );
 
+/** Раздел, который открывает флаг: без `meta` его в полосе нет. */
+const SECTION_BY_FLAG = 'a[href="/projects/p1/building3d"]';
+
 /** `server` есть в разметке сервера, `loaded` - только после прихода данных оболочки. */
 const CASES: readonly {
   name: string;
@@ -82,7 +102,7 @@ const CASES: readonly {
     name: 'Замечания',
     page: <RemarksRoute params={params} />,
     server: 'main',
-    loaded: '[aria-label="Разделы проекта"]',
+    loaded: SECTION_BY_FLAG,
   },
   {
     name: 'Здание',
@@ -94,26 +114,33 @@ const CASES: readonly {
     name: 'Расчёты',
     page: <CalcsRoute params={params} />,
     server: 'main',
-    loaded: '[aria-label="Разделы проекта"]',
+    loaded: SECTION_BY_FLAG,
   },
   { name: 'Очередь', page: <QueueRoute />, server: 'main', loaded: '[data-testid="queue-counts"]' },
   {
     name: 'Заполнение ВОР',
     page: <VorFillScreen projectId="p1" />,
     server: 'main',
-    loaded: '[aria-label="Разделы проекта"]',
+    loaded: SECTION_BY_FLAG,
   },
   {
-    name: 'боковая навигация',
-    page: <SideNav />,
+    name: 'шапка',
+    page: <TopBar title="Проекты" />,
+    server: 'button[aria-haspopup="menu"]',
+    // Кнопка есть и без сеанса; имя в ней - только с ним.
+    loaded: 'button[aria-label="Учётная запись: Пётр"]',
+  },
+  {
+    name: 'шапка проекта с адресом «Листов»',
+    page: <TopBar project={{ id: 'p1', name: 'ЖК Пример' }} section="summary" />,
     server: 'nav',
-    loaded: 'button[aria-haspopup="menu"]',
+    loaded: 'a[href="/projects/p1/workspace?revision=r1"]',
   },
   {
     name: 'нижняя навигация',
     page: <BottomNav />,
     server: 'nav',
-    loaded: 'button[aria-haspopup="menu"]',
+    loaded: SECTION_BY_FLAG,
   },
 ];
 

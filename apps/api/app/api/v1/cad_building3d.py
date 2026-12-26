@@ -381,7 +381,7 @@ async def export_cad_slab_estimates(
     for revision_id, job_id in body.publications.items():
         revision = await cad.revision_in_project(session, project=project, revision_id=revision_id)
         if revision is None:
-            raise not_found("Ревизия")
+            raise not_found("Файл")
         result = await cad_monolith_estimates.estimate(session, storage, project, revision, job_id)
         results.append((revision.source_filename, result))
     data = await asyncio.to_thread(cad_slab_export.workbook, results)

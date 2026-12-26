@@ -42,7 +42,7 @@ def areas(element: MonolithElementFile) -> list[float]:
         rings = [cad_slab_preview._area(ring) for ring in part]
         net = rings[0] - math.fsum(rings[1:])
         if net <= 0:
-            raise ValueError("Проверьте кольца маски")
+            raise ValueError("Проверьте границы контура")
         areas.append(net)
     return areas
 
@@ -77,14 +77,14 @@ def _known(element: MonolithElementFile, view: SheetView) -> list[tuple[float, i
     """Доли сечения вертикали с подтверждённой высотой. Нет ни одной — вертикаль не ставится."""
     parts = view.plan.uprights.get(element.id)
     if parts is None:
-        raise SkipError("Нет сведений движка о высоте вертикали")
+        raise SkipError("Высота стены или колонны не посчитана")
     if not parts:
         sheets = ", ".join(sorted({r.sheet for r in view.plan.repeats.get(element.id, [])}))
-        raise SkipError(f"Повтор: вертикаль показана на листе {sheets}")
+        raise SkipError(f"Повтор: стена или колонна показана на листе {sheets}")
     known = [(part.share, part.height_mm) for part in parts if part.height_mm is not None]
     if not known:
         why = cad_sheet_volumes._why(parts[0].reason)
-        raise SkipError(f"Вертикаль без подтверждённой высоты. {why}")
+        raise SkipError(f"Стена или колонна без подтверждённой высоты. {why}")
     return known
 
 
@@ -132,11 +132,11 @@ def _gaps(
     ]
     if higher:
         volume = area_m2 * math.fsum(higher) / 1000
-        gaps.append(("Части разной высоты: вертикаль поставлена по меньшей", volume))
+        gaps.append(("Части разной высоты: стена или колонна поставлена по меньшей", volume))
     bare = next((part for part in parts if part.height_mm is None), None)
     if bare:
         why = cad_sheet_volumes._why(bare.reason)
-        gaps.append((f"У части вертикали высота не подтверждена. {why}", None))
+        gaps.append((f"У части стены или колонны высота не подтверждена. {why}", None))
     return gaps
 
 
@@ -151,7 +151,7 @@ class Built:
 
 def _kind(view: SheetView, element: MonolithElementFile) -> str:
     if element.outside_grid:
-        raise SkipError("Вертикаль вне сетки осей")
+        raise SkipError("Стена или колонна вне сетки осей")
     if element.element_class == "vertical":
         suggested = view.vertical_classes.get(element.id, {}).get("kind")
         if suggested == "perimeter_review":

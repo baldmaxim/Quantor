@@ -31,13 +31,14 @@ vi.mock('@/lib/session', () => ({ useHasPermission: mocks.hasPermission }));
 
 import { MonolithLaunch } from '@/components/cad/MonolithLaunch';
 
+import { rotateMaskPoint } from '@/lib/cad/monolith-mask-canvas';
 import {
-  CadMonolithMaskPreview,
   monolithCompactSummary,
   monolithKindLabel,
   monolithModeLabel,
-  rotateMaskPoint,
-} from './CadMonolithSection';
+} from '@/lib/cad/monolith-summary';
+
+import { CadMonolithMaskPreview } from './CadMonolithSection';
 import { CadMonolithStagesBar } from './CadMonolithStagesBar';
 import { STAIR_CAPTION_COLOR, STAIR_CAPTION_HALO } from '@/lib/cad/stair-captions';
 
@@ -311,6 +312,9 @@ describe('контуры тома КР в списке документа', () =
         }),
       ),
     ).toBe('плита 1862 м² · 22 кол · 2 ядра');
+    const slabs = (slab: number) =>
+      monolithCompactSummary(makeSheet({ counts: { slab }, areas_m2: {} }));
+    expect([slabs(1), slabs(3), slabs(5)]).toEqual(['1 плита', '3 плиты', '5 плит']);
     expect(monolithModeLabel('revit_raster_tiles')).toBe('растр-тайлы');
     expect(monolithModeLabel('single_raster')).toBe('единый растр');
     expect(monolithModeLabel('mixed')).toBe('растр и вектор');
@@ -338,7 +342,7 @@ describe('контуры тома КР в списке документа', () =
 
     const { unmount } = renderWithQuery(<MonolithLaunch projectId="p-1" revisionId="rev-1" />);
 
-    const restartBtn = await screen.findByRole('button', { name: 'Построить CAD заново' });
+    const restartBtn = await screen.findByRole('button', { name: 'Построить контуры заново' });
     expect(restartBtn).toBeEnabled();
     await user.click(restartBtn);
     const dialog = await screen.findByRole('dialog');
@@ -357,7 +361,7 @@ describe('контуры тома КР в списке документа', () =
     });
     const runningRender = renderWithQuery(<MonolithLaunch projectId="p-1" revisionId="rev-1" />);
     expect(await screen.findByText('Идёт построение')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Построить CAD' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Построить контуры' })).toBeDisabled();
     runningRender.unmount();
 
     // Ошибка latest_job показывает текст error_message и позволяет повторный запуск.
@@ -372,7 +376,7 @@ describe('контуры тома КР в списке документа', () =
     });
     renderWithQuery(<MonolithLaunch projectId="p-1" revisionId="rev-1" />);
     expect(await screen.findByText('Ошибка: Не удалось прочитать PDF ревизии')).toBeInTheDocument();
-    const startBtn = screen.getByRole('button', { name: 'Построить CAD' });
+    const startBtn = screen.getByRole('button', { name: 'Построить контуры' });
     expect(startBtn).toBeEnabled();
     await user.click(startBtn);
     await waitFor(() => expect(mocks.createJob).toHaveBeenCalledTimes(1));
@@ -393,7 +397,7 @@ describe('контуры тома КР в списке документа', () =
     });
     mocks.createJob.mockResolvedValue({ data: makeJob({ status: 'queued' }) });
     renderWithQuery(<MonolithLaunch projectId="p-1" revisionId="rev-1" />);
-    const retry = await screen.findByRole('button', { name: 'Построить CAD заново' });
+    const retry = await screen.findByRole('button', { name: 'Построить контуры заново' });
     expect(screen.getByText(/Показаны прежние контуры/)).toBeInTheDocument();
     await user.click(retry);
     const dialog = await screen.findByRole('dialog');

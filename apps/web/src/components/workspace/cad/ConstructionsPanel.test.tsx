@@ -230,7 +230,7 @@ describe('ConstructionsPanel: свод', () => {
     expect(onRebuild).toHaveBeenCalledTimes(1);
     expect(onReconvert).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Повторное преобразование с подсказками поставлено в очередь.',
+      'Повторный расчёт листа с подсказками поставлен в очередь.',
     );
   });
 });

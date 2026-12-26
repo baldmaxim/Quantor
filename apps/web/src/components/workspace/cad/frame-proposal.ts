@@ -241,7 +241,7 @@ export function frameProposal(
   const missing = 'Нет предложения для этой рамки.';
   if (!entries) return { message: missing };
   if (entries.some((q) => q.pdf !== pdf || q.revision !== masks.revision_id))
-    return { message: 'Файл относится к другому PDF или ревизии.' };
+    return { message: 'Файл относится к другому PDF или другой его версии.' };
   if (entries.some((q) => q.publication !== publication)) return { message: stale };
   const matches = entries.filter((q) => q.page === masks.page_index && q.index === index);
   const q = matches[0];

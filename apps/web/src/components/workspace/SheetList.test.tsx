@@ -4,13 +4,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SheetList, reviewProgress, sheetGroupOf, type ISheetListPage } from './SheetList';
 
-/** Список листов: состояние листа говорит заголовок секции, у строки - только «Распознан» и раздел. */
+/** Список листов: раскрыто то, что ждёт человека; у строки - значок, этаж и раздел. */
 
 const page = (overrides: Partial<ISheetListPage> = {}): ISheetListPage => ({
   id: 'sheet-1',
   index: 0,
   label: null,
-  regionCount: 0,
   state: null,
   ...overrides,
 });
@@ -22,11 +21,14 @@ beforeAll(() => {
 
 const approvedMask = { status: 'approved', hasMasks: true } as const;
 
-/** Подписи строк секции; секции нет - тест падает на её поиске. */
+/** Подписи строк группы без её заголовка; группы нет - тест падает на её поиске. */
 const rowsOf = (name: string): (string | null)[] =>
   within(screen.getByRole('region', { name }))
     .getAllByRole('button')
+    .filter((row) => !row.hasAttribute('aria-expanded'))
     .map((row) => row.textContent);
+
+const header = (name: string) => screen.getByRole('button', { name });
 
 describe('sheetGroupOf и reviewProgress', () => {
   it.each([
@@ -34,36 +36,36 @@ describe('sheetGroupOf и reviewProgress', () => {
     ['принят', page({ state: 'done' }), 'reviewed'],
     ['с ошибкой', page({ state: 'failed' }), 'failed'],
     ['считается', page({ state: 'running' }), 'running'],
-    ['не запускался', page({ state: 'idle', regionCount: 3 }), 'rest'],
-    ['конвейер ещё не прочитан', page({ state: null }), 'rest'],
-    ['маска КР принята при любом состоянии', page({ monolith: approvedMask }), 'reviewed'],
+    ['не запускался', page({ state: 'idle' }), 'rest'],
+    ['расчёт ещё не прочитан', page({ state: null }), 'rest'],
+    ['контуры КР приняты при любом состоянии', page({ monolith: approvedMask }), 'reviewed'],
     [
-      'принято по CAD, маска КР нет',
+      'расчёт листа принят, контуры КР нет',
       page({ state: 'done', monolith: { status: 'ready', hasMasks: true } }),
       'review',
     ],
     [
-      'неразобранная маска КР во время расчёта',
+      'непроверенные контуры КР во время расчёта',
       page({ state: 'running', monolith: { status: 'needs_review', hasMasks: true } }),
       'review',
     ],
     [
-      'маска без разметки не ждёт решения',
+      'строка КР без контуров не ждёт решения',
       page({ state: 'idle', monolith: { status: 'ready', hasMasks: false } }),
       'rest',
     ],
     [
-      'маска без разметки: решает состояние сервера',
+      'строка КР без контуров: решает состояние сервера',
       page({ state: 'failed', monolith: { status: 'approved', hasMasks: false } }),
       'failed',
     ],
     [
-      'задание тома КР идёт, контуров и работы CAD нет',
+      'задание тома КР идёт, контуров и расчёта листа нет',
       page({ monolith: { status: 'pending', hasMasks: false, volumeRunning: true } }),
       'running',
     ],
     [
-      'отказ КР без контуров, CAD не запускался',
+      'отказ КР без контуров, лист не считали',
       page({ state: 'idle', monolith: { status: 'failed', hasMasks: false } }),
       'failed',
     ],
@@ -71,7 +73,7 @@ describe('sheetGroupOf и reviewProgress', () => {
     expect(sheetGroupOf(sheet)).toBe(group);
   });
 
-  it('счётчик: принятые из всех, кроме необработанных; ошибка и расчёт в знаменателе', () => {
+  it('счётчик: принятые из всех, кроме непосчитанных; ошибка и расчёт в знаменателе', () => {
     expect(
       reviewProgress([
         page({ state: 'done' }),
@@ -88,7 +90,8 @@ describe('sheetGroupOf и reviewProgress', () => {
 });
 
 describe('SheetList', () => {
-  it('листы разложены по секциям в порядке решения, с числом в заголовке', () => {
+  it('сначала то, что ждёт проверки; остальные группы - строкой с числом и раскрываются', async () => {
+    const user = userEvent.setup();
     render(
       <SheetList
         pages={[
@@ -104,17 +107,43 @@ describe('SheetList', () => {
       />,
     );
     expect(screen.getAllByRole('heading', { level: 2 }).map((item) => item.textContent)).toEqual([
-      'Не проверены2',
-      'С ошибкой1',
-      'Считаются1',
-      'Приняты1',
-      'Не обработаны1',
+      'Проверить, 2',
+      'Ошибка, 1',
+      'Считаются, 1',
+      'Приняты, 1',
+      'Не посчитаны, 1',
     ]);
-    expect(rowsOf('Не проверены')).toEqual(['3Лист 3', '5Лист 5']);
-    expect(rowsOf('С ошибкой')).toEqual(['4Лист 4']);
-    expect(rowsOf('Считаются')).toEqual(['6Лист 6']);
-    expect(rowsOf('Приняты')).toEqual(['2Лист 2']);
-    expect(rowsOf('Не обработаны')).toEqual(['1Лист 1']);
+    expect(rowsOf('Проверить')).toEqual(['Лист 3', 'Лист 5']);
+    // Группа открытого листа тоже раскрыта: он всегда на виду.
+    expect(rowsOf('Не посчитаны')).toEqual(['Лист 1']);
+    for (const name of ['Ошибка', 'Считаются', 'Приняты']) expect(rowsOf(name)).toEqual([]);
+
+    await user.click(header('Приняты, 1'));
+    expect(header('Приняты, 1')).toHaveAttribute('aria-expanded', 'true');
+    expect(rowsOf('Приняты')).toEqual(['Лист 2']);
+    await user.click(header('Проверить, 2'));
+    expect(rowsOf('Проверить')).toEqual([]);
+  });
+
+  it('длинная группа показывает часть строк с открытым листом, «Показать все» - остальное', async () => {
+    const user = userEvent.setup();
+    render(
+      <SheetList
+        pages={Array.from({ length: 23 }, (_, index) =>
+          page({ id: `s${index}`, index, state: 'review' }),
+        )}
+        activeIndex={14}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(rowsOf('Проверить')).toEqual([
+      ...Array.from({ length: 10 }, (_, at) => `Лист ${at + 11}`),
+      'Показать все, 23',
+    ]);
+    expect(screen.getByRole('button', { current: true })).toHaveTextContent('Лист 15');
+    await user.click(screen.getByRole('button', { name: 'Показать все, 23' }));
+    expect(rowsOf('Проверить')).toHaveLength(23);
+    expect(screen.queryByRole('button', { name: /Показать все/ })).toBeNull();
   });
 
   it('открытый лист сменил группу - список снова прокручивается к нему', () => {
@@ -139,7 +168,7 @@ describe('SheetList', () => {
     expect(scroll).toHaveBeenCalledTimes(3);
   });
 
-  it('пустая секция не показывается; ярлыков «CAD», «На проверку», «Принят» у строк нет', () => {
+  it('пустая секция не показывается; у строки только значок, слово состояния не повторяется', () => {
     render(
       <SheetList
         pages={[
@@ -150,18 +179,23 @@ describe('SheetList', () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.queryByRole('region', { name: 'С ошибкой' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Не обработаны' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Ошибка' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Не посчитаны' })).toBeNull();
     for (const text of ['CAD', 'На проверку', 'Принят', 'Одобрен']) {
       expect(screen.queryByText(text)).toBeNull();
     }
+    // Без слова рядом значок называет состояние сам.
+    for (const name of ['Проверить', 'Принят']) {
+      expect(screen.getByRole('img', { name })).toHaveAttribute('title', name);
+    }
+    expect(screen.getByRole('button', { name: /^Принят.*Лист 1$/ })).toBeInTheDocument();
     expect(screen.queryByText(/Одобрено листов/)).toBeNull();
   });
 
-  it('ни один лист не обработан: список сплошной, без групп', () => {
+  it('ни один лист не посчитан: список сплошной, без групп и значков', () => {
     render(
       <SheetList
-        pages={[page({ id: 'a', index: 0, regionCount: 5 }), page({ id: 'b', index: 1 })]}
+        pages={[page({ id: 'a', index: 0 }), page({ id: 'b', index: 1 })]}
         activeIndex={0}
         onSelect={vi.fn()}
       />,
@@ -169,7 +203,8 @@ describe('SheetList', () => {
     expect(screen.queryByRole('region')).toBeNull();
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(2);
-    expect(screen.getAllByText('Распознан')).toHaveLength(1);
+    // Состояния сплошного списка могут быть ещё не известны: «Не посчитан» было бы выдумкой.
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('клик по листу вызывает onSelect с индексом', async () => {
@@ -207,7 +242,7 @@ describe('SheetList', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('у листа с заголовком плана этаж идёт после номера листа', () => {
+  it('строка - этаж с чертежа, корпус и секция; полное имя и номер листа - в подсказке', () => {
     render(
       <SheetList
         pages={[
@@ -223,14 +258,14 @@ describe('SheetList', () => {
         onSelect={vi.fn()}
       />,
     );
-    const named = screen.getByTitle('Корпус 9, секция 3, 14 этаж');
-    expect(named).toHaveTextContent(/^Лист 82 · К9 · С3 · 14 эт\.$/);
-    expect(screen.getByText('82')).toBeInTheDocument();
-    // Лист без заголовка подписан по-прежнему.
+    expect(screen.getByTitle(/^Корпус 9, секция 3, 14 этаж Лист 82\./)).toHaveTextContent(
+      /^14 этаж · К9 · С3$/,
+    );
+    // Лист без заголовка подписан номером.
     expect(screen.getByText('Лист 1')).toBeInTheDocument();
   });
 
-  it('без этажа из CAD после номера показывается название из штампа', () => {
+  it('без этажа с чертежа имя берётся из штампа; этаж с чертежа главнее', () => {
     render(
       <SheetList
         pages={[
@@ -238,7 +273,7 @@ describe('SheetList', () => {
           page({
             id: 'b',
             index: 81,
-            title: 'План 14 этажа',
+            title: 'План 15 этажа',
             floorTitle: { corps: '9', section: '3', floors: ['14'] },
           }),
         ]}
@@ -246,53 +281,55 @@ describe('SheetList', () => {
         onSelect={vi.fn()}
       />,
     );
-    const stamped = screen.getByTitle('План -2 этажа на отм. -6.600');
-    expect(stamped).toHaveTextContent(/^Лист 50 · План -2 этажа на отм\. -6\.600$/);
-    // Этаж из CAD приоритетнее штампа.
-    const cad = screen.getByTitle('Корпус 9, секция 3, 14 этаж');
-    expect(cad).toHaveTextContent(/^Лист 82 · К9 · С3 · 14 эт\.$/);
-    expect(screen.queryByText(/План 14 этажа/)).not.toBeInTheDocument();
+    expect(screen.getByTitle(/^План -2 этажа на отм\. -6\.600 /)).toHaveTextContent(/^−2 этаж$/);
+    expect(screen.getByTitle(/^Корпус 9, секция 3, 14 этаж /)).toHaveTextContent(
+      /^14 этаж · К9 · С3$/,
+    );
+    expect(screen.queryByText(/15 этаж/)).not.toBeInTheDocument();
   });
 
-  it('состояние листа с маской КР говорит секция: своего ярлыка и «Распознан» у строки нет', () => {
+  it('одинаковые имена различает номер листа, у остальных его нет', () => {
     render(
       <SheetList
         pages={[
-          page({
-            id: 'a',
-            index: 0,
-            regionCount: 4,
-            monolith: { status: 'ready', hasMasks: true },
-          }),
-          page({
-            id: 'b',
-            index: 1,
-            regionCount: 2,
-            state: 'done',
-            monolith: { status: 'approved', hasMasks: true },
-          }),
-          page({
-            id: 'c',
-            index: 2,
-            monolith: { status: 'needs_review', hasMasks: true },
-          }),
-          page({
-            id: 'd',
-            index: 3,
-            regionCount: 3,
-            monolith: { status: 'ready', hasMasks: false },
-          }),
+          page({ id: 'a', index: 3, title: 'План 5 этажа' }),
+          page({ id: 'b', index: 8, title: 'План 5 этажа' }),
+          page({ id: 'c', index: 9, title: 'План кровли' }),
         ]}
-        activeIndex={0}
+        activeIndex={3}
         onSelect={vi.fn()}
       />,
     );
-    // `ready` - движок построил маски, человек их не принимал.
-    expect(rowsOf('Не проверены')).toEqual(['1Лист 14', '3Лист 3']);
-    expect(rowsOf('Приняты')).toEqual(['2Лист 22']);
+    expect(screen.getAllByRole('button').map((row) => row.textContent)).toEqual([
+      '5 этажл. 4',
+      '5 этажл. 9',
+      'Кровля',
+    ]);
+  });
+
+  it('состояние листа с контурами КР говорит группа: своего ярлыка у строки нет', () => {
+    render(
+      <SheetList
+        pages={[
+          page({ id: 'a', index: 0, monolith: { status: 'ready', hasMasks: true } }),
+          page({
+            id: 'b',
+            index: 1,
+            state: 'done',
+            monolith: { status: 'approved', hasMasks: true },
+          }),
+          page({ id: 'c', index: 2, monolith: { status: 'needs_review', hasMasks: true } }),
+          page({ id: 'd', index: 3, monolith: { status: 'ready', hasMasks: false } }),
+        ]}
+        activeIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    // `ready` - контуры построены, человек их не принимал.
+    expect(rowsOf('Проверить')).toEqual(['Лист 1', 'Лист 3']);
+    expect(rowsOf('Приняты')).toEqual(['Лист 2']);
     expect(screen.queryByText(/КР/)).toBeNull();
-    // Только лист без маски (hasMasks: false) остаётся с нейтральным «Распознан».
-    expect(screen.getAllByText('Распознан')).toHaveLength(1);
+    expect(screen.queryByText('Распознан')).toBeNull();
   });
 
   it('раздел документа - пометкой у каждой строки; не определился - пометки нет', () => {
@@ -305,7 +342,7 @@ describe('SheetList', () => {
     );
     expect(screen.getAllByText('АР')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Лист 2.*Раздел АР/ })).toBeInTheDocument();
-    // По наличию маски раздел не угадывается.
+    // По наличию контуров раздел не угадывается.
     rerender(<SheetList pages={pages} activeIndex={0} section={null} onSelect={vi.fn()} />);
     expect(screen.queryByText(/Раздел/)).toBeNull();
   });

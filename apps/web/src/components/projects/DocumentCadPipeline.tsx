@@ -170,7 +170,7 @@ export const DocumentCadPipeline: FC<{
   if (pipeline.isError) {
     return (
       <ErrorState
-        title="Не удалось получить состояние CAD"
+        title="Не удалось получить состояние листов"
         onRetry={() => void pipeline.refetch()}
       />
     );
@@ -251,8 +251,8 @@ export const DocumentCadPipeline: FC<{
         {launchBlock}
         <EmptyState
           compact
-          title="Листов для CAD нет"
-          description="В документе не найдено листов со словом „План“ в названии и листов с работой CAD"
+          title="Листов для расчёта нет"
+          description="В документе не найдено листов со словом „План“ в названии и уже посчитанных листов"
         />
       </div>
     );
@@ -260,9 +260,9 @@ export const DocumentCadPipeline: FC<{
 
   const emptyFilterText = (): string => {
     if (query.trim() !== '') return `Листов по запросу «${query.trim()}» нет`;
-    if (staleOnly) return 'Устаревших листов нет';
+    if (staleOnly) return 'Старых расчётов нет';
     if (filter === 'launchable') return 'Листов, требующих запуска, нет';
-    if (filter === 'done') return 'Готовых листов пока нет';
+    if (filter === 'done') return 'Принятых листов пока нет';
     if (filter === 'failed') return 'Листов с ошибками нет';
     return 'Листов нет';
   };
@@ -293,10 +293,10 @@ export const DocumentCadPipeline: FC<{
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onClear={() => setQuery('')}
-        wrapperClassName="w-full"
+        wrapperClassName="w-full max-lg:[&_input]:h-[44px]"
       />
       {visible.length === 0 && <p className="text-xs text-muted">{emptyFilterText()}</p>}
-      <ul className="m-0 list-none p-0" aria-label="Листы CAD">
+      <ul className="m-0 list-none p-0" aria-label="Листы документа">
         {visible.map((sheet) => (
           <CadPipelineSheetRow
             key={sheet.page_index}
@@ -317,7 +317,7 @@ export const DocumentCadPipeline: FC<{
       <Dialog
         open={confirmingStale}
         onClose={() => setConfirmingStale(false)}
-        title="Пересчитать устаревшие листы?"
+        title="Пересчитать старые расчёты?"
         footer={
           <DialogActions>
             <Button onClick={() => setConfirmingStale(false)}>Отмена</Button>
@@ -328,10 +328,10 @@ export const DocumentCadPipeline: FC<{
         }
       >
         <p className="text-sm">
-          Этапы, выполненные прежней версией, будут пересчитаны текущей. Устаревшее преобразование
-          запускается заново: конструкции пересчитаются сами, зоны листа сохранятся, а приёмку вида
-          и трассы потребуется сделать заново. Устаревшие конструкции пересчитываются по готовому
-          DXF, авто-зоны размечаются заново. Трассы не пересчитываются.
+          Этапы, посчитанные по прежним правилам, будут пересчитаны. Если это контуры чертежа, лист
+          считается заново: конструкции пересчитаются сами, зоны листа сохранятся, а приёмку вида и
+          трассы потребуется сделать заново. Если это только конструкции, они пересчитываются по
+          готовому DXF, автоматические зоны размечаются заново. Трассы не пересчитываются.
         </p>
       </Dialog>
     </div>

@@ -8275,6 +8275,241 @@
         "title": "CadFinishZoneRead",
         "type": "object"
       },
+      "CadFirstRunDocumentRead": {
+        "description": "PDF-документ проекта: последняя версия файла и что с её листами.",
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pages_total": {
+            "title": "Pages Total",
+            "type": "integer"
+          },
+          "plans_built": {
+            "title": "Plans Built",
+            "type": "integer"
+          },
+          "plans_done": {
+            "title": "Plans Done",
+            "type": "integer"
+          },
+          "plans_failed": {
+            "title": "Plans Failed",
+            "type": "integer"
+          },
+          "plans_idle": {
+            "title": "Plans Idle",
+            "type": "integer"
+          },
+          "plans_over_limit": {
+            "title": "Plans Over Limit",
+            "type": "integer"
+          },
+          "plans_review": {
+            "title": "Plans Review",
+            "type": "integer"
+          },
+          "plans_running": {
+            "title": "Plans Running",
+            "type": "integer"
+          },
+          "plans_scale_needed": {
+            "title": "Plans Scale Needed",
+            "type": "integer"
+          },
+          "plans_total": {
+            "title": "Plans Total",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "scale_sheet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadScaleNeededItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section": {
+            "enum": [
+              "general",
+              "surveys",
+              "ar",
+              "kr",
+              "ios1",
+              "ios2",
+              "ios3",
+              "ios4",
+              "ios5",
+              "ios6",
+              "ios7",
+              "pzu",
+              "pos",
+              "oos",
+              "pb",
+              "odi",
+              "ee",
+              "sm",
+              "tables",
+              "bim",
+              "other",
+              "packages"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "reading",
+              "file_failed",
+              "excluded",
+              "finding_plans",
+              "plans_unknown",
+              "no_plans",
+              "running",
+              "needs_scale",
+              "needs_rerun",
+              "review",
+              "failed",
+              "idle",
+              "done"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "state_label": {
+            "title": "State Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pages_total",
+          "plans_total",
+          "plans_built",
+          "plans_done",
+          "plans_review",
+          "plans_failed",
+          "plans_running",
+          "plans_idle",
+          "plans_scale_needed",
+          "plans_over_limit",
+          "document_id",
+          "revision_id",
+          "name",
+          "section",
+          "state",
+          "state_label",
+          "scale_sheet"
+        ],
+        "title": "CadFirstRunDocumentRead",
+        "type": "object"
+      },
+      "CadFirstRunRead": {
+        "description": "Ход расчёта проекта. Числа верхнего уровня - по документам, участвующим в расчёте.",
+        "properties": {
+          "auto_start": {
+            "title": "Auto Start",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CadFirstRunDocumentRead"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "documents_ready": {
+            "title": "Documents Ready",
+            "type": "integer"
+          },
+          "documents_total": {
+            "title": "Documents Total",
+            "type": "integer"
+          },
+          "pages_total": {
+            "title": "Pages Total",
+            "type": "integer"
+          },
+          "plans_built": {
+            "title": "Plans Built",
+            "type": "integer"
+          },
+          "plans_done": {
+            "title": "Plans Done",
+            "type": "integer"
+          },
+          "plans_failed": {
+            "title": "Plans Failed",
+            "type": "integer"
+          },
+          "plans_idle": {
+            "title": "Plans Idle",
+            "type": "integer"
+          },
+          "plans_over_limit": {
+            "title": "Plans Over Limit",
+            "type": "integer"
+          },
+          "plans_review": {
+            "title": "Plans Review",
+            "type": "integer"
+          },
+          "plans_running": {
+            "title": "Plans Running",
+            "type": "integer"
+          },
+          "plans_scale_needed": {
+            "title": "Plans Scale Needed",
+            "type": "integer"
+          },
+          "plans_total": {
+            "title": "Plans Total",
+            "type": "integer"
+          },
+          "step": {
+            "enum": [
+              "files",
+              "plans",
+              "contours",
+              "review",
+              "done"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pages_total",
+          "plans_total",
+          "plans_built",
+          "plans_done",
+          "plans_review",
+          "plans_failed",
+          "plans_running",
+          "plans_idle",
+          "plans_scale_needed",
+          "plans_over_limit",
+          "auto_start",
+          "documents_total",
+          "documents_ready",
+          "step",
+          "documents"
+        ],
+        "title": "CadFirstRunRead",
+        "type": "object"
+      },
       "CadFloor3dDoorRead": {
         "description": "Полотно двери в разрыве стены: тонкая призма от отметки этажа до высоты двери.",
         "properties": {
@@ -9255,6 +9490,57 @@
         "title": "CadFloorGapRead",
         "type": "object"
       },
+      "CadFloorGroupRead": {
+        "description": "Корпус и секция; этажи - снизу вверх.",
+        "properties": {
+          "corps": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corps"
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/CadFloorStateRead"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "corps",
+          "section",
+          "floors"
+        ],
+        "title": "CadFloorGroupRead",
+        "type": "object"
+      },
       "CadFloorJointRead": {
         "description": "Капители на своей плите и вертикали до следующей плиты того же корпуса.",
         "properties": {
@@ -9483,6 +9769,162 @@
           "decided_at"
         ],
         "title": "CadFloorReviewRead",
+        "type": "object"
+      },
+      "CadFloorSheetRead": {
+        "description": "Лист этажа: адрес для перехода и состояние.",
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "general",
+              "surveys",
+              "ar",
+              "kr",
+              "ios1",
+              "ios2",
+              "ios3",
+              "ios4",
+              "ios5",
+              "ios6",
+              "ios7",
+              "pzu",
+              "pos",
+              "oos",
+              "pb",
+              "odi",
+              "ee",
+              "sm",
+              "tables",
+              "bim",
+              "other",
+              "packages"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "sheet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Id"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "review",
+              "running",
+              "failed",
+              "idle"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "sheet_id",
+          "document_id",
+          "revision_id",
+          "page_index",
+          "section",
+          "title",
+          "state"
+        ],
+        "title": "CadFloorSheetRead",
+        "type": "object"
+      },
+      "CadFloorStateRead": {
+        "description": "Этаж или уровень без номера (кровля, технический этаж).",
+        "properties": {
+          "floor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/CadFloorSheetRead"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "sheets_done": {
+            "title": "Sheets Done",
+            "type": "integer"
+          },
+          "sheets_failed": {
+            "title": "Sheets Failed",
+            "type": "integer"
+          },
+          "sheets_idle": {
+            "title": "Sheets Idle",
+            "type": "integer"
+          },
+          "sheets_review": {
+            "title": "Sheets Review",
+            "type": "integer"
+          },
+          "sheets_running": {
+            "title": "Sheets Running",
+            "type": "integer"
+          },
+          "sheets_total": {
+            "title": "Sheets Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sheets_total",
+          "sheets_done",
+          "sheets_review",
+          "sheets_failed",
+          "sheets_running",
+          "sheets_idle",
+          "floor",
+          "label",
+          "sheets"
+        ],
+        "title": "CadFloorStateRead",
         "type": "object"
       },
       "CadFloorTextRead": {
@@ -15203,6 +15645,51 @@
         "title": "CadProjectCoordinationContext",
         "type": "object"
       },
+      "CadProjectCountsRead": {
+        "description": "Счётчики одного проекта для списка: те же числа, что в сводке проекта.",
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "sheets_done": {
+            "title": "Sheets Done",
+            "type": "integer"
+          },
+          "sheets_failed": {
+            "title": "Sheets Failed",
+            "type": "integer"
+          },
+          "sheets_idle": {
+            "title": "Sheets Idle",
+            "type": "integer"
+          },
+          "sheets_review": {
+            "title": "Sheets Review",
+            "type": "integer"
+          },
+          "sheets_running": {
+            "title": "Sheets Running",
+            "type": "integer"
+          },
+          "sheets_total": {
+            "title": "Sheets Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sheets_total",
+          "sheets_done",
+          "sheets_review",
+          "sheets_failed",
+          "sheets_running",
+          "sheets_idle",
+          "project_id"
+        ],
+        "title": "CadProjectCountsRead",
+        "type": "object"
+      },
       "CadProjectFacadeView": {
         "description": "Вид фасада АР (`cad_facades`): оси, привязка и сводка окон.",
         "properties": {
@@ -15350,6 +15837,72 @@
           }
         },
         "title": "CadProjectFacadeWindowSample",
+        "type": "object"
+      },
+      "CadProjectFloorsRead": {
+        "description": "Состояние листов по этажам. Счётчики проекта - по листам без повторов, как в сводке.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CadFloorGroupRead"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "next_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadFloorSheetRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sheets_done": {
+            "title": "Sheets Done",
+            "type": "integer"
+          },
+          "sheets_failed": {
+            "title": "Sheets Failed",
+            "type": "integer"
+          },
+          "sheets_idle": {
+            "title": "Sheets Idle",
+            "type": "integer"
+          },
+          "sheets_review": {
+            "title": "Sheets Review",
+            "type": "integer"
+          },
+          "sheets_running": {
+            "title": "Sheets Running",
+            "type": "integer"
+          },
+          "sheets_total": {
+            "title": "Sheets Total",
+            "type": "integer"
+          },
+          "unknown_floor": {
+            "items": {
+              "$ref": "#/components/schemas/CadFloorSheetRead"
+            },
+            "title": "Unknown Floor",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sheets_total",
+          "sheets_done",
+          "sheets_review",
+          "sheets_failed",
+          "sheets_running",
+          "sheets_idle",
+          "groups",
+          "unknown_floor",
+          "next_review"
+        ],
+        "title": "CadProjectFloorsRead",
         "type": "object"
       },
       "CadProjectFocusView": {
@@ -19209,6 +19762,17 @@
             "title": "Source Sha256",
             "type": "string"
           },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadSheetBuildingSplitRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`slabs_m3` и `verticals_m3`: принято и на проверке"
+          },
           "verticals_m": {
             "additionalProperties": {
               "items": {
@@ -19272,6 +19836,63 @@
           "omitted_capitals"
         ],
         "title": "CadSheetBuildingRead",
+        "type": "object"
+      },
+      "CadSheetBuildingSplitRead": {
+        "description": "Объёмы модели по приёмке листов; null — тел этого вида в части нет.",
+        "properties": {
+          "slabs_accepted_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slabs Accepted M3"
+          },
+          "slabs_review_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slabs Review M3"
+          },
+          "verticals_accepted_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verticals Accepted M3"
+          },
+          "verticals_review_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verticals Review M3"
+          }
+        },
+        "required": [
+          "slabs_accepted_m3",
+          "slabs_review_m3",
+          "verticals_accepted_m3",
+          "verticals_review_m3"
+        ],
+        "title": "CadSheetBuildingSplitRead",
         "type": "object"
       },
       "CadSheetFloorRead": {
@@ -19875,6 +20496,12 @@
           "residual_mm": {
             "title": "Residual Mm",
             "type": "number"
+          },
+          "sheet_accepted": {
+            "default": false,
+            "description": "Маски листа приняты человеком: вид входит в принятую часть",
+            "title": "Sheet Accepted",
+            "type": "boolean"
           },
           "title": {
             "anyOf": [
@@ -24146,6 +24773,16 @@
             "title": "Id",
             "type": "string"
           },
+          "links_carry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadVorLinksCarryRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
@@ -24376,6 +25013,34 @@
         "title": "CadVorLinkRead",
         "type": "object"
       },
+      "CadVorLinksCarryRead": {
+        "description": "Что стало со связями прежнего ВОР при загрузке нового.",
+        "properties": {
+          "carried": {
+            "title": "Carried",
+            "type": "integer"
+          },
+          "from_document_id": {
+            "format": "uuid",
+            "title": "From Document Id",
+            "type": "string"
+          },
+          "lost": {
+            "items": {
+              "$ref": "#/components/schemas/CadVorLostLinkRead"
+            },
+            "title": "Lost",
+            "type": "array"
+          }
+        },
+        "required": [
+          "from_document_id",
+          "carried",
+          "lost"
+        ],
+        "title": "CadVorLinksCarryRead",
+        "type": "object"
+      },
       "CadVorLinksWrite": {
         "description": "Полный набор строк ВОР группы: прежние связи группы заменяются.",
         "properties": {
@@ -24390,6 +25055,33 @@
           }
         },
         "title": "CadVorLinksWrite",
+        "type": "object"
+      },
+      "CadVorLostLinkRead": {
+        "description": "Связь прежнего ВОР, которую на новый перенести нельзя: позицию выбирает человек.",
+        "properties": {
+          "group_key": {
+            "title": "Group Key",
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CadVorItemRead"
+          },
+          "reason": {
+            "enum": [
+              "not_found",
+              "ambiguous"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_key",
+          "item",
+          "reason"
+        ],
+        "title": "CadVorLostLinkRead",
         "type": "object"
       },
       "CadVorSheetColumnsRead": {
@@ -48011,8 +48703,54 @@
         "title": "ProjectUpdate",
         "type": "object"
       },
+      "ProjectVolumeGapRead": {
+        "description": "Лист, часть конструкций которого в количества вида не вошла.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "revision_id",
+          "page_index",
+          "view",
+          "reasons"
+        ],
+        "title": "ProjectVolumeGapRead",
+        "type": "object"
+      },
       "ProjectVolumeGroupRead": {
         "properties": {
+          "gaps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProjectVolumeGapRead"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
           "incomplete": {
             "title": "Incomplete",
             "type": "boolean"
@@ -48055,6 +48793,16 @@
             },
             "title": "Quantities",
             "type": "array"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectVolumeSplitRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "title": "Title",
@@ -48115,10 +48863,20 @@
           },
           "sources": {
             "items": {
-              "$ref": "#/components/schemas/VorObjectSourceRead"
+              "$ref": "#/components/schemas/ProjectVolumeSourceRead"
             },
             "title": "Sources",
             "type": "array"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectVolumeSplitRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "title": "Title",
@@ -48133,6 +48891,160 @@
           "sources"
         ],
         "title": "ProjectVolumeObjectRead",
+        "type": "object"
+      },
+      "ProjectVolumeSourceRead": {
+        "description": "Лист строки и его вклад.",
+        "properties": {
+          "floors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VorSourceFloorRead"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "incomplete": {
+            "default": false,
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "quantities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VorQuantityRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantities"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "sheet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "review",
+                  "running",
+                  "failed",
+                  "idle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
+          }
+        },
+        "required": [
+          "label",
+          "revision_id",
+          "job_id",
+          "page_index",
+          "view",
+          "note"
+        ],
+        "title": "ProjectVolumeSourceRead",
+        "type": "object"
+      },
+      "ProjectVolumeSplitRead": {
+        "description": "Величина строки по приёмке листов; вместе части дают количество строки\n(с точностью до округления вклада листа до 4 знаков).\n\n`accepted` - листы в состоянии `done`, `review` - все остальные посчитанные листы. Пустой\nсписок - посчитанной величины в этой части нет; если при этом часть неполна, она не ноль, а\nнеизвестна.",
+        "properties": {
+          "accepted": {
+            "items": {
+              "$ref": "#/components/schemas/VorQuantityRead"
+            },
+            "title": "Accepted",
+            "type": "array"
+          },
+          "accepted_incomplete": {
+            "title": "Accepted Incomplete",
+            "type": "boolean"
+          },
+          "review": {
+            "items": {
+              "$ref": "#/components/schemas/VorQuantityRead"
+            },
+            "title": "Review",
+            "type": "array"
+          },
+          "review_incomplete": {
+            "title": "Review Incomplete",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted",
+          "accepted_incomplete",
+          "review",
+          "review_incomplete"
+        ],
+        "title": "ProjectVolumeSplitRead",
         "type": "object"
       },
       "ProjectVolumesJobRead": {
@@ -55262,6 +56174,22 @@
       "VorFillItemRead": {
         "description": "Позиция ВОР, связанная с объектами Quantor, и сравнение количеств.",
         "properties": {
+          "accepted_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Quantity"
+          },
+          "awaiting": {
+            "default": false,
+            "title": "Awaiting",
+            "type": "boolean"
+          },
           "customer_quantity": {
             "anyOf": [
               {
@@ -55337,6 +56265,17 @@
               }
             ],
             "title": "Quantor Quantity"
+          },
+          "review_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Quantity"
           },
           "sources": {
             "items": {
@@ -55539,6 +56478,16 @@
             "title": "Sources",
             "type": "array"
           },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectVolumeSplitRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -55558,6 +56507,14 @@
       "VorObjectSourceRead": {
         "description": "Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).\n\nПодземную часть человек проводит на листе документа: задания CAD и вида у неё нет.",
         "properties": {
+          "floors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VorSourceFloorRead"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
           "job_id": {
             "anyOf": [
               {
@@ -55593,6 +56550,36 @@
             "format": "uuid",
             "title": "Revision Id",
             "type": "string"
+          },
+          "sheet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "review",
+                  "running",
+                  "failed",
+                  "idle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
           },
           "view": {
             "anyOf": [
@@ -55639,6 +56626,40 @@
           "value"
         ],
         "title": "VorQuantityRead",
+        "type": "object"
+      },
+      "VorSourceFloorRead": {
+        "description": "Этаж листа и вклад листа на нём.\n\nВклад типового листа делится на его этажи поровну - так же, как он на них умножен; вместе этажи\nдают вклад листа точно. Уровень без номера (кровля, технический этаж) - `floor` пуст.",
+        "properties": {
+          "floor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "quantities": {
+            "items": {
+              "$ref": "#/components/schemas/VorQuantityRead"
+            },
+            "title": "Quantities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "floor",
+          "label",
+          "quantities"
+        ],
+        "title": "VorSourceFloorRead",
         "type": "object"
       },
       "WallParams": {
@@ -58006,6 +59027,60 @@
         "summary": "Текущий сеанс",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/cad/project-counts": {
+      "get": {
+        "operationId": "read_cad_project_counts",
+        "parameters": [
+          {
+            "description": "Проекты списка",
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Проекты списка",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Project Id",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CadProjectCountsRead"
+                  },
+                  "title": "Response Read Cad Project Counts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Счётчики листов CAD по состоянию для списка проектов; чужих проектов в ответе нет",
+        "tags": [
+          "cad-queue"
         ]
       }
     },
@@ -64470,6 +65545,92 @@
         "summary": "Изменить шаблон отделки",
         "tags": [
           "cad-finishes"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/first-run": {
+      "get": {
+        "operationId": "read_cad_first_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadFirstRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ход расчёта после загрузки: файлы, планы, готовые контуры и что ждёт человека",
+        "tags": [
+          "cad-queue"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/floors": {
+      "get": {
+        "operationId": "read_cad_floor_states",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadProjectFloorsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Состояние листов CAD по корпусам и этажам и следующий лист на проверку",
+        "tags": [
+          "cad-queue"
         ]
       }
     },

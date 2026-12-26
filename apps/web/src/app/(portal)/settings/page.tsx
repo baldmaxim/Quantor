@@ -37,7 +37,7 @@ const SettingsPage = () => {
 
   return (
     <>
-      <TopBar crumbs={[{ label: 'Настройки' }]} />
+      <TopBar title="Настройки" back={{ label: 'Проекты', href: '/projects' }} />
 
       <main className="min-w-0 flex-1 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)] md:py-[var(--s-7)]">
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-[var(--s-6)]">
@@ -77,7 +77,7 @@ const SettingsPage = () => {
                 href="/ai-prompts"
                 className="press inline-flex min-h-[44px] items-center text-sm text-accent"
               >
-                Промты ИИ и статистика
+                Промпты ИИ и статистика
               </Link>
             </section>
           )}

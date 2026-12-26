@@ -131,8 +131,8 @@ export const ConstructionsVor: FC<IConstructionsVorProps> = ({ vor }) => {
             </span>
           </p>
           <p className="text-xs text-muted">
-            ВОР — только для сверки, на расчёт не влияет. Выбор другой книги сбрасывает
-            сопоставления.
+            ВОР — только для сверки, на расчёт не влияет. При выборе другой книги связи совпавших
+            позиций сохранятся.
           </p>
           {picker}
           <div className="flex flex-wrap gap-[var(--s-3)]">

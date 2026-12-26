@@ -73,8 +73,8 @@ def ensure_engine_supports(profile: Mapping[str, object], settings: Settings) ->
     if unknown:
         raise DomainError(
             ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED,
-            f"Закреплённая версия движка CAD {pin.version} не понимает поля профиля оформления: "
-            f"{', '.join(unknown)}. Дождитесь обновления движка.",
+            f"Расчёт (версия {pin.version}) пока не читает поля профиля оформления: "
+            f"{', '.join(unknown)}. Дождитесь обновления портала.",
         )
 
 

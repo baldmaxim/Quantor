@@ -25,6 +25,7 @@ vi.mock('@/lib/cad/building-viewer-scene', () => ({
       },
       setColors: vi.fn(),
       setStyle: vi.fn(),
+      setMeasuring: vi.fn(),
       fit: vi.fn(),
       dispose: scene.dispose,
     };
@@ -129,7 +130,12 @@ const shownFloors = () =>
   scene.plan?.floors
     .map((item) => item.key)
     .filter((key) => scene.plan?.hidden?.get(key) !== 'all');
-const row = (name: string) => screen.getByText(name).closest('li')!;
+/** Тома, срез и слои - в панели «Конструкции». */
+const openLayers = () => fireEvent.click(screen.getByRole('button', { name: 'Конструкции' }));
+const row = (name: string) =>
+  within(screen.getByRole('list', { name: 'Тома' }))
+    .getByText(name)
+    .closest('li')!;
 
 it('тома появляются по мере готовности; ошибка одного не мешает остальным и повторяется отдельно', async () => {
   let finish: (data: unknown) => void = () => undefined;
@@ -139,7 +145,8 @@ it('тома появляются по мере готовности; ошибк
     c: () => Promise.reject(new Error('сеть')),
   };
   show(['a', 'b', 'c']);
-  expect(screen.getByText('Черновик по маскам КР, человеком не проверено')).toBeVisible();
+  openLayers();
+  expect(screen.getByText('Не проверено человеком')).toBeVisible();
   await waitFor(() => expect(shownFloors()).toEqual(['a:0']));
   expect(screen.getByRole('status')).toHaveTextContent('Загружено томов: 1 из 3');
   expect(within(row('Том b')).getByText('Загружаем…')).toBeVisible();
@@ -157,8 +164,9 @@ it('тома появляются по мере готовности; ошибк
 it('числа тома - из ответа сервера, одобрения на экране нет, уход освобождает сцену', async () => {
   answers = { a: () => Promise.resolve(model('a')) };
   const { unmount } = show(['a']);
+  openLayers();
   expect(await screen.findByText('Виды на осях: 7 из 9')).toBeVisible();
-  expect(screen.getByText(/Плиты 1\s234,5 м³ · вертикали 67,8 м³/)).toBeVisible();
+  expect(screen.getByText(/Плиты 1\s234,5 м³ · стены и колонны 67,8 м³/)).toBeVisible();
   expect(screen.queryByRole('button', { name: /одобр|принять|утверд/i })).toBeNull();
   unmount();
   expect(scene.dispose).toHaveBeenCalledOnce();
@@ -167,7 +175,8 @@ it('числа тома - из ответа сервера, одобрения �
 it('нет ни одной вертикали - «не построены», а не 0 м³', async () => {
   answers = { a: () => Promise.resolve({ ...model('a'), verticals_m3: 0 }) };
   show(['a']);
-  expect(await screen.findByText(/вертикали не построены/)).toBeVisible();
+  openLayers();
+  expect(await screen.findByText(/стены и колонны не построены/)).toBeVisible();
 });
 
 it('том в своих осях в общую сцену не ставится, открывается отдельно', async () => {
@@ -176,6 +185,7 @@ it('том в своих осях в общую сцену не ставится
     b: () => Promise.resolve(model('b', 'volume')),
   };
   const { onSolo, reopen } = show(['a', 'b']);
+  openLayers();
   await screen.findByText(/Не привязано к сетке здания видов: 1/);
   expect(screen.getByText('Марки осей только по одной стороне')).toBeVisible();
   expect(scene.plan?.floors.map((item) => item.key)).toEqual(['a:0']);
@@ -195,6 +205,7 @@ it('том на другом выпуске сетки здания в общу�
     c: () => Promise.resolve(model('c')),
   };
   show(['a', 'b', 'c']);
+  openLayers();
   expect(await within(row('Том b')).findByText(/другом выпуске сетки здания/)).toBeVisible();
   expect(within(row('Том b')).getByRole('checkbox')).toBeDisabled();
   await waitFor(() => expect(shownFloors()).toEqual(['a:0', 'c:0']));
@@ -206,10 +217,10 @@ it('том, виды конструкций и срез выключают те�
     b: () => Promise.resolve(model('b')),
   };
   show(['a', 'b']);
+  openLayers();
   await waitFor(() => expect(shownFloors()).toEqual(['a:0', 'b:0']));
   fireEvent.click(within(row('Том a')).getByRole('checkbox'));
   await waitFor(() => expect(shownFloors()).toEqual(['b:0']));
-  fireEvent.click(screen.getByRole('button', { name: 'Срез и слои' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Плиты' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Показать всё' }));
   await waitFor(() => expect(shownFloors()).toEqual(['a:0', 'b:0']));
@@ -218,8 +229,7 @@ it('том, виды конструкций и срез выключают те�
 it('«Не построено» называет лист и причину, «Не нарисовано» - числа без выдуманных нулей', async () => {
   answers = { a: () => Promise.resolve(model('a')) };
   const { onOpen } = show(['a']);
-  await screen.findByText('Виды на осях: 7 из 9');
-  fireEvent.click(screen.getByRole('button', { name: 'Не построено · 1' }));
+  fireEvent.click(await screen.findByText('Не построено, 1'));
   expect(screen.getByText('не построено: 1 · частично: 1')).toBeVisible();
   expect(screen.getByText('край плиты не подтверждён, 118,4 м²')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Лист 7' }));
@@ -228,7 +238,7 @@ it('«Не построено» называет лист и причину, «�
   expect(omitted('Участки другой толщины, разница с плитой')).toBe('на листах нет');
   expect(omitted('Балки')).toBe('5 шт., объём не определён');
   expect(omitted('Капители')).toBe('2 шт., 1,5 м³, ещё 3 шт. без объёма');
-  expect(omitted('Недостающий объём вертикалей')).toBe('4,2 м³ и неизвестный остаток');
+  expect(omitted('Недостающий объём стен и колонн')).toBe('4,2 м³ и неизвестный остаток');
   expect(screen.getByText(/3 шт\., не хватает 4,2 м³\. Части разной высоты/)).toBeVisible();
   expect(screen.getByText(/1 шт\., не хватает неизвестного объёма/)).toBeVisible();
 });
@@ -238,9 +248,43 @@ it('щелчок по модели показывает этаж и ведёт �
   const { onOpen } = show(['a']);
   await waitFor(() => expect(shownFloors()).toEqual(['a:0']));
   act(() => scene.select('a:0'));
-  const region = screen.getByRole('region', { name: 'Выбранный этаж' });
-  expect(region).toHaveTextContent('Том a · этаж 2');
-  expect(region).toHaveTextContent('Плита 200 мм');
-  fireEvent.click(within(region).getByRole('button', { name: 'Открыть: Лист 4' }));
+  const card = screen.getByRole('region', { name: 'Этаж' });
+  expect(within(card).getByRole('heading', { name: '2 этаж' })).toBeVisible();
+  expect(card).toHaveTextContent('Том a');
+  expect(card).toHaveTextContent('Отметка +3,000');
+  expect(within(card).getByRole('region', { name: 'Количества' })).toHaveTextContent(
+    'Плита 200 мм20 м³',
+  );
+  fireEvent.click(within(card).getByRole('button', { name: 'Открыть план этажа' }));
   expect(onOpen).toHaveBeenLastCalledWith(4, 'a');
+});
+
+it('список этажей: выбор открывает карточку, скрытый срезом этаж возвращается', async () => {
+  answers = { a: () => Promise.resolve(model('a')) };
+  show(['a']);
+  await waitFor(() => expect(shownFloors()).toEqual(['a:0']));
+  openLayers();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Плиты' }));
+  await waitFor(() => expect(shownFloors()).toEqual([]));
+  fireEvent.click(screen.getByRole('button', { name: /2 этаж/ }));
+  await waitFor(() => expect(shownFloors()).toEqual(['a:0']));
+  expect(screen.getByRole('region', { name: 'Этаж' })).toBeVisible();
+});
+
+it('всё здание: принятое и на проверке - раздельно, как их отдал сервер', async () => {
+  const split = {
+    slabs_accepted_m3: 34.5,
+    slabs_review_m3: 1200,
+    verticals_accepted_m3: 0,
+    verticals_review_m3: 67.8,
+  };
+  answers = { a: () => Promise.resolve({ ...model('a'), split }) };
+  show(['a']);
+  const card = screen.getByRole('region', { name: 'Всё здание' });
+  expect(await within(card).findByRole('region', { name: 'Принято' })).toHaveTextContent(
+    'Плиты34,5 м³',
+  );
+  expect(within(card).getByRole('region', { name: 'На проверке' })).toHaveTextContent(
+    /Плиты1\s200 м³Стены и колонны67,8 м³/,
+  );
 });

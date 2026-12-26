@@ -74,7 +74,7 @@ _REASONS = {
     "ambiguous_levels": "Отметка плиты прочитана двояко",
     "no_level": "Отметка плиты не найдена",
     # Толщина.
-    "no_evidence": "Движок не записал толщину плиты",
+    "no_evidence": "Толщина плиты не прочитана с чертежа",
     "labels_conflict": "Внутри контура разные подписи без границ между ними",
     "no_label": "Внутри контура нет подписи толщины",
     "zone_labels": "Подписаны только залитые участки: толщина самой плиты не названа",
@@ -92,12 +92,12 @@ _REASONS = {
     "not_below_slab": "Балка не выступает ниже плиты",
     "no_height": "Высота балки не прочитана",
     # Высота вертикалей.
-    "above_thickness_unknown": "Не определена толщина плиты над вертикалью",
+    "above_thickness_unknown": "Не определена толщина плиты над стеной или колонной",
     "above_plate_missing": "Плита следующего уровня не построена",
     "own_plate_missing": "Плита листа не построена: высота этажей пачки не определена",
-    "no_plate_above": "Над вертикалью нет плиты на листах тома",
+    "no_plate_above": "Над стеной или колонной нет плиты на листах тома",
     "missing_floor": "Между листами пропущен этаж",
-    "sheet_without_masks": "Между листами есть схема без масок: её плита могла быть ближе",
+    "sheet_without_masks": "Между листами есть схема без контуров: её плита могла быть ближе",
     "sheet_unscaled": "Между листами есть вид с неоднозначным масштабом: "
     "его плита могла быть ближе",
     "tilt_unproved": "Угол наклона осей не подтверждён: место вида в сетке тома не определено",
@@ -123,11 +123,11 @@ _SHEET_STATUS = {
     "no_plan": "Не удалось выделить план по осям",
     "scale_unconfirmed": "Масштаб листа не подтверждён",
 }
-_NO_MASKS = "На плане не построено ни одной маски"
-_OLD_ENGINE = "Маски построены без сведений об отметках и толщинах: запустите разбор тома заново"
+_NO_MASKS = "На плане не построено ни одного контура"
+_OLD_ENGINE = "Контуры построены без сведений об отметках и толщинах: постройте контуры тома заново"
 _FAILED = "Сведения листа для счёта не прочитаны: повторный разбор той же версией не поможет"
 _UNSCALED = "Масштаб вида неоднозначен"
-_UNKNOWN = "Нет сведений движка об этом элементе"
+_UNKNOWN = "Об этом элементе нет сведений в расчёте"
 
 
 @dataclass(frozen=True)
@@ -169,7 +169,7 @@ class _Sheet:
             for p in parts
         ]
         if not rings or min(map(math.fsum, rings)) <= 0:
-            raise ValueError("Проверьте кольца маски")
+            raise ValueError("Проверьте границы контура")
         return math.fsum(v for part in rings for v in part) * self.scale**2 / 1e6
 
     def row(
@@ -342,7 +342,7 @@ def _slabs(
                 "slab",
                 [el.id],
                 storeys.area_m2 * plate.mm / 1000 * storeys.plates,
-                _BASIS.get(plate.source or "", "сведения движка"),
+                _BASIS.get(plate.source or "", "данные расчёта"),
                 area_m2=storeys.area_m2,
                 size_mm=plate.mm,
                 label_pt=plate.label_pt,
@@ -414,7 +414,7 @@ def _part_reason(sheet: _Sheet, el: MonolithElementFile) -> str:
     if code == "labels_conflict" and el.element_class == "beam":
         return "Подписи сечения балки противоречат друг другу"
     if el.element_class == "capital":
-        return "Движок не определил объём капители ниже плиты"
+        return "Объём капители ниже плиты не определён"
     if el.element_class == "unresolved_zone":
         return f"{_why(str(code))}: участок учтён по толщине своей плиты"
     return _why(str(code))
@@ -432,7 +432,7 @@ def _undrawn(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
                     view=sheet.name,
                     kind="zone",
                     elements=[key],
-                    reason=f"Участки другой толщины без масок, {lost} шт.: "
+                    reason=f"Участки другой толщины без контуров, {lost} шт.: "
                     "учтены по толщине своей плиты",
                 )
             )
@@ -513,7 +513,7 @@ def _uprights(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
         if repeated and not parts:
             continue
         if el.outside_grid:
-            reason = "Вертикаль вне сетки осей: корпус и этаж не назначены"
+            reason = "Стена или колонна вне сетки осей: корпус и этаж не назначены"
             lost[reason, False].append((el.id, area, 0))
             continue
         taken = math.fsum(repeated.values())
@@ -524,7 +524,7 @@ def _uprights(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
                 guess = part.candidate_mm or 0
                 lost[reason, guess > 0].append((el.id, own, guess))
                 continue
-            basis = "до начала той же вертикали выше" if part.continues else "до низа плиты"
+            basis = "до начала той же стены или колонны выше" if part.continues else "до низа плиты"
             if part.above_unconfirmed:
                 basis += ", край которой не подтверждён"
             if part.above_same_fill:
@@ -578,7 +578,7 @@ def _aside(sheet: _Sheet, elements: list[MonolithElementFile], *, plate_expected
     elif plate_expected and not built:
         lines.append(("slab", [], "Плита на листе не построена"))
     if stairs:
-        lines.append(("stairs", [e.id for e in stairs], "Объём лестниц движок не считает"))
+        lines.append(("stairs", [e.id for e in stairs], "Объём лестниц пока не считается"))
     if covered:
         # Проём лежит внутри контура плиты: посчитана плита — посчитана и его площадь.
         counted = any(row.kind == "slab" for row in sheet.rows)
@@ -641,7 +641,7 @@ def _count(
         _aside(sheet, own, plate_expected=plate_named or not upright_only)
     except ValueError:
         # Одна испорченная маска — не повод выдать неполный вид за посчитанный.
-        return _hold(page.page, name, "Проверьте кольца масок вида", [e.id for e in own])
+        return _hold(page.page, name, "Проверьте границы контуров вида", [e.id for e in own])
     return sheet
 
 
@@ -676,7 +676,7 @@ def calculate(
         name = str(page.page)
         plan = page.diagnostics.plan_views
         gaps += [
-            _hold(page.page, name, f"Схема без масок: {title}")
+            _hold(page.page, name, f"Схема без контуров: {title}")
             for title in (plan.without_masks if plan else [])
         ]
         gaps += [
@@ -690,7 +690,9 @@ def calculate(
                 gaps.append(_hold(page.page, name, reason))
             (unmasked if reason or named else other).append(page.page)
         elif page.page not in masked:
-            gaps.append(_hold(page.page, name, "Маски листа не опубликованы"))
+            gaps.append(
+                _hold(page.page, name, "Контуры листа не сохранены: постройте контуры тома заново")
+            )
             unmasked.append(page.page)
         elif plan is None or plan.failed:
             gaps.append(_hold(page.page, name, _OLD_ENGINE if plan is None else _FAILED))

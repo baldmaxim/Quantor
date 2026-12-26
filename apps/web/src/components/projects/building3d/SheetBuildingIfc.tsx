@@ -13,7 +13,7 @@ import type { ISheetSource, SheetFrame } from '@/lib/cad/sheet-building';
 import type { ISheetVolumeState } from '@/lib/cad/sheet-building-queries';
 import { formatWhen } from '@/lib/format';
 
-import { modelSelect } from './ModelViewTools';
+import { modelSelect } from './model-select';
 
 const FRAME_NAMES: Readonly<Record<SheetFrame, string>> = {
   building: 'Сетка здания',
@@ -40,7 +40,7 @@ const Report: FC<{ readonly report: CadMaskIfcReport }> = ({ report }) => {
           <summary className="cursor-pointer py-3.5 text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
             Не вошло: {skipped.length}
           </summary>
-          <ul aria-label="Не вошло в IFC" className="grid gap-2">
+          <ul aria-label="Не вошло в IFC" className="grid gap-[var(--s-2)]">
             {skipped.map((item, index) => (
               <li key={index} className="[overflow-wrap:anywhere]">
                 {item.floor}: {item.reason}
@@ -86,9 +86,9 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-[var(--s-2)]">
         <Button
-          className="min-h-11"
+          className="min-h-[44px]"
           disabled={active || query.isPending}
           onClick={() => {
             download.reset();
@@ -101,7 +101,7 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
         {file !== null && (
           <Button
             variant="primary"
-            className="min-h-11"
+            className="min-h-[44px]"
             disabled={download.isPending}
             onClick={() => {
               create.reset();
@@ -127,7 +127,7 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
             Файл от {formatWhen(file.created_at)}, том {file.report.filename}
           </p>
           {file.report.masks_job_id !== source.jobId && (
-            <p className="text-warning">Маски обновились после выгрузки, подготовьте файл заново</p>
+            <p className="text-warning">Контуры обновились после выгрузки, подготовьте файл заново</p>
           )}
           {gridChanged && (
             <p className="text-warning">
@@ -159,13 +159,13 @@ const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone, picked,
   const frame = frames.find((item) => item === wanted) ?? frames[0];
 
   if (volume === null || frame === undefined) {
-    let reason = 'Модель тома не построена. Причина — во вкладке «Тома».';
+    let reason = 'Модель тома не построена. Причина — в панели «Конструкции», раздел «Тома».';
     if (volume !== null) reason = 'В модели тома нет ни одной плиты и вертикали, выгружать нечего.';
     else if (loading) reason = 'Собираем модель тома, выгрузка станет доступна после неё.';
     return (
       <>
         <div>
-          <Button className="min-h-11" disabled>
+          <Button className="min-h-[44px]" disabled>
             Подготовить IFC
           </Button>
         </div>
@@ -176,10 +176,10 @@ const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone, picked,
   return (
     <>
       {frames.length > 1 ? (
-        <label className="grid gap-2 text-sm text-text">
+        <label className="grid gap-[var(--s-2)] text-sm text-text">
           <span className="font-medium">Система координат</span>
           <select
-            className={`${modelSelect} w-full max-lg:min-h-11`}
+            className={`${modelSelect} w-full max-lg:min-h-[44px]`}
             value={frame}
             onChange={(event) => onPick(FRAMES.find((item) => item === event.target.value) ?? null)}
           >
@@ -222,7 +222,7 @@ interface ISheetBuildingIfcProps {
   readonly onChoice: (choice: IIfcChoice) => void;
 }
 
-/** Черновик по маскам КР в IFC: по файлу на том и систему координат. Рисуется, когда выгрузка включена. */
+/** Черновик по контурам КР в IFC: по файлу на том и систему координат. Рисуется, когда выгрузка включена. */
 export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({
   projectId,
   volumes,
@@ -236,13 +236,17 @@ export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({
     volumes[0];
   const revisionId = state?.source.revisionId;
   return (
-    <section aria-label="Черновик в IFC" className="grid gap-2 p-4 text-xs text-muted">
-      <p>Черновик по маскам КР, человеком не принят. Файл — на один том.</p>
+    <section
+      aria-label="Черновик в IFC"
+      className="grid gap-[var(--s-2)] p-[var(--s-4)] text-xs text-muted"
+    >
+      <h3 className="text-sm font-medium text-text">Черновик по листам КР в IFC</h3>
+      <p>Построен по контурам, человеком не принят. Файл — на один том.</p>
       {volumes.length > 1 && (
-        <label className="grid gap-2 text-sm text-text">
+        <label className="grid gap-[var(--s-2)] text-sm text-text">
           <span className="font-medium">Том</span>
           <select
-            className={`${modelSelect} w-full max-lg:min-h-11`}
+            className={`${modelSelect} w-full max-lg:min-h-[44px]`}
             value={revisionId}
             onChange={(event) => onChoice({ volume: event.target.value, frame: null })}
           >

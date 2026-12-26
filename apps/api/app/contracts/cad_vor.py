@@ -46,20 +46,6 @@ class CadVorSheetColumnsRead(BaseModel):
     columns: dict[str, int]
 
 
-class CadVorDocumentRead(BaseModel):
-    id: UUID
-    project_id: UUID
-    file_name: str
-    sha256: str
-    size: int
-    sheet_names: list[str]
-    header_row: int
-    columns: list[CadVorSheetColumnsRead]
-    rows_count: int
-    uploaded_by: UUID | None
-    created_at: datetime
-
-
 class CadVorItemRead(BaseModel):
     """Строка ВОР; `quantity` - справочно."""
 
@@ -74,6 +60,40 @@ class CadVorItemRead(BaseModel):
     section: str | None
     thickness_hint_mm: int | None
     kind_hint: CadVorKindHint | None
+
+
+class CadVorLostLinkRead(BaseModel):
+    """Связь прежнего ВОР, которую на новый перенести нельзя: позицию выбирает человек."""
+
+    group_key: str
+    # Строка прежнего ВОР.
+    item: CadVorItemRead
+    # Такой позиции в новом ВОР нет; либо одинаковых позиций несколько и выбрать между ними нечем.
+    reason: Literal["not_found", "ambiguous"]
+
+
+class CadVorLinksCarryRead(BaseModel):
+    """Что стало со связями прежнего ВОР при загрузке нового."""
+
+    from_document_id: UUID
+    carried: int
+    lost: list[CadVorLostLinkRead]
+
+
+class CadVorDocumentRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    file_name: str
+    sha256: str
+    size: int
+    sheet_names: list[str]
+    header_row: int
+    columns: list[CadVorSheetColumnsRead]
+    rows_count: int
+    uploaded_by: UUID | None
+    created_at: datetime
+    # Только в ответе на загрузку; `None` - прежнего ВОР не было.
+    links_carry: CadVorLinksCarryRead | None = None
 
 
 class CadVorItemsRead(BaseModel):

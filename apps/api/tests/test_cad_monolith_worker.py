@@ -1272,7 +1272,7 @@ path('--out').write_text(json.dumps(data))
         queued = await api.post(f"{base}/jobs", json=refresh)
         await _queued_before_replacement(db_session, queued.json()["job_id"], [1])
         failed = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
-        assert failed.status is JobStatus.FAILED and "маски или привязка" in (
+        assert failed.status is JobStatus.FAILED and "контуры или привязка" in (
             failed.error_message or ""
         )
         assert (await api.get(f"{base}/sheets/1/masks")).json() == masks
@@ -1345,7 +1345,7 @@ path('--out').write_text(json.dumps(data))
         fake_storage.objects[key] += b" "
         incomplete = (await api.get(url)).json()
         assert not incomplete["assemblies"]
-        assert "комплект масок" in incomplete["assembly_holds"]["8"]
+        assert "контуры одного из томов" in incomplete["assembly_holds"]["8"]
         assert incomplete["preview"]["revision_id"] == revision
         assert len(incomplete["sources"]) == 2
 
@@ -1593,7 +1593,7 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
         await _queued_before_replacement(db_session, queued.json()["job_id"])
         changed = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
         assert changed.status is JobStatus.FAILED
-        assert "маски или привязка" in (changed.error_message or "")
+        assert "контуры или привязка" in (changed.error_message or "")
         assert (await api.get(url)).json()["sources"] == [source]
         assert (await api.post(f"{base}/jobs", json={"force": True})).status_code == 409
 

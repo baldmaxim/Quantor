@@ -208,7 +208,7 @@ async def schedule(
 ) -> Job:
     """Задание предпросмотра; тот же вход (образцы, лист, масштаб, база, движок) - то же задание."""
     if not cad_service.is_pdf(revision):
-        raise DomainError(ErrorCode.CAD_INPUT_INVALID, "Источник ревизии не PDF")
+        raise DomainError(ErrorCode.CAD_INPUT_INVALID, "Файл не PDF: посчитать его нельзя")
     if base_version is not None:
         base = await cad_style_profiles.get_version(
             session,

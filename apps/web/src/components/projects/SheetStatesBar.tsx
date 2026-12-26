@@ -3,13 +3,13 @@ import type { FC } from 'react';
 import { cx } from '@/components/ui';
 import type { IProgressSegment, ProgressKey } from '@/lib/project-progress';
 
-/** Цвет состояния листа: полоса и квадраты под ней. */
-export const PROGRESS_FILLS: Readonly<Record<ProgressKey, string>> = {
-  done: 'bg-success',
-  review: 'bg-warning',
-  failed: 'bg-danger',
+/** Цвета полосы - те же, что у значков состояния (`SheetStatusMark`). */
+const PROGRESS_FILLS: Readonly<Record<ProgressKey, string>> = {
+  done: 'bg-fill-success',
+  review: 'bg-fill-warning',
+  failed: 'bg-fill-danger',
   running: 'bg-accent',
-  idle: 'bg-border-strong',
+  idle: 'bg-fill-idle',
 };
 
 interface ISheetStatesBarProps {
