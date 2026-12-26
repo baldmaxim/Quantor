@@ -24,7 +24,7 @@ import { useCompact } from '@/lib/use-compact';
 import { ModelViewTools } from './ModelViewTools';
 import { SheetBuildingFilters, type FloorChoice } from './SheetBuildingFilters';
 import { SheetBuildingGaps } from './SheetBuildingGaps';
-import { SheetBuildingIfc } from './SheetBuildingIfc';
+import { NO_IFC_CHOICE, SheetBuildingIfc } from './SheetBuildingIfc';
 import { SheetBuildingStorey } from './SheetBuildingStorey';
 import { SheetBuildingVolumes } from './SheetBuildingVolumes';
 
@@ -56,6 +56,7 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
   const volumes = useSheetBuilding(projectId, sources);
   const solo = sources.some((item) => item.revisionId === requested) ? requested : null;
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [ifcChoice, setIfcChoice] = useState(NO_IFC_CHOICE);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [kinds, setKinds] = useState(ALL_KINDS);
   const [floor, setFloor] = useState<FloorChoice>(undefined);
@@ -176,6 +177,7 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     setSelectedKey(null);
     setFloor(undefined);
     setCutMm(null);
+    setIfcChoice(NO_IFC_CHOICE);
     onSolo(revisionId);
   };
 
@@ -326,7 +328,13 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
             />
           )}
           {shown === 'ifc' && (
-            <SheetBuildingIfc projectId={projectId} volumes={volumes} solo={solo} />
+            <SheetBuildingIfc
+              projectId={projectId}
+              volumes={volumes}
+              solo={solo}
+              choice={ifcChoice}
+              onChoice={setIfcChoice}
+            />
           )}
           {shown === 'gaps' && (
             <SheetBuildingGaps

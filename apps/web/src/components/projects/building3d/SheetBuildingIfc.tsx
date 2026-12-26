@@ -37,7 +37,7 @@ const Report: FC<{ readonly report: CadMaskIfcReport }> = ({ report }) => {
       ))}
       {skipped.length > 0 && (
         <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <summary className="cursor-pointer py-3.5 text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
             Не вошло: {skipped.length}
           </summary>
           <ul aria-label="Не вошло в IFC" className="grid gap-2">
@@ -73,7 +73,11 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
   const file = data?.file ?? null;
   // И для своих осей: в них остаётся то, что не село на сетку, а null значит, что сетки не было.
   const gridChanged = file !== null && (file.report.grid_release_id ?? null) !== gridReleaseId;
-  const error = create.error ?? download.error ?? query.error;
+  const jobId = data?.job_id ?? null;
+  const [before, setBefore] = useState<string | null>(null);
+  // Ответ мог потеряться, а задание на сервере появиться: тогда ошибка постановки уже неверна.
+  const createError = jobId === before ? create.error : null;
+  const error = createError ?? download.error ?? query.error;
 
   let failure: string | null = null;
   if (error !== null) failure = cadErrorText(error);
@@ -88,6 +92,7 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
           disabled={active || query.isPending}
           onClick={() => {
             download.reset();
+            setBefore(jobId);
             create.mutate();
           }}
         >
@@ -98,12 +103,19 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
             variant="primary"
             className="min-h-11"
             disabled={download.isPending}
-            onClick={() => download.mutate(file)}
+            onClick={() => {
+              create.reset();
+              download.mutate(file);
+            }}
           >
             {download.isPending ? 'Скачиваем…' : 'Скачать IFC'}
           </Button>
         )}
       </div>
+      <p role="status" className="sr-only">
+        {active && 'Готовим файл'}
+        {!active && data?.status === 'succeeded' && 'Файл готов'}
+      </p>
       {failure !== null && (
         <p role="alert" className="text-danger [overflow-wrap:anywhere]">
           {failure}
@@ -111,7 +123,9 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
       )}
       {file !== null && (
         <>
-          <p>Файл от {formatWhen(file.created_at)}</p>
+          <p className="[overflow-wrap:anywhere]">
+            Файл от {formatWhen(file.created_at)}, том {file.report.filename}
+          </p>
           {file.report.masks_job_id !== source.jobId && (
             <p className="text-warning">Маски обновились после выгрузки, подготовьте файл заново</p>
           )}
@@ -133,11 +147,12 @@ interface IVolumeFramesProps {
   readonly state: ISheetVolumeState;
   /** Том открыт отдельно: на экране его виды в своих осях. */
   readonly alone: boolean;
+  readonly picked: SheetFrame | null;
+  readonly onPick: (frame: SheetFrame | null) => void;
 }
 
 /** Системы координат, в которых у тома есть тела. Пока модели нет, они неизвестны и ставить нечего. */
-const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone }) => {
-  const [picked, setPicked] = useState<SheetFrame | null>(null);
+const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone, picked, onPick }) => {
   const { source, volume, loading } = state;
   const frames = FRAMES.filter((item) => volume?.storeys.some((storey) => storey.frame === item));
   const wanted = picked ?? (alone ? 'volume' : 'building');
@@ -166,9 +181,7 @@ const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone }) => {
           <select
             className={`${modelSelect} w-full max-lg:min-h-11`}
             value={frame}
-            onChange={(event) =>
-              setPicked(FRAMES.find((item) => item === event.target.value) ?? null)
-            }
+            onChange={(event) => onPick(FRAMES.find((item) => item === event.target.value) ?? null)}
           >
             {frames.map((item) => (
               <option key={item} value={item}>
@@ -191,18 +204,34 @@ const VolumeFrames: FC<IVolumeFramesProps> = ({ projectId, state, alone }) => {
   );
 };
 
+/** Выбор человека: null — как открыто на экране. */
+export interface IIfcChoice {
+  readonly volume: string | null;
+  readonly frame: SheetFrame | null;
+}
+
+export const NO_IFC_CHOICE: IIfcChoice = { volume: null, frame: null };
+
 interface ISheetBuildingIfcProps {
   readonly projectId: string;
   readonly volumes: readonly ISheetVolumeState[];
   /** Том, открытый отдельно: он выбран по умолчанию. */
   readonly solo: string | null;
+  /** Хранит экран: вкладка размонтируется, а выбор должен дождаться возвращения. */
+  readonly choice: IIfcChoice;
+  readonly onChoice: (choice: IIfcChoice) => void;
 }
 
 /** Черновик по маскам КР в IFC: по файлу на том и систему координат. Рисуется, когда выгрузка включена. */
-export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({ projectId, volumes, solo }) => {
-  const [picked, setPicked] = useState<string | null>(null);
+export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({
+  projectId,
+  volumes,
+  solo,
+  choice,
+  onChoice,
+}) => {
   const state =
-    volumes.find(({ source }) => source.revisionId === picked) ??
+    volumes.find(({ source }) => source.revisionId === choice.volume) ??
     volumes.find(({ source }) => source.revisionId === solo) ??
     volumes[0];
   const revisionId = state?.source.revisionId;
@@ -215,7 +244,7 @@ export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({ projectId, volume
           <select
             className={`${modelSelect} w-full max-lg:min-h-11`}
             value={revisionId}
-            onChange={(event) => setPicked(event.target.value)}
+            onChange={(event) => onChoice({ volume: event.target.value, frame: null })}
           >
             {volumes.map(({ source }) => (
               <option key={source.revisionId} value={source.revisionId}>
@@ -231,6 +260,8 @@ export const SheetBuildingIfc: FC<ISheetBuildingIfcProps> = ({ projectId, volume
           projectId={projectId}
           state={state}
           alone={revisionId === solo}
+          picked={choice.frame}
+          onPick={(frame) => onChoice({ volume: state.source.revisionId, frame })}
         />
       )}
     </section>
