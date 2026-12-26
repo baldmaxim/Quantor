@@ -85,6 +85,14 @@ export const roomsCount = (count: number): string => {
   return `${count} помещений`;
 };
 
+/** Справка о помещениях квартир, которых на плане нет совсем: общая экспликация на листы. */
+export const explAbsentText = (count: number): string => {
+  const one = count % 10 === 1 && count % 100 !== 11;
+  const which = one ? 'которого' : 'которых';
+  const check = one ? 'оно есть на своём листе' : 'они есть на своих листах';
+  return `В экспликации есть ещё ${roomsCount(count)}, ${which} нет на этом плане. Обычно это другие секции — проверьте, что ${check}.`;
+};
+
 type Named = Pick<CadWetRoomRead, 'mark' | 'name'> & { readonly kind?: CadWetRoomRead['kind'] };
 
 /** Имя помещения для списка: марка и название с листа. */

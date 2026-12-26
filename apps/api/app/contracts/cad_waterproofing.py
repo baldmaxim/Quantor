@@ -153,6 +153,8 @@ class WallsRooms(_Engine):
     marks_unplaced: list[WallsUnplacedMark] = []
     # В файлах первых сборок v1.38 ключа нет.
     expl_unplaced: list[WallsExplRow] = []
+    # Строки экспликации квартир без единой подписи на виде; `null` - блок не построен.
+    expl_absent_rows: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _unique_ids(self) -> WallsRooms:
@@ -514,6 +516,8 @@ class CadWetSheetRead(BaseModel):
     other_unplaced: int
     # Мокрые и нераспознанные помещения экспликации, которые на плане не подписаны.
     expl_unplaced: list[CadWetExplRead]
+    # Строки экспликации квартир, которых на плане нет совсем: справка, итог листа не меняют.
+    expl_absent_rows: int
     totals: CadWetTotalsRead
     lost_decisions: int
     # Итог листа неполон: причины - в `warnings`.

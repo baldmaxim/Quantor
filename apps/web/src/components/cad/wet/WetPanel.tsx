@@ -24,7 +24,7 @@ import { WetManualForm } from './WetManualForm';
 import { WetTemplates, type WetTemplateEditing } from './WetTemplates';
 import { WetTotals } from './WetTotals';
 import { groupRooms, openItems } from './wet-rooms';
-import { STATUS_TEXTS, warningTexts } from './wet-texts';
+import { explAbsentText, STATUS_TEXTS, warningTexts } from './wet-texts';
 
 type ISheetProps = Omit<IWorkspaceCadWet, 'data' | 'loadError'> & {
   readonly data: CadWetSheetRead;
@@ -137,6 +137,11 @@ const WetSheet: FC<ISheetProps> = ({ data, onReload, params, activeId, onSelect,
             {text}
           </p>
         ))}
+        {data.expl_absent_rows > 0 && (
+          <p className="text-muted [overflow-wrap:anywhere]">
+            {explAbsentText(data.expl_absent_rows)}
+          </p>
+        )}
       </div>
 
       {failure !== null && (

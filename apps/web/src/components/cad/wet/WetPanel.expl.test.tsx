@@ -18,7 +18,7 @@ vi.mock('@/lib/session', () => ({ useHasPermission: () => true }));
 import { WetPanel } from './WetPanel';
 import type { IWorkspaceCadWet, IWetContour, IWetSeed } from './types';
 import { WET_PARAMS, wetExpl, wetManual, wetSheet, wetTemplate } from './wet-fixtures';
-import { explText } from './wet-texts';
+import { explAbsentText, explText } from './wet-texts';
 
 const SEED: IWetSeed = {
   mark: '1-2/3',
@@ -163,6 +163,26 @@ describe('мокрые помещения: есть в экспликации, �
       room_class: 'bathroom',
       mark_id: null,
     });
+  });
+
+  it('помещения квартир, которых на плане нет: справка строкой, только когда они есть', () => {
+    renderPanel({});
+    expect(screen.queryByText(/В экспликации есть ещё/)).toBeNull();
+    renderPanel({ data: wetSheet({ expl_absent_rows: 12 }) });
+    expect(plain(screen.getByText(/В экспликации есть ещё/))).toBe(
+      'В экспликации есть ещё 12 помещений, которых нет на этом плане. Обычно это другие секции — проверьте, что они есть на своих листах.',
+    );
+  });
+
+  it.each([
+    [1, '1 помещение, которого', 'оно есть на своём листе'],
+    [2, '2 помещения, которых', 'они есть на своих листах'],
+    [5, '5 помещений, которых', 'они есть на своих листах'],
+    [11, '11 помещений, которых', 'они есть на своих листах'],
+    [21, '21 помещение, которого', 'оно есть на своём листе'],
+  ])('склонение справки: %i', (count, which, check) => {
+    expect(explAbsentText(count)).toContain(`ещё ${which} нет на этом плане.`);
+    expect(explAbsentText(count)).toContain(`проверьте, что ${check}.`);
   });
 
   it('подсказка: вид не назван или номера нет', () => {

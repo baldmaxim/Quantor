@@ -142,6 +142,7 @@ export const wetSheet = (patch: Partial<CadWetSheetRead> = {}): CadWetSheetRead 
   expl_unplaced: [],
   other_rooms: 0,
   other_unplaced: 0,
+  expl_absent_rows: 0,
   marks_total: 1,
   lost_decisions: 0,
   incomplete: false,

@@ -12475,6 +12475,10 @@ export type CadWetRoomRead = {
  */
 export type CadWetSheetRead = {
     /**
+     * Expl Absent Rows
+     */
+    expl_absent_rows: number;
+    /**
      * Expl Unplaced
      */
     expl_unplaced: Array<CadWetExplRead>;

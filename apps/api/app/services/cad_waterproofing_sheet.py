@@ -463,6 +463,7 @@ def build_wet_sheet(
         unplaced=listed,
         other_unplaced=len(unplaced) - len(listed),
         expl_unplaced=unsigned,
+        expl_absent_rows=(rooms.expl_absent_rows or 0) if rooms is not None else 0,
         totals=_totals(groups, computed=resolved, has_manual=has_manual and not frame_missing),
         lost_decisions=lost,
         incomplete=bool(warnings),

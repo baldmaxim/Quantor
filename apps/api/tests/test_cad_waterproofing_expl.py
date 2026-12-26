@@ -72,6 +72,20 @@ def test_wet_row_makes_the_sheet_incomplete_and_dry_is_hidden() -> None:
     assert dry.expl_unplaced == [] and not dry.incomplete
 
 
+def test_absent_rows_are_a_note_that_does_not_change_the_sheet() -> None:
+    plain = sheet_of(block(), templates=[template()])
+    noted = sheet_of(block(expl_absent_rows=12), templates=[template()])
+    assert (plain.expl_absent_rows, noted.expl_absent_rows) == (0, 12)
+    assert (noted.status, noted.incomplete, noted.warnings) == ("ok", False, [])
+    assert noted.model_dump(exclude={"expl_absent_rows"}) == plain.model_dump(
+        exclude={"expl_absent_rows"}
+    )
+    # Блок не построен (`null`) и блока нет в файле - ноль.
+    missing = block(status="missing", expl_absent_rows=None)
+    assert sheet_of(missing).expl_absent_rows == 0
+    assert sheet_of(None).expl_absent_rows == 0
+
+
 def test_disputed_row_is_listed_but_not_required() -> None:
     sheet = sheet_of(block(expl_unplaced=[expl("т-5", "Горячий цех")]))
     assert state(sheet) == [(False, None, False)] and not sheet.incomplete
