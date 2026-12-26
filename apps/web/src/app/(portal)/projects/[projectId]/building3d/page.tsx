@@ -173,11 +173,10 @@ const Building3dPage = ({ params }: IPageProps) => {
     );
   }
 
-  // Снимок для главной - только с того, что «Здание» показывает само: в адресе ничего не выбрано. Без модели
-  // по листам КР оно открывается списком листов, и модель АР там единственная.
-  const ownView =
-    (searchParams.size === 0 && !masks.isError) ||
-    (searchParams.size === 1 && source === 'sheets' && masks.isSuccess && !hasModel);
+  // Снимок для главной - с того, что «Здание» показывает само: в адресе ничего не выбрано. Модель по листам АР
+  // из меню - запасная: тома КР бывают, а модель по ним не построилась.
+  const spare = searchParams.size === 1 && source === 'sheets';
+  const ownView = spare || (searchParams.size === 0 && !masks.isError);
   const open = (query: string): void => router.replace(`${pathname}?${query}`, { scroll: false });
   const grid = site && preview ? (preview.floors[0]?.grid ?? '') : undefined;
   const models: readonly IBuildingModel[] = [
@@ -259,6 +258,7 @@ const Building3dPage = ({ params }: IPageProps) => {
       ) : null,
     menu,
     snapshotOf: access === 'open' && ownView ? projectId : null,
+    snapshotSpare: spare,
   };
 
   return (

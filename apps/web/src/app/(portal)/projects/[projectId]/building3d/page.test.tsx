@@ -40,12 +40,18 @@ vi.mock('@/components/projects/building3d/MaskSheets', () => ({
 vi.mock('@/components/projects/building3d/BuildingViewerLazy', async () => {
   const { useBuildingChrome } =
     await import('@/components/projects/building3d/shell/building-chrome');
-  const Viewer = () => (
-    <>
-      <p>Конструкции по листам АР</p>
-      <p>Снимок: {useBuildingChrome().snapshotOf ?? 'нет'}</p>
-    </>
-  );
+  const Viewer = () => {
+    const { snapshotOf, snapshotSpare } = useBuildingChrome();
+    return (
+      <>
+        <p>Конструкции по листам АР</p>
+        <p>
+          Снимок: {snapshotOf ?? 'нет'}
+          {snapshotSpare && ', запасной'}
+        </p>
+      </>
+    );
+  };
   return { BuildingViewerLazy: Viewer };
 });
 vi.mock('@/components/projects/building3d/MonolithVolumes', () => ({
@@ -183,14 +189,14 @@ it.each(['monolith', 'compare'])('раздел %s об ошибке состоя
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('модели по листам КР нет - на главную идёт модель АР, есть - не идёт', async () => {
-  const preview = { floors: [], revision_id: 'а' } as never;
-  await open('source=sheets', { preview });
-  expect(await screen.findByText('Снимок: нет')).toBeVisible();
-  cleanup();
-  await open('source=sheets', { sources: [], assemblies: [] });
+it('модель АР: сама - основной снимок, из меню - запасной, с выбором - никакого', async () => {
+  await open('', { sources: [], assemblies: [] });
   expect(await screen.findByText('Снимок: p1')).toBeVisible();
   cleanup();
-  await open('source=sheets&floor=1', { sources: [], assemblies: [] });
+  // Тома КР есть, но построится ли по ним модель, страница не знает.
+  await open('source=sheets', {});
+  expect(await screen.findByText('Снимок: p1, запасной')).toBeVisible();
+  cleanup();
+  await open('source=sheets&floor=1', {});
   expect(await screen.findByText('Снимок: нет')).toBeVisible();
 });

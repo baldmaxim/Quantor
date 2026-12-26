@@ -32,6 +32,9 @@ vi.mock('@/lib/cad/building-viewer-scene', () => ({
   },
 }));
 
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('./useSnapshotUpload', () => ({ useSnapshotUpload: upload }));
+
 const source = (id: string): ISheetSource => ({
   revisionId: id,
   jobId: `job-${id}`,
@@ -287,4 +290,21 @@ it('всё здание: принятое и на проверке - разде�
   expect(within(card).getByRole('region', { name: 'На проверке' })).toHaveTextContent(
     /Плиты1\s200 м³Стены и колонны67,8 м³/,
   );
+});
+
+it('снимок для главной: пока грузится - нет, том с ошибкой - неполный, все тома - полный', async () => {
+  let fail: (error: Error) => void = () => undefined;
+  answers = {
+    a: () => Promise.resolve(model('a')),
+    b: () => new Promise((_, reject) => (fail = reject)),
+  };
+  show(['a', 'b']);
+  openLayers();
+  await waitFor(() => expect(shownFloors()).toEqual(['a:0']));
+  expect(upload.mock.lastCall?.[1]).toBeNull();
+  await act(async () => fail(new Error('сеть')));
+  await waitFor(() => expect(upload.mock.lastCall?.[1]).toMatchObject({ partial: true }));
+  answers.b = () => Promise.resolve(model('b'));
+  fireEvent.click(within(row('Том b')).getByRole('button', { name: 'Повторить' }));
+  await waitFor(() => expect(upload.mock.lastCall?.[1]).toMatchObject({ partial: false }));
 });

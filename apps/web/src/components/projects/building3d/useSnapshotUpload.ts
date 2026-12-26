@@ -2,7 +2,7 @@
 
 import { writeCadBuildingSnapshot } from '@quantor/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 import type { IBuildingViewer } from '@/lib/cad/building-viewer-scene';
 import { buildingSnapshotKey, fetchBuildingSnapshot } from '@/lib/overview/snapshot-queries';
@@ -68,14 +68,18 @@ export const useSnapshotUpload = (
   viewer: RefObject<IBuildingViewer | null>,
   view: ISnapshotView | null,
 ): void => {
-  const { snapshotOf: projectId } = useBuildingChrome();
+  const { snapshotOf: projectId, snapshotSpare: spare = false } = useBuildingChrome();
   const allowed = useHasPermission('document.upload');
   const client = useQueryClient();
   const version = view?.version ?? null;
-  const partial = view?.partial === true;
+  const partial = spare || view?.partial === true;
+  /** Разобранный вид: сняли выбор или фильтр - модель та же, рисовать её заново незачем. */
+  const done = useRef<string | null>(null);
 
   useEffect(() => {
     if (projectId === null || version === null || !allowed) return undefined;
+    const shown = `${projectId} ${version} ${partial}`;
+    if (done.current === shown) return undefined;
     let stopped = false;
     let cancel = (): void => undefined;
     const send = async (left: number): Promise<void> => {
@@ -86,6 +90,7 @@ export const useSnapshotUpload = (
           if (left > 1) cancel = whenIdle(() => void send(left - 1));
           return;
         }
+        done.current = shown;
         if (image.size > MAX_BYTES) return;
         const digest = await digestOf(image);
         if (sentImage(projectId) === digest) return;

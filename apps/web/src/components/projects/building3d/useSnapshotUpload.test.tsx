@@ -23,9 +23,10 @@ const other = new Blob(['y'], { type: 'image/webp' });
 const snapshot = vi.fn<IBuildingViewer['snapshot']>();
 const viewer = { current: { snapshot } as unknown as IBuildingViewer };
 
-const run = (snapshotOf: string | null, view: ISnapshotView | null) => {
-  const chrome = { snapshotOf } as IBuildingChrome;
-  return renderHook(() => useSnapshotUpload(viewer, view), {
+const run = (snapshotOf: string | null, view: ISnapshotView | null, snapshotSpare = false) => {
+  const chrome = { snapshotOf, snapshotSpare } as IBuildingChrome;
+  return renderHook((shown: ISnapshotView | null) => useSnapshotUpload(viewer, shown), {
+    initialProps: view,
     wrapper: ({ children }: { readonly children: ReactNode }) => (
       <QueryClientProvider client={new QueryClient()}>
         <BuildingChromeContext value={chrome}>{children}</BuildingChromeContext>
@@ -86,9 +87,20 @@ describe('отправка снимка модели', () => {
   it('неполная модель готовый снимок не заменяет', async () => {
     vi.mocked(client.readCadBuildingSnapshot).mockResolvedValue({ data: other } as never);
     run('p1', { version: 'kr:1', partial: true });
+    // Модель АР из меню при модели по листам КР - тоже только на пустое место.
+    run('p1', AR, true);
     await settle();
-    expect(client.readCadBuildingSnapshot).toHaveBeenCalledTimes(1);
+    expect(client.readCadBuildingSnapshot).toHaveBeenCalledTimes(2);
     expect(sent()).toEqual([]);
+  });
+
+  it('выбор сняли, модель та же - заново не рисуется', async () => {
+    const { rerender } = run('p1', AR);
+    await settle();
+    rerender(null);
+    rerender({ ...AR });
+    await settle();
+    expect(snapshot).toHaveBeenCalledTimes(1);
   });
 
   it('снимка ещё нет - годится и неполная модель, полная её потом заменит', async () => {

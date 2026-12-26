@@ -31,6 +31,8 @@ export interface IBuildingChrome {
   readonly menu: ReactNode;
   /** Проект, чей снимок модели для главной можно обновить; `null` - экран не в исходном виде. */
   readonly snapshotOf: string | null;
+  /** Модель открыта из меню вместо основной: её снимок нужен, только пока нет никакого. */
+  readonly snapshotSpare?: boolean;
 }
 
 const NO_CHROME: IBuildingChrome = {
