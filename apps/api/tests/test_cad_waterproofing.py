@@ -39,6 +39,32 @@ def test_not_computed_is_null_and_not_zero() -> None:
         assert set(codes(sheet)) == {"rooms_not_computed"} and sheet.incomplete
 
 
+def test_failed_block_of_a_floor_plan_shows_the_message_of_the_engine() -> None:
+    failed = block(status="missing", message="Помещения не построены: сбой")
+    sheet = sheet_of(failed, [decision(BATH)], floor_plan=True)
+    assert (sheet.status, sheet.message) == ("missing", "Помещения не построены: сбой")
+    assert set(codes(sheet)) == {"rooms_not_computed"} and sheet.incomplete
+    assert sheet.rooms == [] and set(sheet.totals.model_dump().values()) == {None}
+
+
+def test_skipped_steps_make_the_sheet_incomplete() -> None:
+    state = template()
+    rows = [decision(BATH, template_id=state.id)]
+    for skipped in (None, 0):
+        sheet = sheet_of(block(BATH, steps_skipped=skipped), rows, [state])
+        assert sheet.warnings == [] and not sheet.incomplete
+    sheet = sheet_of(block(BATH, steps_skipped=2), rows, [state])
+    assert codes(sheet) == {"engine_skipped": []} and sheet.incomplete
+    # Найденное и принятое в итоге остаётся.
+    assert sheet.rooms[0].counted
+
+
+def test_new_reasons_of_the_engine_reach_the_sheet() -> None:
+    reasons = ["area_unverified", "no_opening"]
+    (row,) = sheet_of(block(BATH | {"status": "check", "reasons": reasons})).rooms
+    assert (row.status, row.reasons) == ("check", reasons)
+
+
 def test_not_a_floor_plan_has_no_sums_and_is_not_incomplete() -> None:
     sheet = sheet_of(block(status="not_floor"))
     assert sheet.totals.accepted is None and not sheet.incomplete

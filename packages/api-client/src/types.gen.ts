@@ -11231,6 +11231,8 @@ export type CadUndergroundJoint = {
  * CadUndergroundKindRead
  *
  * Итог вида: принятое, из него допущения; остальное в итог не входит.
+ *
+ * Места, где по проекту ничего нет, не считаются ни в одной сумме: стен и краёв там нет.
  */
 export type CadUndergroundKindRead = {
     accepted: CadUndergroundSumRead | null;
@@ -11604,7 +11606,7 @@ export type CadUndergroundWarningRead = {
     /**
      * Code
      */
-    code: 'part_undefined' | 'unreviewed' | 'no_template' | 'sheets_not_joined' | 'parts_overlap' | 'joint_broken' | 'joint_short' | 'joint_turned' | 'joint_cut_lost' | 'slabs_overlap_slightly' | 'slab_missing' | 'walls_gap' | 'edges_gap' | 'sheets_not_linked' | 'yard_wall_overlaps_wall' | 'roof_upstand' | 'slope_overlaps_kept';
+    code: 'part_undefined' | 'unreviewed' | 'no_template' | 'sheets_not_joined' | 'parts_overlap' | 'joint_broken' | 'joint_short' | 'joint_turned' | 'joint_cut_lost' | 'slabs_overlap_slightly' | 'slab_missing' | 'walls_gap' | 'edges_gap' | 'sheets_not_linked' | 'yard_wall_overlaps_wall' | 'roof_upstand' | 'slope_overlaps_kept' | 'parts_absent';
     /**
      * Names
      */
@@ -12858,7 +12860,7 @@ export type CadWetWarningRead = {
     /**
      * Code
      */
-    code: 'rooms_not_computed' | 'frame_missing' | 'decision_lost' | 'decision_conflict' | 'rooms_overlap' | 'decision_outdated' | 'unreviewed' | 'class_unknown' | 'no_template' | 'template_mismatch' | 'marks_unplaced' | 'expl_unplaced' | 'kitchen_zone_missing' | 'upstand_undefined';
+    code: 'rooms_not_computed' | 'frame_missing' | 'decision_lost' | 'decision_conflict' | 'rooms_overlap' | 'decision_outdated' | 'unreviewed' | 'class_unknown' | 'no_template' | 'template_mismatch' | 'marks_unplaced' | 'expl_unplaced' | 'kitchen_zone_missing' | 'upstand_undefined' | 'engine_skipped';
     /**
      * Room Ids
      */
@@ -19982,6 +19984,12 @@ export type DoorRow = {
  * EdgeParams
  */
 export type EdgeParams = {
+    /**
+     * Absent
+     *
+     * По проекту здесь ничего нет: только место на контуре, размеры не задаются
+     */
+    absent?: boolean;
     /**
      * Height Mm
      */
@@ -28254,6 +28262,12 @@ export type VorQuantityRead = {
  * заданного верха (плита двора, въезд, полоса ковра).
  */
 export type WallParams = {
+    /**
+     * Absent
+     *
+     * По проекту здесь ничего нет: только место на контуре, размеры не задаются
+     */
+    absent?: boolean;
     /**
      * Bottom Mm
      *

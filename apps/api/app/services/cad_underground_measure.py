@@ -28,6 +28,7 @@ from app.contracts.cad_underground_params import (
     StepParams,
     WallParams,
     YardWallParams,
+    is_absent,
 )
 from app.domain import GeometryType, QuantityState
 from app.models import Measurement
@@ -83,6 +84,10 @@ class UndergroundPart:
     @property
     def kind(self) -> PartKind:
         return self.params.kind
+
+    @property
+    def absent(self) -> bool:
+        return is_absent(self.params)
 
 
 @dataclass(slots=True)
@@ -268,7 +273,8 @@ class Levels:
 
     @classmethod
     def of(cls, params: PartParams, settings: CadUndergroundSettings) -> Levels | None:
-        if not isinstance(params, WallParams | YardWallParams):
+        # Где стены нет, уровней нет: такое место спорит с любой стеной на нём.
+        if not isinstance(params, WallParams | YardWallParams) or is_absent(params):
             return None
         lines = wall_lines(params, settings, [])
         if lines is None:
@@ -362,6 +368,9 @@ def _line(
         found.cut_mm = full_mm - length
     if length <= 0:
         found.reasons.append("outside_joint")
+        return
+    if part.absent:
+        found.area_mm2 = 0.0
         return
     params = part.params
     if isinstance(params, WallParams | YardWallParams):

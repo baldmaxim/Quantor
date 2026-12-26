@@ -141,6 +141,7 @@ def test_only_counted_rooms_enter_and_the_rest_only_marks_incomplete() -> None:
             block(marks_unplaced=[{"name": "С/У", "mark_mm": [0, 0], "reason": "open"}])
         ),
         "expl_unplaced": sheet_of(block(expl_unplaced=[expl("т-0", "С/У")])),
+        "engine_skipped": sheet_of(block(status="partial", steps_skipped=3)),
     }
     for code, sheet in troubles.items():
         (obj,) = wet_service.build_wet_objects([good, on(sheet, "План 2")], [REQUIRED])

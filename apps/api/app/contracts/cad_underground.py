@@ -20,6 +20,7 @@ from app.contracts.cad_underground_params import (
     PartParams,
     Strict,
     clean_text,
+    is_absent,
 )
 
 SOURCE_MAX: Final = 500
@@ -98,6 +99,8 @@ UndergroundWarningCode = Literal[
     "roof_upstand",
     # Напоминание: наложения соседних скосов не вычтены (в `value_m2` - прибавка скосов в итоге).
     "slope_overlaps_kept",
+    # Справка: по проекту здесь нет стен или краёв, так решил человек (длина - в `value_m`).
+    "parts_absent",
 ]
 
 
@@ -152,6 +155,8 @@ class CadUndergroundPartWrite(Strict):
     @model_validator(mode="after")
     def _drawn(self) -> CadUndergroundPartWrite:
         kind = self.params.kind
+        if is_absent(self.params) and self.template_id is not None:
+            raise ValueError("Состав не задаётся там, где по проекту ничего нет")
         if kind == "slope":
             if self.points:
                 raise ValueError("Скосы задаются размерами, а не обводкой")
@@ -274,7 +279,7 @@ class CadUndergroundPartRead(BaseModel):
     cut_m: float | None
     reasons: list[PartReason]
     overlaps_with: list[UUID]
-    # Площадь вошла в «принято».
+    # Площадь вошла в «принято»; у места без стены или края (`params.absent`) площади нет.
     counted: bool
     created_at: datetime
     updated_at: datetime
@@ -287,7 +292,10 @@ class CadUndergroundSumRead(BaseModel):
 
 
 class CadUndergroundKindRead(BaseModel):
-    """Итог вида: принятое, из него допущения; остальное в итог не входит."""
+    """Итог вида: принятое, из него допущения; остальное в итог не входит.
+
+    Места, где по проекту ничего нет, не считаются ни в одной сумме: стен и краёв там нет.
+    """
 
     kind: PartKind
     accepted: CadUndergroundSumRead | None

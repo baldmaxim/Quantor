@@ -74,6 +74,12 @@ def _ordered(marks: list[ElevationMark]) -> list[ElevationMark]:
     return ordered
 
 
+Absent = Annotated[
+    bool,
+    Field(description="По проекту здесь ничего нет: только место на контуре, размеры не задаются"),
+]
+
+
 class SlabParams(Strict):
     kind: Literal["slab"]
 
@@ -119,7 +125,14 @@ class StepParams(Strict):
 
 class EdgeParams(Strict):
     kind: Literal["edge"]
+    absent: Absent = False
     height_mm: Height | None = None
+
+    @model_validator(mode="after")
+    def _no_size_when_absent(self) -> EdgeParams:
+        if self.absent and self.height_mm is not None:
+            raise ValueError("Края здесь нет: высота не задаётся")
+        return self
 
 
 class ShelfParams(Strict):
@@ -133,6 +146,7 @@ class WallParams(Strict):
 
     kind: Literal["wall"]
     location: WallLocation
+    absent: Absent = False
     bottom_mm: Elevation | None = Field(
         default=None, description="Низ стены от нуля; пусто - верх фундаментной плиты объекта"
     )
@@ -145,6 +159,8 @@ class WallParams(Strict):
 
     @model_validator(mode="after")
     def _one_top(self) -> WallParams:
+        if self.absent and (self.ground or self.top or self.bottom_mm is not None):
+            raise ValueError("Стены здесь нет: отметки не задаются")
         if self.location == "facade" and self.top:
             raise ValueError("Верх стены у фасада задают отметки земли")
         if self.location != "facade" and self.ground:
@@ -214,3 +230,8 @@ PartParams = Annotated[
     | DeckStepParams,
     Field(discriminator="kind", description=PART_KIND_NOTE),
 ]
+
+
+def is_absent(params: PartParams) -> bool:
+    """«По проекту здесь нет»: место закрыто решением человека, а не стеной или краем."""
+    return isinstance(params, WallParams | EdgeParams) and params.absent

@@ -229,6 +229,8 @@ def lost_beyond_joints(places: Sequence[Place], links: SheetLinks) -> Lost:
             other_at
             for other, other_at in places
             if other.kind == part.kind
+            # Стену не продолжает место, где её по проекту нет, - и наоборот.
+            and other.absent == part.absent
             and other_at.group == placed.group
             and other_at.sheet != placed.sheet
         ]
@@ -319,9 +321,13 @@ def coverage(
     places: Sequence[Place], links: SheetLinks, scales: Mapping[SheetKey, SheetScale | None]
 ) -> Coverage:
     """`places` - части, которые не исключены. Часть без линии (нет масштаба, вся за стыком) ничего
-    не закрывает, но проверку остальных не отменяет."""
+    не закрывает, но проверку остальных не отменяет; «по проекту нет» закрывает только принятое."""
     result = Coverage()
-    drawn = [(part, placed) for part, placed in places if placed.track.spans]
+    drawn = [
+        (part, placed)
+        for part, placed in places
+        if placed.track.spans and (not part.absent or part.decision == "accepted")
+    ]
     walls = [item for item in drawn if item[0].kind == "wall"]
     yards = [item for item in drawn if item[0].kind == "yard_wall"]
     edges = [item for item in drawn if item[0].kind == "edge"]
@@ -329,7 +335,9 @@ def coverage(
     groups = {placed.group for placed in slabs}
     loose_walls = _unlinked(walls, groups, links)
     loose_edges = _unlinked(edges, groups, links)
-    loose_yards = _unlinked(yards, {placed.group for _, placed in walls}, links)
+    # Стене двора сверяться не с чем там, где стены под ней нет.
+    below = {placed.group for part, placed in walls if not part.absent}
+    loose_yards = _unlinked(yards, below, links)
     result.unlinked = dict.fromkeys([*loose_walls, *loose_edges, *loose_yards])
     contours = _contours(slabs, links, scales)
     # Несвязанный лист может закрывать пропуск: тогда сначала - связать листы.

@@ -55,6 +55,7 @@ WARNING_TEXTS: Final[Mapping[UndergroundWarningCode, str]] = {
     "yard_wall_overlaps_wall": "стены дворов перекрываются со стенами в грунте",
     "roof_upstand": "у стен дворов может повторяться завод кровельного ковра",
     "slope_overlaps_kept": "наложения соседних скосов плиты не вычтены",
+    "parts_absent": "стен или краёв здесь по проекту нет, так отметил человек",
 }
 
 

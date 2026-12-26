@@ -75,6 +75,8 @@ WetWarningCode = Literal[
     "kitchen_zone_missing",
     # Проёмы и открытые границы длиннее периметра: длина завода не определена.
     "upstand_undefined",
+    # Предел работы движка отменил часть шагов: помещения листа могли найтись не все.
+    "engine_skipped",
 ]
 
 # --------------------------------------------------------------------------- walls.json
@@ -155,6 +157,8 @@ class WallsRooms(_Engine):
     expl_unplaced: list[WallsExplRow] = []
     # Строки экспликации квартир без единой подписи на виде; `null` - блок не построен.
     expl_absent_rows: int | None = Field(default=None, ge=0)
+    # Сколько шагов отменил предел работы движка; в старых файлах ключа нет.
+    steps_skipped: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _unique_ids(self) -> WallsRooms:

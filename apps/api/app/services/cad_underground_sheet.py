@@ -86,7 +86,9 @@ class _Row:
 
     @property
     def counted(self) -> bool:
-        return self.part.decision == "accepted" and not self.measure.reasons
+        """Площадь в итоге; у места, где по проекту ничего нет, площади нет."""
+        accepted = self.part.decision == "accepted" and not self.part.absent
+        return accepted and not self.measure.reasons
 
     @property
     def assumed(self) -> bool:
@@ -217,7 +219,9 @@ def _kind_read(kind: PartKind, rows: Sequence[_Row]) -> CadUndergroundKindRead:
     )
 
 
-def _totals(rows: Sequence[_Row]) -> CadUndergroundTotalsRead:
+def _totals(everything: Sequence[_Row]) -> CadUndergroundTotalsRead:
+    # Где стены или края нет, считать нечего: в числе частей такое место обещало бы площадь.
+    rows = [row for row in everything if not row.part.absent]
     whole = _kind_read("slab", rows)
     return CadUndergroundTotalsRead(
         accepted=whole.accepted,
@@ -315,6 +319,10 @@ def _warnings(
     if slopes := [row for row in live if row.measure.rows_mm2]:
         area = math.fsum(row.measure.area_mm2 or 0.0 for row in slopes if row.counted)
         add("slope_overlaps_kept", [row.part.id for row in slopes], area_mm2=area)
+    nothing = [row for row in live if row.part.absent and row.part.decision == "accepted"]
+    if drawn := [row for row in nothing if row.measure.length_mm]:
+        length = math.fsum(row.measure.length_mm or 0.0 for row in drawn)
+        add("parts_absent", [row.part.id for row in drawn], length_mm=length)
     return result
 
 

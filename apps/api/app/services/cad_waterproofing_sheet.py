@@ -420,6 +420,7 @@ def build_wet_sheet(
         return [row.id for row in selected]
 
     warn("rooms_not_computed", when=not settled)
+    warn("engine_skipped", when=rooms is not None and bool(rooms.steps_skipped))
     warn("frame_missing", when=frame_missing)
     warn("decision_lost", when=lost > 0)
     warn("decision_conflict", [key_ for key_, found in match.by_room.items() if len(found) > 1])
