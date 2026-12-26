@@ -1817,6 +1817,10 @@ export type CadBuilding3dFloorRead = {
      */
     alignment_axes_common?: number | null;
     /**
+     * Alignment Axes Confirmed
+     */
+    alignment_axes_confirmed?: boolean | null;
+    /**
      * Alignment Max Mm
      */
     alignment_max_mm?: number | null;
@@ -1991,6 +1995,10 @@ export type CadBuilding3dGroupRead = {
      * Placement Axes
      */
     placement_axes: Array<string>;
+    /**
+     * Placement Axes Confirmed
+     */
+    placement_axes_confirmed?: boolean | null;
     /**
      * Placement Message
      */
@@ -22002,6 +22010,10 @@ export type ModelSheetOverlayList = {
  * `None` и причина в `reason`.
  */
 export type ModelSheetOverlayRead = {
+    /**
+     * Axes Confirmed
+     */
+    axes_confirmed?: boolean | null;
     /**
      * Axes Rejected
      */

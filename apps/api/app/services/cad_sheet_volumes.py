@@ -44,14 +44,23 @@ _PARTS_OF_PLATE: dict[str, SheetVolumeKind] = {
 }
 # Площадь повтора движок округляет до 0,001 м²: остаток меньше — тот же повтор.
 _ROUNDING_M2 = 0.001
+# Как в сведениях движка о высотах: отметки одного уровня сходятся до 50 мм, а ближе полуметра
+# другого перекрытия не бывает.
+_SAME_MM = 50
+_STOREY_MM = 500
 _PLATE_TITLE = re.compile(r"\bпл[иа]т", re.IGNORECASE)
 _ZONE_NUMBER = re.compile(r"^(?:\d+-)?(u?z)(\d+)$")
 
-_BASIS = {"region": "подпись и контуры участков", "label": "подпись внутри плиты"}
+_BASIS = {
+    "region": "подпись и контуры участков",
+    "label": "подпись внутри плиты",
+    "same_fill": "толщина принята по соседней заливке того же пути",
+}
 _NOTES = {
     "count_differs": "Число отметок у подписи толщины не равно числу этажей в заголовке",
     "title_differs": "Отметка плиты расходится с заголовком листа",
     "title_levels_left": "В заголовке несколько отметок, посчитана одна плита: сверьте остальные",
+    "stamp": "Своего заголовка у плана нет: этаж и отметка взяты из штампа листа",
     "part_unknown": "Корпус листа не назван: высоты и повторы сверены с листами разных корпусов",
     "parts_shared": "Лист общий для корпусов: высоты и повторы сверены с листами каждого",
 }
@@ -59,6 +68,8 @@ _REASONS = {
     # Отметки и число плит вида.
     "ambiguous_title": "К виду относится несколько заголовков: этаж и отметки не определены",
     "no_title": "Не прочитан заголовок вида: этаж и отметки не определены",
+    "stamp_disputed": "Своего заголовка у плана нет, а штамп листа спорит с подписями плит "
+    "или таблицей этажей",
     "pack_levels_unread": "Не прочитаны отметки всех плит пачки этажей",
     "ambiguous_levels": "Отметка плиты прочитана двояко",
     "no_level": "Отметка плиты не найдена",
@@ -66,8 +77,10 @@ _REASONS = {
     "no_evidence": "Движок не записал толщину плиты",
     "labels_conflict": "Внутри контура разные подписи без границ между ними",
     "no_label": "Внутри контура нет подписи толщины",
+    "zone_labels": "Подписаны только залитые участки: толщина самой плиты не названа",
     "open_edge": "Граница участка не замкнута",
     "no_region": "У подписи нет своего участка на чертеже",
+    "covered_opening": "Проём на плите начерчен, но не вырезан: площадь плиты не определена",
     # Балки.
     "no_own_label": "У балки нет своей подписи сечения",
     "composite_section": "Составное сечение балки",
@@ -87,6 +100,10 @@ _REASONS = {
     "sheet_without_masks": "Между листами есть схема без масок: её плита могла быть ближе",
     "sheet_unscaled": "Между листами есть вид с неоднозначным масштабом: "
     "его плита могла быть ближе",
+    "tilt_unproved": "Угол наклона осей не подтверждён: место вида в сетке тома не определено",
+    "sheet_unseated": "Осей вида не хватает, чтобы поставить его в сетку тома",
+    "upright_not_drawn": "На плане этажа между низом и верхом вертикали её нет: "
+    "она могла кончиться под ним",
     "sheet_unread": "Между листами есть непрочитанный лист: его плита могла быть ближе",
 }
 # Рамка капители найдена, но движок её не принял.
@@ -240,7 +257,43 @@ def _repeated(sheet: _Sheet, key: str, area: float) -> dict[str, float]:
     return found
 
 
-def _slabs(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
+def _host(sheet: _Sheet, el: MonolithElementFile) -> str | None:
+    """Плита, в которой лежит участок; None — не определена."""
+    number = _ZONE_NUMBER.match(el.id)
+    hosts = [key for key, p in sheet.view.plates.items() if number and int(number[2]) in p.zones]
+    return hosts[0] if len(hosts) == 1 else None
+
+
+def _alone(sheet: _Sheet, el: MonolithElementFile) -> str | None:
+    """Плита, чью толщину назвали только участки: этот идёт своей строкой, если вид доказан."""
+    key = _host(sheet, el)
+    host = sheet.view.plates.get(key or "")
+    ok = (
+        el.element_class == "zone"
+        and host is not None
+        and host.mm is None
+        and host.reason == "zone_labels"
+        and not sheet.view.reason
+        and sheet.plates > 0
+        and (_number(el.details.get("mm")) or 0) > 0
+    )
+    return key if ok else None
+
+
+def _on_storey(sheet: _Sheet, top: float | None) -> bool:
+    """Стоит ли участок на этаже вида: у пачки — вровень с ним, у одного этажа бывает и уступ."""
+    tops = sheet.view.tops_mm
+    near = min((abs(top - z) for z in tops), default=math.inf) if top is not None else math.inf
+    return near <= _SAME_MM or (len(tops) == 1 and near < _STOREY_MM)
+
+
+def _slabs(
+    sheet: _Sheet, elements: list[MonolithElementFile], parts: list[MonolithElementFile]
+) -> None:
+    alone: dict[str, list[list[_Storeys]]] = defaultdict(list)
+    for zone in parts:
+        if (key := _alone(sheet, zone)) and (own := sheet.storeys(zone.id, sheet.area(zone))):
+            alone[key].append(own)
     for el in elements:
         plate = sheet.view.plates.get(el.id) or MonolithPlanPlate()
         area = sheet.area(el)
@@ -261,7 +314,16 @@ def _slabs(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
         if plate.mm is None or not sheet.plates:
             reason = _why(plate.reason) if plate.mm is None else _why(sheet.view.reason)
             guess = plate.mm or plate.candidate_mm
-            whole = math.fsum(s.area_m2 * s.plates for s in left)
+            # У участков со своей толщиной своя строка: в остатке плиты их нет ни так, ни справкой.
+            zones = alone[el.id]
+            net = max(s.area_m2 for s in left) - math.fsum(
+                max(s.area_m2 for s in own) for own in zones
+            )
+            whole = math.fsum(s.area_m2 * s.plates for s in left) - math.fsum(
+                s.area_m2 * s.plates for own in zones for s in own
+            )
+            if zones and net <= _ROUNDING_M2:
+                continue
             sheet.gaps.append(
                 CadSheetVolumeGapRead(
                     page=sheet.page,
@@ -269,7 +331,7 @@ def _slabs(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
                     kind="slab",
                     elements=[el.id],
                     reason=reason,
-                    area_m2=max(s.area_m2 for s in left),
+                    area_m2=net,
                     candidate_mm=guess,
                     candidate_m3=whole * guess / 1000 if guess and sheet.drawn_plates else None,
                 )
@@ -291,23 +353,34 @@ def _slabs(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
 
 
 def _zone(sheet: _Sheet, el: MonolithElementFile, left: list[_Storeys]) -> str | None:
-    """Участок другой толщины: в объём идёт разница с плитой, в которой он лежит."""
-    number = _ZONE_NUMBER.match(el.id)
-    hosts = [key for key, p in sheet.view.plates.items() if number and int(number[2]) in p.zones]
-    if len(hosts) != 1:
+    """Участок другой толщины: в объём идёт разница с плитой, в которой он лежит.
+
+    Подписаны только участки — разницу брать не с чем: участок идёт всей своей толщиной, если его
+    отметка стоит на этаже вида.
+    """
+    key = _host(sheet, el)
+    if key is None:
         return "Не определено, к какой плите относится участок"
-    host = sheet.view.plates[hosts[0]]
+    host = sheet.view.plates[key]
     size = _number(el.details.get("mm"))
-    if host.mm is None:
-        return _why(host.reason)
+    alone = _alone(sheet, el)
+    if host.mm is None and not alone:
+        # Участок свою толщину знает: спорно место или отметка вида.
+        spoken = host.reason == "zone_labels" and sheet.view.reason
+        return _why(spoken or host.reason)
     if size is None or size <= 0:
         return _UNKNOWN
+    top = _number(el.details.get("top_mm"))
+    if alone and not _on_storey(sheet, top):
+        if top is None:
+            return "Отметка участка не названа, а толщина его плиты неизвестна"
+        return "Отметка участка не совпала с этажом вида, а толщина его плиты неизвестна"
     for storeys in left:
         sheet.row(
             "zone",
             [el.id],
-            storeys.area_m2 * (size - host.mm) / 1000 * storeys.plates,
-            "подпись участка",
+            storeys.area_m2 * (size - (host.mm or 0)) / 1000 * storeys.plates,
+            "подпись участка, толщина самой плиты не названа" if alone else "подпись участка",
             area_m2=storeys.area_m2,
             size_mm=int(size),
             base_mm=host.mm,
@@ -336,15 +409,15 @@ def _part_volume(el: MonolithElementFile) -> float | None:
 
 def _part_reason(sheet: _Sheet, el: MonolithElementFile) -> str:
     code = el.details.get("reason")
+    if sheet.view.reason:
+        return _why(sheet.view.reason)
     if code == "labels_conflict" and el.element_class == "beam":
         return "Подписи сечения балки противоречат друг другу"
     if el.element_class == "capital":
         return "Движок не определил объём капители ниже плиты"
     if el.element_class == "unresolved_zone":
         return f"{_why(str(code))}: участок учтён по толщине своей плиты"
-    if isinstance(code, str) or not sheet.view.reason:
-        return _why(str(code))
-    return _why(sheet.view.reason)
+    return _why(str(code))
 
 
 def _undrawn(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
@@ -390,10 +463,16 @@ def _plate_parts(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
             lost[kind, _why(sheet.view.reason)].append((el.id, net, None))
         elif el.element_class == "zone":
             if reason := _zone(sheet, el, left):
-                lost[kind, reason].append((el.id, net, None))
+                size = _number(el.details.get("mm")) if _alone(sheet, el) else None
+                known = size and math.fsum(s.area_m2 * s.plates for s in left) * size / 1000
+                lost[kind, reason].append((el.id, net, known))
         elif el.element_class != "unresolved_zone" and (volume := _part_volume(el)) is not None:
             m2 = math.fsum(repeated.values())
-            done[kind, ", ".join(repeated)].append((el.id, volume * plates, m2))
+            if sheet.view.reason:
+                # Место или отметка вида не доказаны: балка и капитель — справка, как и плита.
+                lost[kind, _part_reason(sheet, el)].append((el.id, net, volume * plates))
+            else:
+                done[kind, ", ".join(repeated)].append((el.id, volume * plates, m2))
         else:
             known = None if guess is None else guess * plates
             lost[kind, _part_reason(sheet, el)].append((el.id, net, known))
@@ -448,6 +527,8 @@ def _uprights(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
             basis = "до начала той же вертикали выше" if part.continues else "до низа плиты"
             if part.above_unconfirmed:
                 basis += ", край которой не подтверждён"
+            if part.above_same_fill:
+                basis += ", толщина плиты принята по соседней заливке того же пути"
             place = part.height_mm, part.above or "", basis, ", ".join(repeated)
             done[place].append((el.id, own, taken))
             taken = 0.0
@@ -483,10 +564,11 @@ def _uprights(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
 def _aside(sheet: _Sheet, elements: list[MonolithElementFile], *, plate_expected: bool) -> None:
     """Чего в объёме вида нет совсем: спорные контуры, лестницы, непостроенная плита."""
     disputed = [e.id for e in elements if e.details.get("reason") == "slab_unconfirmed"]
+    covered = [e.id for e in elements if e.details.get("reason") == "covered_opening"]
     others = [
         e.id
         for e in elements
-        if e.element_class in ("review", "perimeter_review") and e.id not in disputed
+        if e.element_class in ("review", "perimeter_review") and e.id not in disputed + covered
     ]
     stairs = [e for e in elements if e.element_class == "stairs"]
     built = any(e.element_class in _PLATES for e in elements)
@@ -497,6 +579,11 @@ def _aside(sheet: _Sheet, elements: list[MonolithElementFile], *, plate_expected
         lines.append(("slab", [], "Плита на листе не построена"))
     if stairs:
         lines.append(("stairs", [e.id for e in stairs], "Объём лестниц движок не считает"))
+    if covered:
+        # Проём лежит внутри контура плиты: посчитана плита — посчитана и его площадь.
+        counted = any(row.kind == "slab" for row in sheet.rows)
+        inside = "лишняя площадь вошла в объём плиты" if counted else "плита в объём не вошла"
+        lines.append(("review", covered, f"Проём начерчен, но не вырезан: {inside}"))
     if others:
         lines.append(("review", others, "решает человек, в объём не вошли"))
     frames: dict[str, list[MonolithElementFile]] = defaultdict(list)
@@ -543,8 +630,9 @@ def _count(
         return _hold(page.page, name, "Масштаб вида не подтверждён", [e.id for e in own])
     sheet = _Sheet(page.page, name, view, scale, draft)
     try:
-        _slabs(sheet, [e for e in own if e.element_class in _PLATES])
-        _plate_parts(sheet, [e for e in own if e.element_class in _PARTS_OF_PLATE])
+        parts = [e for e in own if e.element_class in _PARTS_OF_PLATE]
+        _slabs(sheet, [e for e in own if e.element_class in _PLATES], parts)
+        _plate_parts(sheet, parts)
         _uprights(sheet, [e for e in own if e.element_class in _UPRIGHTS])
         title = view.title or ""
         # Совмещённый лист и заголовок с плитой её обещают: без маски это пропуск.
@@ -637,7 +725,11 @@ def calculate(
             title=s.view.title,
             floors=s.view.floors,
             tops_mm=s.view.tops_mm,
-            note="; ".join(_NOTES[n] for n in (s.view.note, s.view.part_note) if n in _NOTES)
+            note="; ".join(
+                _NOTES[n]
+                for n in (s.view.title_source, s.view.note, s.view.part_note)
+                if n in _NOTES
+            )
             or None,
             volumes_m3=_by_kind(s.rows),
             total_m3=math.fsum(r.volume_m3 for r in s.rows) if s.rows else None,

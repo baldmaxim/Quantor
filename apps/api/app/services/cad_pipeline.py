@@ -113,8 +113,11 @@ def _stale(
     if pinned is None or convert is None or convert.status is not JobStatus.SUCCEEDED:
         return []
     stale: list[CadPipelineStaleRead] = []
-    if pinned.convert is not None and cad_service.current_result(convert):
-        was = _version(convert.payload.get("engine_version"))
+    if pinned.convert is not None and (result := cad_service.current_result(convert)):
+        # Считал исполнитель: за время в очереди движок мог смениться, версия постановки - запас.
+        was = _version(result.get("engine_version")) or _version(
+            convert.payload.get("engine_version")
+        )
         if was != pinned.convert:
             stale.append(
                 CadPipelineStaleRead(stage="convert", view=None, was=was, now=pinned.convert)

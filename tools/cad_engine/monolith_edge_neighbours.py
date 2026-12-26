@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -33,11 +32,12 @@ from monolith_sheet_places import (
     Affine,
     Grid,
     Sheet,
+    axes_seat,
     common_marks,
+    from_page,
     linked_grid,
     outline,
     page_views,
-    seat,
     sheet_of,
     to_page,
     volume_grid,
@@ -129,14 +129,9 @@ def _views(record: Mapping[str, Any]) -> list[View]:
 
 
 def _place(axes: Mapping[str, object], grid: Grid, k: float) -> tuple[Affine, Affine] | None:
-    """Посадка в повёрнутых осях и она же от пунктов листа: у наклонной сетки есть `tilt_deg`."""
-    flat = seat(axes, grid, k)
-    if flat is None:
-        return None
-    a, b, c, d, e, f = flat
-    angle = math.radians(float(str(axes.get("tilt_deg") or 0)))
-    cos, sin = math.cos(angle), math.sin(angle)
-    return flat, (a * cos - b * sin, a * sin + b * cos, c * cos - d * sin, c * sin + d * cos, e, f)
+    """Посадка осей — для марок и посадка листа — для масок."""
+    flat = axes_seat(axes, grid, k)
+    return None if flat is None else (flat, from_page(axes, flat))
 
 
 def _top(record: Mapping[str, Any], view: int | None, element: str) -> float | None:

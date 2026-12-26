@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     import pymupdf
     from cad_monolith.dimension_ticks import Control
     from cad_monolith.edge_bridges import Twin
+    from cad_monolith.opening_marks import Stroke
     from cad_monolith.params import Params
     from cad_monolith.plan_evidence import Line
     from cad_monolith.plan_masks import Layers, MaskProfile
@@ -589,6 +590,15 @@ def _lines_of(
             rect = pymupdf.Rect(line["bbox"]) * matrix
             result.append(Line(text, (rect.x0, rect.y0, rect.x1, rect.y1)))
     return result
+
+
+def _strokes_of(params: Params, page: pymupdf.Page) -> list[Stroke]:
+    """Сплошные линии листа без подложки соседних корпусов: точки в пунктах листа и перо."""
+    from cad_monolith import line_plans, page_cache
+    from cad_monolith.context import Ctx
+
+    ctx = Ctx(page, params, page_cache.drawings(page), tuple(page.rect), None, None)
+    return line_plans.strokes_of(ctx, underlay=False)
 
 
 _SLAB_TITLE = re.compile(
@@ -1700,7 +1710,8 @@ def main() -> None:
             ev = pages[n]["diagnostics"]["plan_evidence"]
             ev["tops_mm"][str(c.floor)] = c.top
             ev.update(source="section", section=proof)
-        add_plan_views(pdf, list(pages.values()), _lines_of)
+        strokes = partial(_strokes_of, params)
+        add_plan_views(pdf, list(pages.values()), _lines_of, strokes)
         # Только здесь есть виды с заголовком и отметки их плит.
         if args.neighbour_masks:
             from monolith_edge_neighbours import confirm, read_neighbours
@@ -1716,7 +1727,7 @@ def main() -> None:
             )
             if any(row["accepted"] for row in rows):
                 # Сведения вида ссылались на спорный край, а его заменила плита.
-                add_plan_views(pdf, list(pages.values()), _lines_of)
+                add_plan_views(pdf, list(pages.values()), _lines_of, strokes)
     masks["sections"] = sections
     masks["pages"] = list(pages.values())
     args.out.write_text(
