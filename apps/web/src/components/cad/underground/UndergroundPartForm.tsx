@@ -8,7 +8,7 @@ import { TemplateSelect, WetField, WetSelect } from '@/components/cad/wet/WetFie
 import { Button } from '@/components/ui';
 import { useCadDraft } from '@/components/workspace/cad/cad-drafts';
 
-import type { IDrawn, Ledger, Part, PartKind } from './types';
+import { canBeAbsent, isAbsent, type IDrawn, type Ledger, type Part, type PartKind } from './types';
 import {
   NAME_MAX,
   SOURCE_MAX,
@@ -20,6 +20,7 @@ import {
   type IPartDraft,
 } from './underground-draft';
 import {
+  ABSENT_SOURCE,
   KIND_LABELS,
   LOCATIONS,
   LOCATION_LABELS,
@@ -45,7 +46,8 @@ interface IPartFormProps {
   readonly compact: boolean;
   readonly pending: boolean;
   readonly onDrawn: (drawn: IDrawn) => void;
-  readonly onDraw: () => void;
+  /** `absent` - ведут место, где по проекту ничего нет: линия идёт по контуру плиты. */
+  readonly onDraw: (absent: boolean) => void;
   /** Запись; `partId: null` - новым участком. Ошибка возвращается сюда: набранное остаётся. */
   readonly onSave: (
     partId: string | null,
@@ -77,7 +79,11 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
   const same = ledger.parts.filter((part) => part.kind === kind);
   const [initial, setInitial] = useState<IPartDraft>(() =>
     original === null
-      ? emptyDraft(kind, same.length + 1, same.at(-1)?.template_id ?? null)
+      ? emptyDraft(
+          kind,
+          same.length + 1,
+          same.filter((part) => !isAbsent(part)).at(-1)?.template_id ?? null,
+        )
       : draftOf(original),
   );
   const [draft, setDraft] = useState(initial);
@@ -98,6 +104,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
   };
   const problems = touched ? partProblems(kind, draft) : {};
   const needsLine = kind !== 'slope';
+  const absent = draft.absent && canBeAbsent(kind);
   // Состав могли удалить, пока форма открыта: сервер такой не примет.
   const templateId =
     templates === null || templates.some((item) => item.id === draft.templateId)
@@ -186,6 +193,26 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
         onChange={(name) => patch({ name })}
       />
 
+      {canBeAbsent(kind) && (
+        <label className="flex min-h-[28px] cursor-pointer items-center gap-[var(--s-3)] text-xs max-md:min-h-[44px]">
+          <input
+            type="checkbox"
+            checked={draft.absent}
+            // Пока ведут линию, над листом стоит подсказка для прежнего выбора.
+            disabled={pending || drawing}
+            onChange={(event) => patch({ absent: event.target.checked })}
+            className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]"
+          />
+          Здесь по проекту нет
+        </label>
+      )}
+      {current !== null && isAbsent(current) !== absent && (
+        <p className="text-xs text-warning">
+          {absent && 'Введённые размеры и состав при сохранении сотрутся. '}
+          Участок нужно будет принять заново.
+        </p>
+      )}
+
       {needsLine && (
         <div className="flex min-w-0 flex-col gap-[var(--s-2)] text-xs">
           <span className={touched && drawn === null ? 'text-danger' : 'text-muted'}>
@@ -202,13 +229,14 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
               </>
             )}
           </span>
+          {absent && !compact && <span className="text-muted">Ведите линию по контуру плиты.</span>}
           {!compact && (
             <Button
               compact
               variant={drawn === null ? 'primary' : undefined}
               className="self-start"
               disabled={pending || drawing}
-              onClick={onDraw}
+              onClick={() => onDraw(absent)}
             >
               {drawn === null ? 'Обвести на листе' : 'Обвести заново'}
             </Button>
@@ -216,7 +244,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
         </div>
       )}
 
-      {kind === 'wall' && (
+      {kind === 'wall' && !absent && (
         <>
           <WetSelect
             title="Где стена"
@@ -258,7 +286,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
           />
         </>
       )}
-      {(kind === 'step' || kind === 'edge') && size('size', 'Высота, мм')}
+      {(kind === 'step' || (kind === 'edge' && !absent)) && size('size', 'Высота, мм')}
       {kind === 'shelf' && size('size', 'Ширина, мм')}
       {kind === 'deck_step' && (
         <div className="grid min-w-0 grid-cols-2 gap-[var(--s-2)]">
@@ -279,21 +307,28 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
         title="Источник"
         value={draft.source}
         maxLength={SOURCE_MAX}
-        hint="Лист, узел или таблица. Без источника участок в итог не войдёт."
+        hint={
+          absent
+            ? ABSENT_SOURCE[kind]
+            : 'Лист, узел или таблица. Без источника участок в итог не войдёт.'
+        }
+        problem={problems.source}
         disabled={pending}
         onChange={(source) => patch({ source })}
       />
-      <label className="flex min-h-[28px] cursor-pointer items-center gap-[var(--s-3)] text-xs max-md:min-h-[44px]">
-        <input
-          type="checkbox"
-          checked={draft.assumption}
-          disabled={pending}
-          onChange={(event) => patch({ assumption: event.target.checked })}
-          className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]"
-        />
-        Допущение: размера в проекте нет
-      </label>
-      {templates !== null && templates.length > 0 && (
+      {!absent && (
+        <label className="flex min-h-[28px] cursor-pointer items-center gap-[var(--s-3)] text-xs max-md:min-h-[44px]">
+          <input
+            type="checkbox"
+            checked={draft.assumption}
+            disabled={pending}
+            onChange={(event) => patch({ assumption: event.target.checked })}
+            className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]"
+          />
+          Допущение: размера в проекте нет
+        </label>
+      )}
+      {!absent && templates !== null && templates.length > 0 && (
         <TemplateSelect
           label="Состав"
           fitting={templates}
@@ -302,7 +337,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
           onChange={(value) => patch({ templateId: value })}
         />
       )}
-      {templates?.length === 0 && (
+      {!absent && templates?.length === 0 && (
         <p className="text-xs text-muted">Составов пока нет: добавьте их в конце списка.</p>
       )}
 

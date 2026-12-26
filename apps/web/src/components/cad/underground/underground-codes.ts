@@ -4,11 +4,11 @@
  * раньше портала.
  */
 
-import type { Part, PartKind, PartReason, Warning } from './types';
+import { isAbsent, type Part, type PartKind, type PartReason, type Warning } from './types';
 import { NOT_DEFINED, formatArea, formatLength, partsCount } from './underground-texts';
 
 type Named = Pick<Part, 'id' | 'name'>;
-type Flagged = Pick<Part, 'kind' | 'overlaps_with'>;
+type Flagged = Pick<Part, 'kind' | 'overlaps_with' | 'params'>;
 
 const BOTTOM_TEXTS: Partial<Record<PartKind, string>> = {
   yard_wall: 'Введите отметки верха плиты двора.',
@@ -51,11 +51,23 @@ const REASONS: Readonly<
   parts_overlap: overlapText,
 };
 
+/** У места, где по проекту ничего нет, площади нет: те же причины говорят о длине и отметке. */
+const ABSENT_REASONS: Readonly<Record<string, string>> = {
+  source_missing: 'Укажите источник: лист или разрез, где это видно.',
+  calibration_changed: 'Масштаб листа изменили: проверьте длину и подтвердите.',
+  sheets_not_joined:
+    'Такие участки есть и на другом листе, а как листы связаны, не указано. Укажите в настройках ' +
+    'стык (обоим листам нужен масштаб) или разные места.',
+};
+
 const UNKNOWN_REASON = 'Площадь под вопросом: проверьте размеры и обводку участка.';
 const UNKNOWN_WARNING = 'Проверьте введённые данные';
 
 /** Почему у участка нет площади или он не вошёл в итог - сразу с тем, что сделать. */
 export const reasonText = (reason: string, part: Flagged, parts: readonly Named[]): string => {
+  if (isAbsent(part) && Object.hasOwn(ABSENT_REASONS, reason)) {
+    return ABSENT_REASONS[reason] ?? UNKNOWN_REASON;
+  }
   const known: Readonly<Record<string, (typeof REASONS)[PartReason]>> = REASONS;
   const text = Object.hasOwn(known, reason) ? known[reason] : undefined;
   if (text === undefined) return UNKNOWN_REASON;
@@ -70,7 +82,12 @@ interface IWarningEntry {
   /** Из-за этого сервер считает итог неполным; иначе - просьба проверить. */
   readonly blocking: boolean;
   readonly text: (warning: Warning) => string;
+  /** Другой выход, если на чертеже всё верно. */
+  readonly hint?: string;
 }
+
+const ABSENT_HINT =
+  'Если по проекту их там нет, проведите линию, отметьте «Здесь по проекту нет» и примите участок.';
 
 const count = (warning: Warning): string => partsCount(warning.part_ids?.length ?? 0);
 
@@ -123,10 +140,21 @@ const WARNINGS: Readonly<Record<Warning['code'], IWarningEntry>> = {
   walls_gap: {
     blocking: true,
     text: (item) => `Вдоль плиты не проведены стены: ${formatLength(item.value_m ?? null)}`,
+    hint: ABSENT_HINT,
   },
   edges_gap: {
     blocking: true,
     text: (item) => `Вдоль плиты не проведены края: ${formatLength(item.value_m ?? null)}`,
+    hint: ABSENT_HINT,
+  },
+  absent_conflict: {
+    blocking: true,
+    text: (item) =>
+      `Отмечено «по проекту нет», но линия там проведена: ${formatLength(item.value_m ?? null)}. Оставьте одно`,
+  },
+  parts_absent: {
+    blocking: false,
+    text: (item) => `По проекту нет стен или краёв: ${formatLength(item.value_m ?? null)}`,
   },
   sheets_not_linked: {
     blocking: true,
@@ -154,3 +182,6 @@ export const isBlocking = (warning: Pick<Warning, 'code'>): boolean =>
 
 export const warningText = (warning: Warning): string =>
   entryOf(warning.code)?.text(warning) ?? UNKNOWN_WARNING;
+
+export const warningHint = (warning: Pick<Warning, 'code'>): string | undefined =>
+  entryOf(warning.code)?.hint;

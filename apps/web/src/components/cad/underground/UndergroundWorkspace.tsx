@@ -6,9 +6,9 @@ import { Button, cx } from '@/components/ui';
 import { useUndergroundTemplates } from '@/lib/cad/underground-queries';
 import { useCompact } from '@/lib/use-compact';
 
-import { sameSheet, type Ledger, type Part, type PartKind, type SheetRef } from './types';
+import { isAbsent, sameSheet, type Ledger, type Part, type PartKind, type SheetRef } from './types';
 import { SECTIONS, formatAbsolute, formatElevation } from './underground-texts';
-import { jointShapes, sheetShapes, type IPlanLabel } from './underground-shapes';
+import { absentShapes, jointShapes, sheetShapes, type IPlanLabel } from './underground-shapes';
 import { UndergroundIssues } from './UndergroundIssues';
 import { UndergroundJoints, type IJointDraft } from './UndergroundJoints';
 import { UndergroundPartForm } from './UndergroundPartForm';
@@ -64,6 +64,7 @@ const DRAW_HINTS = {
   polygon: 'Ставьте точки по контуру плиты. Чтобы закончить, щёлкните первую точку или «Готово».',
   directed: 'Ведите линию вдоль стены. От первой точки считаются отметки. В конце — «Готово».',
   line: 'Ставьте точки вдоль участка. В конце — «Готово».',
+  absent: 'Ведите линию по контуру плиты. В конце — «Готово».',
 } as const;
 
 /** Страница целиком: слева итог и участки, справа лист. На узком экране - что-то одно. */
@@ -127,7 +128,8 @@ export const UndergroundWorkspace: FC<IWorkspaceProps> = ({
     void document.getElementById(`underground-${key}`)?.scrollIntoView?.({ block: 'start' });
   }, [initialKind]);
 
-  const { shapes, labels } = useMemo(() => {
+  const { shapes, dashed, labels } = useMemo(() => {
+    const absent = absentShapes(parts, sheet, form?.original?.id ?? null);
     const drawn = form?.drawn ?? null;
     const joints = jointShapes(
       [...(settings.joints ?? []), ...(joint === null ? [] : [joint])],
@@ -136,7 +138,9 @@ export const UndergroundWorkspace: FC<IWorkspaceProps> = ({
     const active = parts.find((part) => part.id === activeId && part.id !== form?.original?.id);
     const started = [
       ...(form && drawn && DIRECTED.has(form.kind) ? [drawn] : []),
-      ...(active?.sheet && DIRECTED.has(active.kind) ? [active as { sheet: SheetRef } & Part] : []),
+      ...(active?.sheet && DIRECTED.has(active.kind) && !isAbsent(active)
+        ? [active as { sheet: SheetRef } & Part]
+        : []),
     ].flatMap((item, index): IPlanLabel[] => {
       const [first] = item.points;
       return first && sameSheet(item.sheet, sheet)
@@ -153,16 +157,18 @@ export const UndergroundWorkspace: FC<IWorkspaceProps> = ({
         ),
         ...joints.shapes,
       ],
-      labels: [...joints.labels, ...started],
+      dashed: absent.dashed,
+      labels: [...joints.labels, ...absent.labels, ...started],
     };
   }, [parts, sheet, form, settings.joints, joint, activeId]);
 
-  const draw = () => {
+  const draw = (absent: boolean) => {
     if (form === null) return;
     const closed = form.kind === 'slab';
+    const along = DIRECTED.has(form.kind) ? 'directed' : 'line';
     edit.openRequest({
       mode: closed ? 'polygon' : 'polyline',
-      hint: closed ? DRAW_HINTS.polygon : DRAW_HINTS[DIRECTED.has(form.kind) ? 'directed' : 'line'],
+      hint: DRAW_HINTS[closed ? 'polygon' : absent ? 'absent' : along],
       sheet: null,
       onDone: (drawn) => {
         setPicked(drawn.sheet);
@@ -309,6 +315,7 @@ export const UndergroundWorkspace: FC<IWorkspaceProps> = ({
             projectId={projectId}
             sheet={sheet}
             shapes={shapes}
+            dashed={dashed}
             labels={labels}
             activeId={activeId}
             focus={focus}

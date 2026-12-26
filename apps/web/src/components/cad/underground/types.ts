@@ -50,6 +50,14 @@ export interface IPartActions {
   readonly onAdd: (kind: PartKind) => void;
 }
 
+/** Виды, у которых бывает «по проекту здесь нет»: только их ведут по контуру плиты. */
+export const canBeAbsent = (kind: PartKind): kind is 'wall' | 'edge' =>
+  kind === 'wall' || kind === 'edge';
+
+/** «По проекту здесь нет»: у места есть длина, а площади, отметок и состава нет. */
+export const isAbsent = ({ params }: Pick<Part, 'params'>): boolean =>
+  (params.kind === 'wall' || params.kind === 'edge') && params.absent === true;
+
 export const sameSheet = (first: SheetRef | null, second: SheetRef | null): boolean =>
   first !== null &&
   second !== null &&

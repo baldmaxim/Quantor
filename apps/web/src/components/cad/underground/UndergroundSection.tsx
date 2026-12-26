@@ -1,10 +1,10 @@
 'use client';
 
-import type { FC, ReactElement, ReactNode } from 'react';
+import { useId, type FC, type ReactElement, type ReactNode } from 'react';
 
 import { Button, cx } from '@/components/ui';
 
-import type { IPartActions, Ledger, Part, PartKind } from './types';
+import { isAbsent, type IPartActions, type Ledger, type Part, type PartKind } from './types';
 import { canAccept } from './underground-codes';
 import { KIND_LABELS, formatSum, partsCount, type ISection } from './underground-texts';
 import { UndergroundPartCard } from './UndergroundPartCard';
@@ -43,9 +43,11 @@ export const UndergroundSection: FC<ISectionProps> = ({
   onToggle,
   onShow,
 }) => {
+  const absentId = useId();
   const parts = ledger.parts.filter((part) => section.kinds.includes(part.kind));
   const fresh = parts.filter((part) => part.decision === null);
   const ready = fresh.filter(canAccept);
+  const absent = ready.filter(isAbsent).length;
   const mine = form !== null && section.kinds.includes(form.kind) ? form : null;
   const sums = section.kinds.flatMap((kind) => {
     const total = ledger.totals.by_kind.find((item) => item.kind === kind)?.accepted ?? null;
@@ -120,18 +122,26 @@ export const UndergroundSection: FC<ISectionProps> = ({
         >
           <p className="text-xs text-muted">{section.hint}</p>
           {actions.canWrite && ready.length > 1 && (
-            <Button
-              className="self-start max-md:h-[44px]"
-              disabled={actions.pending || actions.locked}
-              onClick={() =>
-                actions.onDecide(
-                  ready.map((part) => part.id),
-                  'accepted',
-                )
-              }
-            >
-              Принять все: {ready.length}
-            </Button>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--s-3)] gap-y-[var(--s-1)]">
+              <Button
+                className="max-md:h-[44px]"
+                aria-describedby={absent > 0 ? absentId : undefined}
+                disabled={actions.pending || actions.locked}
+                onClick={() =>
+                  actions.onDecide(
+                    ready.map((part) => part.id),
+                    'accepted',
+                  )
+                }
+              >
+                Принять все: {ready.length}
+              </Button>
+              {absent > 0 && (
+                <span id={absentId} className="text-xs text-muted">
+                  из них «по проекту нет»: {absent}
+                </span>
+              )}
+            </div>
           )}
           {rows.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-[var(--s-3)] p-0">{rows}</ul>

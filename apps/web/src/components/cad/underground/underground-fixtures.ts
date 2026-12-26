@@ -70,6 +70,30 @@ export const undergroundWall = (patch: Partial<Part> = {}): Part =>
     ...patch,
   });
 
+/** Место, где стены по проекту нет: есть длина, площади нет, и в итог оно не входит. */
+export const undergroundAbsent = (patch: Partial<Part> = {}): Part =>
+  undergroundPart({
+    id: 'absent-1',
+    kind: 'wall',
+    name: 'Стена по оси В',
+    source_note: 'Разрез 1-1',
+    params: {
+      kind: 'wall',
+      location: 'facade',
+      absent: true,
+      bottom_mm: null,
+      ground: [],
+      top: [],
+    },
+    points: [
+      [0.1, 0.5],
+      [0.5, 0.5],
+    ],
+    length_m: 8.5,
+    area_m2: 0,
+    ...patch,
+  });
+
 export const undergroundLedger = (patch: Partial<Ledger> = {}): Ledger => ({
   project_id: 'p1',
   sha256: SHA,

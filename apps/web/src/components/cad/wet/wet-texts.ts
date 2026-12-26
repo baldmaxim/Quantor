@@ -153,6 +153,13 @@ const reasonText = (code: string, room: CadWetRoomRead): string => {
       return room.expl_area_m2 === null
         ? 'Площадь не сходится с проектом: проверьте контур.'
         : `Площадь не сходится с проектом: ${formatArea(room.area_m2)}, в проекте ${formatArea(room.expl_area_m2)}.`;
+    case 'area_unverified':
+      // Зона - часть кухни: в экспликации её не бывает, площадь пишут в подписи на плане.
+      return room.kind === 'kitchen_zone'
+        ? 'Площадь сверить не с чем: в подписи зоны нет площади.'
+        : 'Площадь сверить не с чем: в экспликации помещения нет.';
+    case 'no_opening':
+      return 'Не найдено ни одной двери: проверьте, длина завода может быть завышена.';
     case 'two_marks':
       return 'В контуре две марки: проверьте границы.';
     case 'wall_cut':
@@ -267,6 +274,8 @@ const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set<WetWarning['code']>([
 ]);
 
 const WARNING_TEXTS: Readonly<Record<string, string>> = {
+  engine_skipped:
+    'Чертёж слишком плотный: движок пропустил часть проверок, сверьте помещения с планом.',
   frame_missing:
     'Масштаб листа не подтверждён: какие помещения уже приняты, сейчас не видно, принимать нельзя.',
   template_mismatch:
