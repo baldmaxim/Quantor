@@ -621,11 +621,12 @@ async def test_coverage_marks_unlinked_groups_and_missing_thicknesses(
         again = (await api.get(coverage_url)).json()
         assert again["not_in_vor_keys"] == ["dddddddddddd"]
 
-        # Новый документ - текущий: список толщин берётся по нему, связи остаются.
+        # Новый документ - текущий: и толщины, и связи берутся по нему. Кладки в нём нет, связям с
+        # прежним ВОР переноситься не на что, поэтому группы снова «не в ВОР», как и в «Объёмах».
         await _upload(api, project_id, [HEADER, [1, "Окна", "шт", 1]], "ВОР2.xlsx")
         latest = (await api.get(coverage_url)).json()
         assert latest["vor_thicknesses"] == [] and latest["thickness_not_in_vor"] == []
-        assert latest["not_in_vor_keys"] == ["dddddddddddd"]
+        assert latest["not_in_vor_keys"] == ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "dddddddddddd"]
 
         for document_row in (await api.get(base)).json():
             await api.delete(f"{base}/{document_row['id']}")

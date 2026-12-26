@@ -21,6 +21,8 @@ interface IVorLinksProps {
   readonly fill: UseQueryResult<VorFillRead, unknown>;
   readonly document: CadVorDocumentRead | null;
   readonly canEdit: boolean;
+  /** Текущие связи прочитаны: без них окно связи не открыть, «Сохранить» заменяет их все. */
+  readonly linksReady: boolean;
   readonly onLink: (target: ILinkTarget) => void;
 }
 
@@ -30,7 +32,14 @@ const HEADING = 'm-0 text-lg font-semibold';
  * «Связь с ВОР»: подсказки ИИ, связанные позиции, чего нет в ВОР и все объекты Quantor. Количества
  * Заказчика и Quantor стоят рядом и ни во что не подставляются.
  */
-export const VorLinks: FC<IVorLinksProps> = ({ projectId, fill, document, canEdit, onLink }) => {
+export const VorLinks: FC<IVorLinksProps> = ({
+  projectId,
+  fill,
+  document,
+  canEdit,
+  linksReady,
+  onLink,
+}) => {
   const [allOpen, setAllOpen] = useState(false);
   const { data } = fill;
   if (fill.isError && !data) {
@@ -47,7 +56,7 @@ export const VorLinks: FC<IVorLinksProps> = ({ projectId, fill, document, canEdi
 
   const link = (object: VorObjectRead): void =>
     onLink({ groupKey: object.group_key, title: object.title });
-  const canLink = data.has_vor && canEdit;
+  const canLink = data.has_vor && canEdit && linksReady;
   return (
     <div className="flex flex-col gap-[var(--s-7)]">
       {document !== null && (

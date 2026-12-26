@@ -145,6 +145,21 @@ describe('загрузка ВОР', () => {
     expect(order).toEqual(['import', 'delete']);
   });
 
+  it('связи не прочитаны: не «связей нет», замена ждёт повтора', async () => {
+    vi.mocked(client.listCadVorLinks).mockImplementationOnce(
+      () => Promise.reject({ detail: { code: 'STORAGE_UNAVAILABLE' } }) as never,
+    );
+    const user = userEvent.setup();
+    mount([vorDocument()]);
+    expect(await screen.findByText(/Связи с ним не прочитаны/)).toBeInTheDocument();
+    expect(screen.queryByText(/Связей с ним нет/)).toBeNull();
+    drop(book);
+    expect(screen.getByRole('button', { name: 'Заменить' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/Связей с ним нет/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Заменить' })).toBeEnabled();
+  });
+
   it('сервер книгу не разобрал: причина словами, прежний ВОР не тронут', async () => {
     vi.mocked(client.importCadVorFromRevision).mockImplementation(
       () =>

@@ -228,10 +228,19 @@ async def revision_states(
     return result
 
 
+@dataclass(frozen=True, slots=True)
+class PageStates:
+    """Ключ - ревизия и страница с 0; листов прежних ревизий здесь нет."""
+
+    states: dict[tuple[uuid.UUID, int], SheetState]
+    # Показываемое преобразование листа: приёмка относится к нему, а не к прежним.
+    converts: dict[tuple[uuid.UUID, int], uuid.UUID]
+
+
 async def page_states(
     session: AsyncSession, *, workspace_id: uuid.UUID, project_id: uuid.UUID
-) -> dict[tuple[uuid.UUID, int], SheetState]:
-    """Состояние листа по ревизии и странице с 0; листов прежних ревизий здесь нет.
+) -> PageStates:
+    """Состояние листов проекта и задания, по которым листы показаны.
 
     В объёмы входит и документ без опознанного раздела («План.pdf»), которого в сводке нет: без
     него принятый лист такого документа навсегда остался бы на проверке.
@@ -239,7 +248,16 @@ async def page_states(
     revisions = await revision_states(
         session, workspace_id=workspace_id, project_ids=[project_id], any_section=True
     )
-    return {(item.revision_id, page): s for item in revisions for page, s in item.states.items()}
+    return PageStates(
+        states={(row.revision_id, page): s for row in revisions for page, s in row.states.items()},
+        converts={
+            (row.revision_id, sheet.page_index): sheet.convert.job_id
+            for row in revisions
+            if row.pipeline is not None
+            for sheet in row.pipeline.sheets
+            if sheet.convert is not None
+        },
+    )
 
 
 def count_states(states: Iterable[SheetState]) -> CadSheetCountsRead:

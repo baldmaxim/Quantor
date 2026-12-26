@@ -110,11 +110,23 @@ export const VolumesScreen: FC<{ readonly projectId: string }> = ({ projectId })
         fill={fill}
         document={document}
         canEdit={canUpload}
+        linksReady={links.data !== undefined}
         onLink={setTarget}
       />
     );
   } else if (volumes.isPending) {
     body = <SkeletonRows rows={6} />;
+  } else if (computed && view === 'floors' && review.data === undefined) {
+    // Корпус листа известен только из этажей: без них «3 этаж» двух корпусов сложился бы в один.
+    body = review.isError ? (
+      <ErrorState
+        title="Не удалось прочитать этажи"
+        code={extractCode(review.error)}
+        onRetry={() => void review.refetch()}
+      />
+    ) : (
+      <SkeletonRows rows={6} />
+    );
   } else if (computed) {
     body =
       view === 'floors' ? (
@@ -129,7 +141,7 @@ export const VolumesScreen: FC<{ readonly projectId: string }> = ({ projectId })
           projectId={projectId}
           sections={sections}
           vorState={vorState}
-          canLink={canUpload && vorState === 'ready'}
+          canLink={canUpload && vorState === 'ready' && links.data !== undefined}
           selectedKey={selectedKey}
           onSelect={select}
           onLink={setTarget}
@@ -201,6 +213,15 @@ export const VolumesScreen: FC<{ readonly projectId: string }> = ({ projectId })
             <p role="alert" className="m-0 text-sm text-danger">
               Сравнение с ВОР не загрузилось: {vorErrorText(fill.error)}{' '}
               <button type="button" className={TEXT_BUTTON} onClick={() => void fill.refetch()}>
+                Повторить
+              </button>
+            </p>
+          )}
+
+          {canUpload && links.isError && links.data === undefined && (
+            <p role="alert" className="m-0 text-sm text-danger">
+              Связи с ВОР не прочитаны, связать позиции пока нельзя: {vorErrorText(links.error)}{' '}
+              <button type="button" className={TEXT_BUTTON} onClick={() => void links.refetch()}>
                 Повторить
               </button>
             </p>

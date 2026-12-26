@@ -336,15 +336,19 @@ def _stated(
     sources: Sequence[ProjectVolumeSourceRead],
     states: Mapping[_PageKey, SheetState],
     sheet_ids: Mapping[_PageKey, uuid.UUID],
+    converts: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
 ) -> list[ProjectVolumeSourceRead]:
+    def state(source: ProjectVolumeSourceRead, page: _PageKey) -> SheetState | None:
+        # Принимают не лист подземной части, а саму часть: непринятых в источниках нет.
+        if source.view is None:
+            return "done"
+        found = states.get(page)
+        # Лист преобразовали заново и приняли: вклад прежнего преобразования никто не принимал.
+        outdated = converts.get(page, source.job_id) != source.job_id
+        return "review" if found == "done" and outdated else found
+
     return [
-        source.model_copy(
-            update={
-                # Принимают не лист подземной части, а саму часть: непринятых в источниках нет.
-                "state": "done" if source.view is None else states.get(page),
-                "sheet_id": sheet_ids.get(page),
-            }
-        )
+        source.model_copy(update={"state": state(source, page), "sheet_id": sheet_ids.get(page)})
         for source in sources
         for page in [(source.revision_id, source.page_index)]
     ]
@@ -392,17 +396,20 @@ def with_split(
     volumes: ProjectVolumesRead,
     states: Mapping[_PageKey, SheetState],
     sheet_ids: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
+    *,
+    converts: Mapping[_PageKey, uuid.UUID] = _NO_IDS,
 ) -> ProjectVolumesRead:
     """Итог с состоянием листов и разбивкой «принято / на проверке».
 
     `states` - состояние текущих листов (`cad_summary.page_states`), принят - только `done`. Листа в
-    нём нет (загружена новая ревизия) - его величины на проверке: приняли другой чертёж.
+    нём нет (загружена новая ревизия) - его величины на проверке: приняли другой чертёж. То же с
+    листом, который после расчёта преобразовали заново (`converts` - показываемое преобразование).
     """
     groups: list[ProjectVolumeGroupRead] = []
     for group in volumes.groups:
         objects: list[ProjectVolumeObjectRead] = []
         for obj in group.objects:
-            sources = _stated(obj.sources, states, sheet_ids)
+            sources = _stated(obj.sources, states, sheet_ids, converts)
             split = _split(group.kind, obj, sources)
             objects.append(obj.model_copy(update={"sources": sources, "split": split}))
         stated_group = group.model_copy(update={"objects": objects})
@@ -545,7 +552,7 @@ async def view(
         stale = stale or await stored_report.counts_differ(
             session, _inputs(project.id), stored.inputs
         )
-        states = await cad_summary.page_states(
+        pages = await cad_summary.page_states(
             session, workspace_id=project.workspace_id, project_id=project.id
         )
         sheet_ids = await sheet_ids_of(
@@ -557,7 +564,12 @@ async def view(
                 for s in obj.sources
             ),
         )
-        volumes = with_split(stored.volumes.model_copy(update={"stale": stale}), states, sheet_ids)
+        volumes = with_split(
+            stored.volumes.model_copy(update={"stale": stale}),
+            pages.states,
+            sheet_ids,
+            converts=pages.converts,
+        )
     shown = stored_report.shown_job(job, volumes.computed_at)
     return volumes.model_copy(update={"job": None if shown is None else _job_fields(shown)})
 

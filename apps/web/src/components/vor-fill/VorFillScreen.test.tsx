@@ -232,7 +232,8 @@ describe('связь с ВОР', () => {
     mount();
     const user = userEvent.setup();
     const section = await screen.findByRole('region', { name: 'Нет в ВОР' });
-    await user.click(within(section).getByRole('button', { name: 'Связать с ВОР' }));
+    // Кнопка ждёт прочитанных связей.
+    await user.click(await within(section).findByRole('button', { name: 'Связать с ВОР' }));
     expect(await screen.findByText('Связать со строками ВОР')).toBeInTheDocument();
     expect(client.suggestCadVorItems).toHaveBeenCalled();
   });

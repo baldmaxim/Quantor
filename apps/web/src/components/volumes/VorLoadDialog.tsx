@@ -4,9 +4,10 @@ import type { CadVorDocumentRead } from '@quantor/api-client';
 import { useState, type FC } from 'react';
 
 import { Button, cx, Dialog, DialogActions, ProgressRow } from '@/components/ui';
-import { useCadVorLinks, useCadVorSources } from '@/lib/cad/vor-queries';
+import { useCadVorLinks, useCadVorSources, vorErrorText } from '@/lib/cad/vor-queries';
 import { useLoadVor, type VorSourceChoice } from '@/lib/vor-fill/load-vor';
 
+import { TEXT_BUTTON } from './cells';
 import { VorFileDrop } from './VorFileDrop';
 import { VorLoadResult } from './VorLoadResult';
 
@@ -37,6 +38,8 @@ export const VorLoadDialog: FC<IVorLoadDialogProps> = ({
   const busy = state.stage === 'sending' || state.stage === 'reading';
   const done = state.stage === 'done';
   const linked = links.data?.length ?? 0;
+  // Пока связи не прочитаны, не сказать, что пропадёт при замене.
+  const linksUnknown = document !== undefined && links.data === undefined;
   // Та же книга с диска - новая версия документа проекта, а не второй документ рядом.
   const file = choice?.kind === 'file' ? choice.file : null;
   const sameBook =
@@ -85,7 +88,7 @@ export const VorLoadDialog: FC<IVorLoadDialogProps> = ({
               </Button>
               <Button
                 variant="primary"
-                disabled={choice === null || (file !== null && books.loading)}
+                disabled={choice === null || linksUnknown || (file !== null && books.loading)}
                 loading={busy}
                 onClick={() => {
                   if (choice)
@@ -111,9 +114,23 @@ export const VorLoadDialog: FC<IVorLoadDialogProps> = ({
           {document !== undefined && (
             <p className="m-0 rounded-[var(--radius-md)] bg-warning-soft px-[var(--s-5)] py-[var(--s-4)] text-sm [overflow-wrap:anywhere]">
               Сейчас загружен «{document.file_name}», он будет удалён.{' '}
-              {linked > 0
-                ? `Связей с ним: ${linked}. Перенесутся те, у чьих позиций совпали номер, наименование и единица, остальные покажем списком`
-                : 'Связей с ним нет'}
+              {linksUnknown && !links.isError && 'Читаем связи с ним'}
+              {linksUnknown && links.isError && (
+                <>
+                  Связи с ним не прочитаны, заменить пока нельзя: {vorErrorText(links.error)}{' '}
+                  <button
+                    type="button"
+                    className={TEXT_BUTTON}
+                    onClick={() => void links.refetch()}
+                  >
+                    Повторить
+                  </button>
+                </>
+              )}
+              {!linksUnknown &&
+                (linked > 0
+                  ? `Связей с ним: ${linked}. Перенесутся те, у чьих позиций совпали номер, наименование и единица, остальные покажем списком`
+                  : 'Связей с ним нет')}
             </p>
           )}
           <VorFileDrop

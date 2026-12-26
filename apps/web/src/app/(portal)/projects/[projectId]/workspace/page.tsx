@@ -153,6 +153,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
         cad={cad}
         placement={placement}
         status={heading.status}
+        oldRun={heading.oldRun}
         section={section}
         canRemark={remark.allowed}
         onFix={(id) =>

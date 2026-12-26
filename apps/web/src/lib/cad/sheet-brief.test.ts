@@ -307,4 +307,6 @@ it('непринятый лист подписан, принятый - нет', 
   expect(amountsCaption(SHEET_STATUS.running)).toBe('прежний расчёт');
   expect(amountsCaption(SHEET_STATUS.rest)).toBe('лист не принят');
   expect(amountsCaption(null)).toBeNull();
+  // Лист принят, но по ссылке открыт прежний прогон: принимали не эти числа.
+  expect(amountsCaption(SHEET_STATUS.reviewed, true)).toBe('прежний расчёт');
 });

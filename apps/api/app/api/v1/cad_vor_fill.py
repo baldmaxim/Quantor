@@ -68,7 +68,7 @@ async def _build(
 ) -> tuple[VorFillRead, CadVorDocument | None]:
     built = await build_project_objects(session, storage, settings, context, project)
     collected = built.collected
-    states = await cad_summary.page_states(
+    pages = await cad_summary.page_states(
         session, workspace_id=context.tenant, project_id=project.id
     )
     objects = project_volumes.with_object_split(
@@ -81,7 +81,7 @@ async def _build(
             wet_templates=collected.wet_templates,
             underground=collected.underground,
         ),
-        states,
+        pages.states,
         await project_volumes.sheet_ids_of(
             session, (source.revision_id for obj in built.objects for source in obj.sources)
         ),

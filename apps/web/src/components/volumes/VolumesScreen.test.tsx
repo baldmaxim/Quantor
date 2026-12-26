@@ -177,6 +177,33 @@ describe('таблица по конструкциям', () => {
   });
 });
 
+describe('ответ не пришёл', () => {
+  it('связи не прочитаны: «Связать» нет, ошибка с повтором', async () => {
+    vi.mocked(client.listCadVorLinks).mockImplementationOnce(refuse);
+    const user = userEvent.setup();
+    mount();
+    await user.click((await rowOf('Кладка, 200 мм')).button);
+    expect(await screen.findByText(/Связи с ВОР не прочитаны/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Изменить связь с ВОР' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(
+      (await screen.findAllByRole('button', { name: 'Изменить связь с ВОР' })).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('этажи не прочитаны: корпуса не складываются, вместо таблицы ошибка', async () => {
+    vi.mocked(client.readCadFloorStates).mockImplementationOnce(refuse);
+    const user = userEvent.setup();
+    mount();
+    await rowOf('Кладка, 200 мм');
+    await user.click(screen.getByRole('button', { name: 'По этажам' }));
+    expect(await screen.findByText('Не удалось прочитать этажи')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByRole('table', { name: 'Объёмы по этажам' })).toBeInTheDocument();
+  });
+});
+
 describe('откуда число', () => {
   it('широкий экран: панель рядом, состояние листа и переход', async () => {
     const user = userEvent.setup();

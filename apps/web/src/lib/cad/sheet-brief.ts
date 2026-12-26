@@ -467,7 +467,8 @@ export const maskVolumeNote = (
 };
 
 /** Подпись количеств: непринятое не выдаём за итог. Лист принят или состояние ещё неизвестно - подписи нет. */
-export const amountsCaption = (status: ISheetStatus | null): string | null => {
+export const amountsCaption = (status: ISheetStatus | null, oldRun = false): string | null => {
+  if (oldRun) return 'прежний расчёт';
   if (status === null || status.label === SHEET_STATUS.reviewed.label) return null;
   if (status.label === SHEET_STATUS.review.label) return 'на проверке';
   if (status.label === SHEET_STATUS.running.label) return 'прежний расчёт';

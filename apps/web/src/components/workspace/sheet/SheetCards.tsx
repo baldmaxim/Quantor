@@ -13,6 +13,7 @@ import { useHasPermission } from '@/lib/session';
 import { SHEET_STATUS, type ISheetStatus } from '@/lib/sheet-status';
 import { useCompact } from '@/lib/use-compact';
 
+import { planBusy } from './plan-busy';
 import { sheetBriefOf } from './sheet-brief-model';
 import { SheetBriefCard } from './SheetBriefCard';
 import { SheetConstructionCard } from './SheetConstructionCard';
@@ -23,6 +24,8 @@ export interface ISheetCardsProps {
   /** `float` - над чертежом справа внизу; `below3d` - под 3D в «Рядом»; `sheet` - снизу на телефоне. */
   readonly placement: 'float' | 'below3d' | 'sheet';
   readonly status: ISheetStatus | null;
+  /** Открыт прежний расчёт: состояние листа относится не к этим числам. */
+  readonly oldRun: boolean;
   readonly section: SectionId | null;
   readonly canRemark: boolean;
   /** Открыть правку, при `panelId` - сразу на этом разделе панели. */
@@ -37,15 +40,6 @@ const FRAME: Readonly<Record<ISheetCardsProps['placement'], string>> = {
   sheet: 'w-full max-h-[45dvh] border-t border-border bg-surface-raised p-[var(--s-4)]',
 };
 
-/** На плане рисуют рамку, зону или контур: карточка закрывала бы место работы. */
-const planBusy = (cad: IWorkspaceCad): boolean =>
-  cad.capture !== null ||
-  cad.zoneCapture !== null ||
-  cad.styleCapture !== null ||
-  cad.zoneEdit !== null ||
-  cad.zoneSplit !== null ||
-  cad.side.monolith?.review?.drawing === true;
-
 /**
  * Карточка листа: «На этом листе», а при выборе на плане или в 3D на её месте - выбранная
  * конструкция. Выбор и видимость слоёв свои не хранит: они общие с панелью, планом и 3D.
@@ -54,6 +48,7 @@ export const SheetCards: FC<ISheetCardsProps> = ({
   cad,
   placement,
   status,
+  oldRun,
   section,
   canRemark,
   onFix,
@@ -63,11 +58,12 @@ export const SheetCards: FC<ISheetCardsProps> = ({
   const compact = useCompact();
   // Правка контуров - работа для широкого экрана: на телефоне и планшете только проверка.
   const canFix = useHasPermission(CAD_EDIT_PERMISSION) && !compact;
+  // Карточка закрывала бы место работы.
   if (placement !== 'below3d' && planBusy(cad)) return null;
 
   const { side } = cad;
   const { monolith = null, constructions = null, constructionCard = null } = side;
-  const caption = amountsCaption(status);
+  const caption = amountsCaption(status, oldRun);
   const onClosed = () => frame.current?.focus();
 
   const construction =

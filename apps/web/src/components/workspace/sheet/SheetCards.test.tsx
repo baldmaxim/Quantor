@@ -97,6 +97,7 @@ const mount = (cad: IWorkspaceCad, patch: Partial<ISheetCardsProps> = {}) => {
     cad,
     placement: 'float',
     status: SHEET_STATUS.review,
+    oldRun: false,
     section: 'ar',
     canRemark: true,
     onFix: vi.fn(),
@@ -126,6 +127,7 @@ describe('карточка «На этом листе»', () => {
         })}
         placement="float"
         status={SHEET_STATUS.review}
+        oldRun={false}
         section="ar"
         canRemark
         onFix={vi.fn()}
@@ -326,6 +328,7 @@ describe('карточка конструкции', () => {
           cad={cadOf({ constructions: ready, constructionCard: open ? chosen : null })}
           placement="float"
           status={null}
+          oldRun={false}
           section={null}
           canRemark={false}
           onFix={vi.fn()}

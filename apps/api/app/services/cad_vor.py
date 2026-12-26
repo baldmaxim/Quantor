@@ -331,10 +331,14 @@ async def project_item_ids(
 
 
 async def load_links(session: AsyncSession, *, project_id: uuid.UUID) -> list[CadVorLinkRead]:
+    """Связи действующего ВОР: у прежнего, который не удалось удалить, они остались свои."""
+    document = await current_document(session, project_id=project_id)
+    if document is None:
+        return []
     rows = await session.execute(
         select(CadVorLink, CadVorItem)
         .join(CadVorItem, CadVorLink.vor_item_id == CadVorItem.id)
-        .where(CadVorLink.project_id == project_id)
+        .where(CadVorLink.project_id == project_id, CadVorItem.document_id == document.id)
         .order_by(CadVorLink.group_key, CadVorItem.sheet, CadVorItem.row_no)
     )
     return [

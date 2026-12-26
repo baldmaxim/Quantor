@@ -168,6 +168,23 @@ def test_split_divides_each_row_by_accepted_sheets_without_changing_the_total() 
     assert [g.quantities for g in read.groups] == [g.quantities for g in volumes.groups]
 
 
+def test_volumes_of_a_replaced_conversion_are_not_accepted() -> None:
+    """Объёмы посчитаны, лист преобразовали заново и приняли: прежние числа никто не принимал."""
+    volumes = _computed(_sheet(0, _total("masonry", 2.0)))
+    page = (REVISION, 0)
+    (source,) = next(g for g in volumes.groups if g.kind == "masonry").objects[0].sources
+    assert source.job_id is not None
+
+    def accepted(job_id: uuid.UUID) -> dict[str, float]:
+        read = project_volumes.with_split(volumes, {page: "done"}, converts={page: job_id})
+        split = next(g for g in read.groups if g.kind == "masonry").split
+        assert split is not None
+        return _values(split.accepted)
+
+    assert accepted(source.job_id)["m3"] == 2.0
+    assert accepted(uuid.uuid4()) == {}
+
+
 def test_split_says_which_part_is_incomplete() -> None:
     volumes = _computed(_sheet(0, _total("masonry", 2.0)), _sheet(1, no_height=True))
     group = next(

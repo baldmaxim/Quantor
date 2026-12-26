@@ -31,6 +31,7 @@ import {
   TAKEOFF_EDIT_PERMISSION,
   takeoffAccess,
 } from '@/components/workspace/takeoff-access';
+import { hasPlanDraft } from '@/components/workspace/sheet/plan-busy';
 import { useCaptureOnPlan } from '@/components/workspace/useCaptureOnPlan';
 import {
   hasMeasureDraft,
@@ -362,6 +363,9 @@ export const useSheetScreen = (projectId: string) => {
   const listOpen = compact && compactPane === 'left';
   useMeasureDraftEscape(tools, !control && activeTab === 'takeoff' && !planCovered && !listOpen);
   useSheetKeys((step) => {
+    // Стрелкой двигают и план: начатый контур, рамка, обмер или калибровка пропали бы без вопроса.
+    if (hasPlanDraft(cad) || hasMeasureDraft(tools) || scaleDraft.getState().phase !== 'idle')
+      return;
     if (pages[pageIndex + step]) openSheet(pageIndex + step);
   });
 

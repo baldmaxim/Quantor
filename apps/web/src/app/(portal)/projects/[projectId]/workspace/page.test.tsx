@@ -5,9 +5,11 @@ import { useState, useSyncExternalStore, type FC, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Queries from '@/lib/queries';
 
+import * as measureDraft from '@/components/workspace/useMeasureDraftEscape';
 import { CadDraftsContext, useCadDraft } from '@/components/workspace/cad/cad-drafts';
 import type { IWorkspaceSheetApproval } from '@/components/workspace/cad/types';
 import { pipelineSheet } from '@/components/workspace/cad/pipeline-fixtures';
+import * as planBusy from '@/components/workspace/sheet/plan-busy';
 import type { ISheetCardsProps } from '@/components/workspace/sheet/SheetCards';
 import { buildConstructionIndex, buildShapes } from '@/lib/cad/constructions';
 import { construction } from '@/lib/cad/constructions-fixtures';
@@ -414,6 +416,19 @@ describe('рабочая область: несохранённое и прав�
     fireEvent.click(button('Выбор'));
     click(800, 800);
     expect(mocks.onPick.mock.calls).toEqual([['wall'], [null]]);
+  });
+
+  it.each([
+    ['контур зоны', () => vi.spyOn(planBusy, 'hasPlanDraft').mockReturnValue(true)],
+    ['обмер', () => vi.spyOn(measureDraft, 'hasMeasureDraft').mockReturnValue(true)],
+  ])('начат %s: стрелка лист не меняет, после отмены листает', (_name, start) => {
+    const draft = start();
+    mount();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(page()).toBe('1');
+    draft.mockRestore();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(page()).toBe('2');
   });
 
   it('роль без права: вопроса показать негде, поэтому смена листа не задерживается', () => {
