@@ -13,6 +13,7 @@ import { BuildingSections } from '@/components/projects/building3d/BuildingSecti
 import type { IBuildingViewerSelection } from '@/components/projects/building3d/BuildingViewer';
 import { BuildingViewerLazy } from '@/components/projects/building3d/BuildingViewerLazy';
 import { MaskSheets } from '@/components/projects/building3d/MaskSheets';
+import { MonolithSourceReport } from '@/components/projects/building3d/MonolithSourceReport';
 import { MonolithVolumes } from '@/components/projects/building3d/MonolithVolumes';
 import { cadAccess } from '@/lib/cad/access';
 import { resolveSheetPosition, useCadBuilding3dWalls } from '@/lib/cad/building3d-queries';
@@ -60,7 +61,10 @@ const Building3dPage = ({ params }: IPageProps) => {
   const project = useProject(projectId);
   const source = searchParams.get('source');
   const quantities = source === 'monolith';
-  const masks = useBuildingMasks(projectId, access === 'open' && !quantities);
+  const comparing = source === 'compare';
+  // Разделы со своим запросом: ни маски, ни стены здания им не нужны.
+  const standalone = quantities || comparing;
+  const masks = useBuildingMasks(projectId, access === 'open' && !standalone);
   const sheetLink = ['group', 'floor', 'detail'].some((key) => searchParams.has(key));
   const preview = masks.data?.preview;
   const assemblyHolds = Object.entries(masks.data?.assembly_holds ?? {});
@@ -83,7 +87,7 @@ const Building3dPage = ({ params }: IPageProps) => {
   const showSite = Boolean(site && !(preview && searchParams.has('grid')));
   const hasSources = Boolean(masks.data?.sources.length);
   const showMasks =
-    source === 'masks' || (!quantities && source !== 'sheets' && !sheetLink && hasSources);
+    source === 'masks' || (!standalone && source !== 'sheets' && !sheetLink && hasSources);
   // Прежней сборки нет - черновик по листам: тома на общей сетке, каждый своим запросом.
   const volumes = useMemo(
     () => (masks.data && needsSheetBuilding(masks.data) ? sheetSources(masks.data.sources) : []),
@@ -92,7 +96,7 @@ const Building3dPage = ({ params }: IPageProps) => {
   const hasModel = Boolean(preview || site || volumes.length);
   const showList = searchParams.get('list') === '1' || !hasModel;
   const choosing = masks.isPending && source !== 'sheets' && !sheetLink;
-  useCadBuilding3dWalls(projectId, access === 'open' && !quantities && !showMasks && !choosing);
+  useCadBuilding3dWalls(projectId, access === 'open' && !standalone && !showMasks && !choosing);
 
   const selection: IBuildingViewerSelection = {
     group: searchParams.get('group'),
@@ -165,17 +169,19 @@ const Building3dPage = ({ params }: IPageProps) => {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           <BuildingSections
             active={
-              quantities
-                ? 'monolith'
-                : !showMasks
-                  ? 'sheets'
-                  : showList
-                    ? 'list'
-                    : site && !showSite
-                      ? 'floors'
-                      : 'model'
+              comparing
+                ? 'compare'
+                : quantities
+                  ? 'monolith'
+                  : !showMasks
+                    ? 'sheets'
+                    : showList
+                      ? 'list'
+                      : site && !showSite
+                        ? 'floors'
+                        : 'model'
             }
-            canShowModel={hasModel || quantities}
+            canShowModel={hasModel || standalone}
             grid={site && preview ? (preview.floors[0]?.grid ?? '') : undefined}
             fetching={masks.isFetching}
             onChange={(query) => {
@@ -195,7 +201,7 @@ const Building3dPage = ({ params }: IPageProps) => {
               void queryClient.invalidateQueries({ queryKey: sheetBuildingKey(projectId) });
             }}
           />
-          {!quantities && masks.isError && (
+          {!standalone && masks.isError && (
             <p role="alert" className="p-3 text-sm text-danger">
               Не удалось проверить срез масок КР. Проверьте ревизию PDF или повторите расчёт.
             </p>
@@ -267,7 +273,13 @@ const Building3dPage = ({ params }: IPageProps) => {
               </select>
             </label>
           )}
-          {quantities ? (
+          {comparing ? (
+            <MonolithSourceReport
+              key={projectId}
+              projectId={projectId}
+              onOpen={(revision, page) => void openMaskPage(page, revision)}
+            />
+          ) : quantities ? (
             <MonolithVolumes
               key={projectId}
               projectId={projectId}

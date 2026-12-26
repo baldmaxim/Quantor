@@ -25,6 +25,7 @@ from app.services.sheet_passports import execute_sheet_passport_extract
 from app.services.sheet_registers import execute_sheet_register_extract
 from app.services.tender_base_auto import execute_release
 from app.storage.base import ObjectStorage
+from app.worker.monolith_report import execute_monolith_report
 from app.worker.project_volumes import execute_project_volumes
 
 JobHandler = Callable[[AsyncSession, Job, ObjectStorage, Settings], Awaitable[Job]]
@@ -76,6 +77,7 @@ HANDLERS: dict[JobType, JobHandler] = {
     JobType.TENDER_BASE_RELEASE: execute_release,
     JobType.PROJECT_VOLUMES: execute_project_volumes,
     JobType.CAD_MODEL_IFC: execute_cad_model_ifc,
+    JobType.CAD_MONOLITH_SOURCE: execute_monolith_report,
 }
 
 

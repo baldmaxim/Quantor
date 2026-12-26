@@ -13464,6 +13464,389 @@
         "title": "CadMonolithSheetUpdate",
         "type": "object"
       },
+      "CadMonolithSourceFloorRead": {
+        "description": "Этаж «Здания» и монолит КР на его месте. Площади - сечения в плане, м².",
+        "properties": {
+          "ar_moved_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ar Moved Share"
+          },
+          "ar_slab_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ar Slab M2"
+          },
+          "ar_verticals_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ar Verticals M2"
+          },
+          "differences": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "group_key": {
+            "title": "Group Key",
+            "type": "string"
+          },
+          "group_label": {
+            "title": "Group Label",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kr_level_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kr Level Mm"
+          },
+          "kr_moved_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kr Moved Share"
+          },
+          "kr_openings_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kr Openings M2"
+          },
+          "kr_sheets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kr Sheets",
+            "type": "array"
+          },
+          "kr_slab_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kr Slab M2"
+          },
+          "kr_verticals_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kr Verticals M2"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Mm"
+          },
+          "outcome": {
+            "enum": [
+              "matched",
+              "diverged",
+              "unknown"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "kr",
+              "ar",
+              "mixed"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "typical": {
+            "title": "Typical",
+            "type": "boolean"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "group_key",
+          "group_label",
+          "label",
+          "level_mm",
+          "revision_id",
+          "page",
+          "typical",
+          "outcome",
+          "reason",
+          "source",
+          "kr_sheets"
+        ],
+        "title": "CadMonolithSourceFloorRead",
+        "type": "object"
+      },
+      "CadMonolithSourceJobRead": {
+        "description": "Задание сверки: идёт сейчас или не удалось после сохранённого отчёта.",
+        "properties": {
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "error_message"
+        ],
+        "title": "CadMonolithSourceJobRead",
+        "type": "object"
+      },
+      "CadMonolithSourceRead": {
+        "properties": {
+          "computed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "diverged": {
+            "title": "Diverged",
+            "type": "integer"
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/CadMonolithSourceFloorRead"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadMonolithSourceJobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/CadMonolithSourceSheetRead"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matched",
+          "diverged",
+          "unknown",
+          "floors",
+          "sheets",
+          "notes",
+          "computed_at",
+          "stale"
+        ],
+        "title": "CadMonolithSourceRead",
+        "type": "object"
+      },
+      "CadMonolithSourceSheetRead": {
+        "description": "Лист или вид КР: куда он лёг, а если никуда - почему.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "levels_mm": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Levels Mm",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "used",
+              "ambiguous",
+              "unplaced"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "key",
+          "document_id",
+          "revision_id",
+          "filename",
+          "page",
+          "title",
+          "levels_mm",
+          "accepted",
+          "state",
+          "reason"
+        ],
+        "title": "CadMonolithSourceSheetRead",
+        "type": "object"
+      },
       "CadMonolithStageStatusRead": {
         "description": "Состояние одного этапа 4-этапного конвейера подготовки монолита КР.",
         "properties": {
@@ -41872,7 +42255,8 @@
           "plan_align",
           "tender_base_release",
           "project_volumes",
-          "cad_model_ifc"
+          "cad_model_ifc",
+          "cad_monolith_source"
         ],
         "title": "JobType",
         "type": "string"
@@ -62727,6 +63111,143 @@
           }
         },
         "summary": "Текущие PDF проекта и состояние разбора монолита",
+        "tags": [
+          "cad-building3d"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/building3d/monolith-source": {
+      "get": {
+        "description": "Только отчёт: объёмы, ВОР, 3D, IFC и выпуск базы его не читают (ADR-0074).",
+        "operationId": "read_cad_monolith_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithSourceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Сохранённая сверка монолита АР и КР по этажам и её состояние; ничего не считает",
+        "tags": [
+          "cad-building3d"
+        ]
+      },
+      "post": {
+        "description": "Данных проекта сверка не меняет, поэтому права - как у чтения (ADR-0067, ADR-0074).",
+        "operationId": "compute_cad_monolith_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadMonolithSourceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Поставить сверку монолита АР и КР в очередь; активное задание возвращается",
+        "tags": [
+          "cad-building3d"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/building3d/monolith-source/job": {
+      "get": {
+        "operationId": "read_cad_monolith_source_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CadMonolithSourceJobRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Cad Monolith Source Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Состояние последней сверки монолита АР и КР; сохранённый отчёт не читается",
         "tags": [
           "cad-building3d"
         ]

@@ -2,7 +2,7 @@ import { Button, cx } from '@/components/ui';
 import { IconReset } from '@/components/ui/icons';
 
 interface IBuildingSectionsProps {
-  active: 'model' | 'floors' | 'list' | 'sheets' | 'monolith';
+  active: 'model' | 'floors' | 'list' | 'sheets' | 'monolith' | 'compare';
   canShowModel: boolean;
   grid?: string;
   fetching: boolean;
@@ -30,6 +30,7 @@ export const BuildingSections = ({
         ]
       : []),
     { key: 'monolith', label: 'Объёмы монолита', query: 'source=monolith' },
+    { key: 'compare', label: 'АР и КР', query: 'source=compare' },
     { key: 'list', label: 'Приёмка КР', query: 'source=masks&list=1' },
     { key: 'sheets', label: 'Конструкции по листам', query: 'source=sheets' },
   ];
@@ -69,7 +70,7 @@ export const BuildingSections = ({
           </button>
         ))}
       </div>
-      {active !== 'monolith' && (
+      {active !== 'monolith' && active !== 'compare' && (
         <Button
           variant="ghost"
           className="ml-auto"

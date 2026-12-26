@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
@@ -62,6 +62,8 @@ class SheetView:
     corners: tuple[Point, ...]
     # Поворот, при котором цифры растут вправо, а буквы вверх.
     upright: float
+    # Все марки вида и подтверждена ли каждая линией; движок об этом не писал — `None`.
+    flagged: Mapping[str, tuple[Line, bool]] | None = None
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,13 @@ def _marks(axes: MonolithAxesMeta, scale: float) -> list[tuple[bool, str, Line]]
     ]
 
 
+def _single(grids: Iterable[list[tuple[bool, str, Line]]]) -> dict[str, Line]:
+    """Марки всех сеток вида, стоящие на нём в одном месте."""
+    found = [(normalize_label(name), line) for marks in grids for _, name, line in marks]
+    repeated = Counter(label for label, _ in found)
+    return {label: line for label, line in found if repeated[label] == 1}
+
+
 def sheet_view(page: MonolithPageFile, plan: MonolithPlanView, key: str) -> SheetView:
     if plan.roi is not None:
         # «вид.корпус»: у каждой сетки свой масштаб, а корпуса элементов движок не называет.
@@ -219,18 +228,18 @@ def sheet_view(page: MonolithPageFile, plan: MonolithPlanView, key: str) -> Shee
         held = {warning.split(":")[0] for warning in region.marker_warnings}
         confirmed = set(region.line_confirmed_marks) - held
 
-    def usable(grid: MonolithAxesMeta) -> list[tuple[bool, str, Line]]:
-        return [m for m in _marks(grid, scale) if confirmed is None or m[1] in confirmed]
-
-    main = usable(axes)
+    second = region.second_axes if region else []
+    every = [
+        _marks(grid, scale)
+        for grid in (axes, *(grid for grid in second if grid.rotation_deg in (0, 90)))
+    ]
+    usable = [[m for m in marks if confirmed is None or m[1] in confirmed] for marks in every]
+    main = usable[0]
     sides = [[line for is_x, _, line in main if is_x is side] for side in (True, False)]
     if not all(sides):
         raise SkipError("На виде нет марок осей по обеим сторонам сетки")
-    second = region.second_axes if region else []
-    others = [m for grid in second if grid.rotation_deg in (0, 90) for m in usable(grid)]
-    found = [(normalize_label(name), line) for _, name, line in (*main, *others)]
     # Марка в двух местах вида ничего не доказывает.
-    repeated = Counter(label for label, _ in found)
+    marks = _single(usable)
     (nx, xs), (ny, ys) = ((side[0].n, sorted(line.d for line in side)) for side in sides)
     return SheetView(
         key,
@@ -238,13 +247,16 @@ def sheet_view(page: MonolithPageFile, plan: MonolithPlanView, key: str) -> Shee
         [e for e in page.elements if plan.roi is None or view_of(page, e) == str(plan.roi)],
         page.diagnostics.vertical_classes,
         scale,
-        {label: line for label, line in found if repeated[label] == 1},
+        marks,
         tuple(
             (nx[0] * a + ny[0] * b, nx[1] * a + ny[1] * b)
             for a in (xs[0], xs[-1])
             for b in (ys[0], ys[-1])
         ),
         axes.tilt_deg - (90 if axes.rotation_deg == 90 else 0),
+        None
+        if confirmed is None
+        else {label: (line, line.source in confirmed) for label, line in _single(every).items()},
     )
 
 

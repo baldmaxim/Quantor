@@ -85,6 +85,7 @@ class ErrorCode(StrEnum):
     PROJECT_VOLUMES_FAILED = "PROJECT_VOLUMES_FAILED"
     CAD_MODEL_IFC_FAILED = "CAD_MODEL_IFC_FAILED"
     CAD_MODEL_IFC_EMPTY = "CAD_MODEL_IFC_EMPTY"
+    CAD_MONOLITH_SOURCE_FAILED = "CAD_MONOLITH_SOURCE_FAILED"
 
     # --- калибровка масштаба (ADR-0018) ---
     SCALE_GEOMETRY_REQUIRED = "SCALE_GEOMETRY_REQUIRED"
@@ -326,6 +327,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CAD_MODEL_IFC_EMPTY: (
         "Выгружать нечего: нет одобренных видов с отметкой и совмещением по осям"
     ),
+    ErrorCode.CAD_MONOLITH_SOURCE_FAILED: "Сравнить монолит АР и КР не удалось",
     ErrorCode.SCALE_GEOMETRY_REQUIRED: "Масштаб нельзя задать до извлечения геометрии страницы",
     ErrorCode.SCALE_SEGMENT_TOO_SHORT: "Отрезок калибровки слишком короткий",
     ErrorCode.SHEET_PASSPORT_EXTRACT_FAILED: "Разобрать паспорта листов не удалось",
@@ -571,6 +573,7 @@ STATUS_CODES: dict[ErrorCode, int] = {
     ErrorCode.PROJECT_VOLUMES_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
     ErrorCode.CAD_MODEL_IFC_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
     ErrorCode.CAD_MODEL_IFC_EMPTY: status.HTTP_409_CONFLICT,
+    ErrorCode.CAD_MONOLITH_SOURCE_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
     ErrorCode.SCALE_GEOMETRY_REQUIRED: status.HTTP_409_CONFLICT,
     ErrorCode.SCALE_SEGMENT_TOO_SHORT: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ErrorCode.MEASUREMENT_VERSION_CONFLICT: status.HTTP_409_CONFLICT,

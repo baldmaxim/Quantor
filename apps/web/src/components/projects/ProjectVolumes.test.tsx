@@ -330,4 +330,72 @@ describe('расчёт объёмов заданием', () => {
     expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
   });
+
+  it('готово, а итог не перечитался: ошибка с повтором, кнопка свободна', async () => {
+    vi.mocked(client.readProjectVolumes)
+      .mockReturnValueOnce(ok(volumes({ job: running })))
+      .mockImplementationOnce(refuse('STORAGE_UNAVAILABLE'))
+      .mockReturnValue(ok(volumes({ sheets_counted: 9 })));
+    vi.mocked(client.readProjectVolumesJob).mockReturnValue(jobAnswer('succeeded'));
+    mount();
+    expect(await screen.findByText('Не удалось загрузить объёмы')).toBeInTheDocument();
+    expect(await busy('Пересчитать')).toBeEnabled();
+    expect(screen.queryByText(/Страницу можно закрыть/)).toBeNull();
+    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    await tick();
+    expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(1);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить объёмы')).toBeNull();
+  });
+
+  it.each(['FEATURE_DISABLED', 'SESSION_EXPIRED', 'PERMISSION_DENIED'])(
+    'окончательный отказ %s останавливает опрос',
+    async (code) => {
+      vi.mocked(client.readProjectVolumes)
+        .mockReturnValueOnce(ok(volumes({ job: running })))
+        .mockImplementation(refuse(code));
+      vi.mocked(client.readProjectVolumesJob).mockImplementation(refuse(code));
+      mount();
+      expect(await screen.findByText('Не удалось загрузить объёмы')).toBeInTheDocument();
+      expect(await busy('Пересчитать')).toBeEnabled();
+      await tick();
+      await tick();
+      expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(1);
+      expect(client.readProjectVolumes).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('сбой сервера (5xx) опрос не прерывает', async () => {
+    vi.mocked(client.readProjectVolumes)
+      .mockReturnValueOnce(ok(volumes({ job: running })))
+      .mockReturnValue(ok(volumes({ sheets_counted: 9 })));
+    vi.mocked(client.readProjectVolumesJob)
+      .mockImplementationOnce(refuse('DATABASE_UNAVAILABLE'))
+      .mockReturnValue(jobAnswer('succeeded'));
+    mount();
+    expect(await busy('Считаем объёмы…')).toBeDisabled();
+    await tick();
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
+  });
+
+  it('вход восстановлен: расчёт по кнопке вернул то же задание - опрос продолжен', async () => {
+    vi.mocked(client.readProjectVolumes)
+      .mockReturnValueOnce(ok(volumes({ job: running })))
+      .mockImplementationOnce(refuse('SESSION_EXPIRED'))
+      .mockReturnValue(ok(volumes({ sheets_counted: 9 })));
+    vi.mocked(client.readProjectVolumesJob)
+      .mockImplementationOnce(refuse('SESSION_EXPIRED'))
+      .mockReturnValueOnce(jobAnswer('running'))
+      .mockReturnValue(jobAnswer('succeeded'));
+    vi.mocked(client.computeProjectVolumes).mockReturnValue(ok(volumes({ job: running })));
+    mount();
+    await screen.findByText('Не удалось загрузить объёмы');
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    await user.click(await busy('Пересчитать'));
+    expect(await busy('Считаем объёмы…')).toBeDisabled();
+    await tick();
+    expect(await screen.findByText(/Листов в своде: 9/)).toBeInTheDocument();
+  });
 });

@@ -134,6 +134,7 @@ GROUP_NONE_LABEL: Final = "Корпус не указан"
 MESSAGE_AXES_OUTDATED: Final = "оси не распознаны: пересчитайте конструкции листа"
 MESSAGE_AXES_EMPTY: Final = "оси на листе не распознаны"
 MESSAGE_FRAME_MISSING: Final = "кадр вида не установлен"
+MESSAGE_FRAME_UNREADABLE: Final = "масштаб или проверки вида не читаются"
 MESSAGE_NO_REFERENCE: Final = "в группе нет этажа с осями в обоих направлениях"
 # Постановка зданий на объект: не меньше марок всего и доля согласованных среди общих.
 SITE_MIN_AXES: Final = 3
@@ -3444,9 +3445,18 @@ def _pick_run(
 # --------------------------------------------------------------------------- хранилище
 
 
-async def _read_walls(
+def _walls_unreadable(sheet: SheetRef) -> CadBuilding3dWarningRead:
+    return CadBuilding3dWarningRead(
+        code="walls_unreadable",
+        message=f"{sheet.label}: walls.json не читается, лист пропущен.",
+    )
+
+
+async def read_walls(
     storage: ObjectStorage, sheet: SheetRef, gate: asyncio.Semaphore
 ) -> tuple[Any, CadBuilding3dWarningRead | None]:
+    """walls.json листа или предупреждение, почему его нет. Сбой хранилища преходящ и не
+    предупреждение: `StorageUnavailableError` уходит вызывающему."""
     if sheet.walls_key is None:
         return None, CadBuilding3dWarningRead(
             code="walls_not_ready",
@@ -3455,16 +3465,18 @@ async def _read_walls(
     async with gate:
         try:
             return await cad_views.read_json(storage, sheet.walls_key), None
-        except (
-            ObjectNotFoundError,
-            StorageUnavailableError,
-            cad_views.ArtifactTooLargeError,
-            ValueError,
-        ):
-            return None, CadBuilding3dWarningRead(
-                code="walls_unreadable",
-                message=f"{sheet.label}: walls.json не читается, лист пропущен.",
-            )
+        except (ObjectNotFoundError, cad_views.ArtifactTooLargeError, ValueError):
+            return None, _walls_unreadable(sheet)
+
+
+async def _read_walls(
+    storage: ObjectStorage, sheet: SheetRef, gate: asyncio.Semaphore
+) -> tuple[Any, CadBuilding3dWarningRead | None]:
+    """`read_walls` для показа: сбой хранилища - такое же предупреждение, как битый файл."""
+    try:
+        return await read_walls(storage, sheet, gate)
+    except StorageUnavailableError:
+        return None, _walls_unreadable(sheet)
 
 
 async def _read_frame(
@@ -3487,9 +3499,9 @@ async def _read_frame(
             scale = cad_views.scale_from(await cad_views.read_json(storage, sheet.scale_key))
             checks = await cad_views.read_json(storage, sheet.checks_key)
         except StorageUnavailableError:
-            return unconfirmed("масштаб или проверки вида не читаются"), False
+            return unconfirmed(MESSAGE_FRAME_UNREADABLE), False
         except (ObjectNotFoundError, cad_views.ArtifactTooLargeError, ValueError):
-            return unconfirmed("масштаб или проверки вида не читаются"), True
+            return unconfirmed(MESSAGE_FRAME_UNREADABLE), True
     return cad_views.frame_from(scale, checks), True
 
 
@@ -3521,6 +3533,11 @@ class _SheetFloor:
     coord_axes: tuple[CoordAxis, ...] = ()
     # Отпечатки конструкций (только у листа с `SheetRef.plan_parts`).
     footprints: PackedFootprints = field(default_factory=PackedFootprints)
+    # Толщина плиты прочитана в документации или введена человеком, а не принята по умолчанию.
+    slab_read: bool = False
+    # Хранилище не ответило при чтении листа: этаж пропущен или без кадра только сейчас, в кеш не
+    # кладётся. Показу хватает предупреждения, а сохраняемый итог по такому листу неверен.
+    storage_failed: bool = False
 
 
 # Ключ - всё, от чего зависит этаж листа: адрес и подпись листа, ключи артефактов (неизменны в
@@ -3705,6 +3722,7 @@ def _sheet_floor(
         title_marked=title is not None and bool(title.marks_mm),
         coord_axes=coord_axes,
         footprints=prints,
+        slab_read=levels.slab_thickness.source not in (None, "assumption"),
     )
 
 
@@ -3765,7 +3783,10 @@ async def _load_sheet_floor_cached(
     cached = floor_cache.get(key, generation)
     if cached is not None:
         return cached
-    raw, problem = await _read_walls(storage, sheet, gate)
+    try:
+        raw, problem = await read_walls(storage, sheet, gate)
+    except StorageUnavailableError:
+        return _SheetFloor(None, (_walls_unreadable(sheet),), NO_AXES, storage_failed=True)
     if problem is not None:
         # Не посчитан или не читается: состояние может смениться без смены ключа - не кешируем.
         return _SheetFloor(None, (problem,), NO_AXES)
@@ -3781,10 +3802,11 @@ async def _load_sheet_floor_cached(
                 code="partition_frame_unavailable",
                 message=f"{sheet.label}: кадр помещений временно недоступен, лист пропущен.",
             )
-            return _SheetFloor(None, (warning,), NO_AXES)
+            return _SheetFloor(None, (warning,), NO_AXES, storage_failed=True)
     # Проверка контракта и сборка тысяч стен - в потоке: на event loop они останавливали бы
     # все запросы процесса.
     item = await asyncio.to_thread(_sheet_floor, sheet, raw, frame, project_slab, include_walls)
-    if cacheable:
-        floor_cache.put(key, item, generation)
+    if not cacheable:
+        return dataclasses.replace(item, storage_failed=True)
+    floor_cache.put(key, item, generation)
     return item

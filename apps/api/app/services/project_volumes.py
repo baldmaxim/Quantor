@@ -12,9 +12,8 @@ from datetime import datetime
 from typing import Final, Literal
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import ColumnElement, ScalarSelect, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
 
 from app.contracts.cad_constructions import CadConstructionKind
 from app.contracts.project_volumes import (
@@ -30,8 +29,7 @@ from app.contracts.vor_fill import (
     VorQuantityRead,
     VorQuantityUnit,
 )
-from app.domain import JobStatus, JobType
-from app.errors import DomainError, ErrorCode
+from app.domain import JobType
 from app.models import (
     Document,
     DocumentRevision,
@@ -52,9 +50,8 @@ from app.models.cad_underground import CadUndergroundObject, CadUndergroundPart
 from app.models.cad_waterproofing import CadWaterproofingTemplate, CadWetRoomDecision
 from app.models.cad_zone import CadZone
 from app.models.doc_question import DocQuestionAnswer
-from app.services import jobs as jobs_service
-from app.services import vor_fill
-from app.storage.base import ObjectNotFoundError, ObjectStorage, StorageUnavailableError
+from app.services import stored_report, vor_fill
+from app.storage.base import ObjectStorage
 
 # Версия сохранённого JSON: другая версия читается как «ещё не считали».
 STORED_VERSION: Final = 1
@@ -85,9 +82,6 @@ SUM_UNITS: Final[Mapping[VolumeKind, tuple[VorQuantityUnit, ...]]] = {
     "underground": (),
 }
 _CONSTRUCTION_KINDS: Final[tuple[VolumeKind, ...]] = ("concrete", "masonry", "partition")
-_ACTIVE: Final = (JobStatus.QUEUED, JobStatus.RUNNING)
-
-_Stamp = InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None]
 
 
 class _Stored(BaseModel):
@@ -255,16 +249,9 @@ async def save(
 ) -> None:
     stored = _Stored(version=STORED_VERSION, volumes=volumes, inputs=inputs)
     data = stored.model_dump_json(exclude={"volumes": {"job"}}).encode()
-    try:
-        await storage.put_bytes(
-            storage_key(project),
-            data,
-            content_type="application/json",
-            original_filename="volumes.json",
-            metadata={"project-id": str(project.id)},
-        )
-    except StorageUnavailableError as error:
-        raise DomainError(ErrorCode.STORAGE_UNAVAILABLE) from error
+    await stored_report.write_json(
+        storage, project, storage_key(project), data, filename="volumes.json"
+    )
 
 
 async def load(storage: ObjectStorage, project: Project) -> ProjectVolumesRead | None:
@@ -274,12 +261,9 @@ async def load(storage: ObjectStorage, project: Project) -> ProjectVolumesRead |
 
 
 async def _load_stored(storage: ObjectStorage, project: Project) -> _Stored | None:
-    try:
-        data = b"".join([chunk async for chunk in storage.iter_stream(storage_key(project))])
-    except ObjectNotFoundError:
+    data = await stored_report.read_json(storage, storage_key(project))
+    if data is None:
         return None
-    except StorageUnavailableError as error:
-        raise DomainError(ErrorCode.STORAGE_UNAVAILABLE) from error
     try:
         return _Stored.model_validate_json(data)
     except ValidationError:
@@ -289,42 +273,9 @@ async def _load_stored(storage: ObjectStorage, project: Project) -> _Stored | No
 # --------------------------------------------------------------------------- задание
 
 
-async def _latest_job(session: AsyncSession, project: Project) -> Job | None:
-    job: Job | None = await session.scalar(
-        select(Job)
-        .where(
-            Job.workspace_id == project.workspace_id,
-            Job.project_id == project.id,
-            Job.job_type == JobType.PROJECT_VOLUMES,
-        )
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .limit(1)
-    )
-    return job
-
-
 async def schedule(session: AsyncSession, *, project: Project) -> Job:
     """Ставит задание расчёта; уже есть активное - возвращает его (проект под блокировкой)."""
-    await session.execute(select(Project.id).where(Project.id == project.id).with_for_update())
-    active = await session.scalar(
-        select(Job)
-        .where(
-            Job.job_type == JobType.PROJECT_VOLUMES,
-            Job.project_id == project.id,
-            Job.status.in_(_ACTIVE),
-        )
-        .order_by(Job.created_at.desc())
-        .limit(1)
-    )
-    if active is not None:
-        return active
-    return await jobs_service.enqueue(
-        session,
-        job_type=JobType.PROJECT_VOLUMES,
-        workspace_id=project.workspace_id,
-        project_id=project.id,
-        payload={"project_id": str(project.id)},
-    )
+    return await stored_report.schedule(session, project=project, job_type=JobType.PROJECT_VOLUMES)
 
 
 def _job_fields(job: Job) -> ProjectVolumesJobRead:
@@ -333,17 +284,8 @@ def _job_fields(job: Job) -> ProjectVolumesJobRead:
 
 async def job_state(session: AsyncSession, project: Project) -> ProjectVolumesJobRead | None:
     """Последнее задание расчёта как есть, включая успешное; заданий не было - `None`."""
-    job = await _latest_job(session, project)
+    job = await stored_report.latest_job(session, project, JobType.PROJECT_VOLUMES)
     return None if job is None else _job_fields(job)
-
-
-def _job_read(job: Job | None, computed_at: datetime | None) -> ProjectVolumesJobRead | None:
-    """Активное задание или отказ и отмена позже сохранённого итога; иначе показывать нечего."""
-    if job is None or job.status is JobStatus.SUCCEEDED:
-        return None
-    if job.status not in _ACTIVE and computed_at is not None and job.created_at <= computed_at:
-        return None
-    return _job_fields(job)
 
 
 async def view(
@@ -354,26 +296,27 @@ async def view(
     Задание читается раньше итога: итог сохраняется до успеха задания, поэтому завершившееся
     между двумя чтениями задание не отдаст прежний итог без признака расчёта.
     """
-    job = await _latest_job(session, project)
+    job = await stored_report.latest_job(session, project, JobType.PROJECT_VOLUMES)
     stored = await _load_stored(storage, project)
     if stored is None or stored.volumes.computed_at is None:
         volumes = not_computed()
     else:
         stale = await changed_after(session, project.id, stored.volumes.computed_at)
-        stale = stale or await _counts_differ(session, project.id, stored.inputs)
+        stale = stale or await stored_report.counts_differ(
+            session, _inputs(project.id), stored.inputs
+        )
         volumes = stored.volumes.model_copy(update={"stale": stale})
-    return volumes.model_copy(update={"job": _job_read(job, volumes.computed_at)})
+    shown = stored_report.shown_job(job, volumes.computed_at)
+    return volumes.model_copy(update={"job": None if shown is None else _job_fields(shown)})
 
 
 # --------------------------------------------------------------------------- устаревание
 
 
-async def current_moment(session: AsyncSession) -> datetime:
-    """Время базы (начало транзакции): с ним сравниваются отметки `now()` других записей."""
-    return (await session.execute(select(func.now()))).scalar_one()
+current_moment = stored_report.current_moment
 
 
-def _inputs(project_id: uuid.UUID) -> list[tuple[_Stamp, ColumnElement[bool]]]:
+def _inputs(project_id: uuid.UUID) -> list[stored_report.Input]:
     """Входы объёмов, кроме заданий CAD: столбец отметки и условие «строки этого проекта».
 
     Из одного списка берутся и последняя отметка (`changed_after`), и число отметок
@@ -419,42 +362,15 @@ async def changed_after(session: AsyncSession, project_id: uuid.UUID, moment: da
     и удаления. Одобрение видов и трасс (`cad_decisions`) на количества не влияет и не
     учитывается.
     """
-
-    def latest(column: _Stamp, *where: ColumnElement[bool]) -> ScalarSelect[datetime | None]:
-        return select(func.max(column)).where(*where).scalar_subquery()
-
-    stamps = [latest(column, where) for column, where in _inputs(project_id)]
-    stamps.append(
-        latest(
-            Job.finished_at,
-            Job.project_id == project_id,
-            Job.job_type.in_(VOLUME_JOB_TYPES),
-            Job.status == JobStatus.SUCCEEDED,
-        )
+    return await stored_report.changed_after(
+        session,
+        project_id,
+        moment,
+        inputs=_inputs(project_id),
+        jobs=Job.job_type.in_(VOLUME_JOB_TYPES),
     )
-    # `greatest` в PostgreSQL пропускает NULL: пустые таблицы не мешают.
-    newest = (await session.execute(select(func.greatest(*stamps)))).scalar_one()
-    return newest is not None and newest > moment
 
 
 async def input_counts(session: AsyncSession, project_id: uuid.UUID) -> list[int]:
-    """Число непустых отметок по каждой записи `_inputs`, в её порядке.
-
-    Один запрос - один снимок базы. Задания не считаются: их чистят отдельно.
-    """
-    counts = [
-        select(func.count(column)).where(where).scalar_subquery()
-        for column, where in _inputs(project_id)
-    ]
-    row = (await session.execute(select(*counts))).one()
-    return [int(value) for value in row]
-
-
-async def _counts_differ(
-    session: AsyncSession, project_id: uuid.UUID, saved: list[int] | None
-) -> bool:
-    """Нет сохранённых счётчиков или список входов с тех пор другой - сравнить нечем."""
-    if saved is None:
-        return False
-    current = await input_counts(session, project_id)
-    return len(saved) == len(current) and saved != current
+    """Число непустых отметок по каждой записи `_inputs`, в её порядке."""
+    return await stored_report.input_counts(session, _inputs(project_id))

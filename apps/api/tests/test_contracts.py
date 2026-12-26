@@ -81,6 +81,7 @@ class TestStageBoundaries:
         `tender_base_release` выпускает базу объекта после сборки общей сетки;
         `project_volumes` складывает «Объёмы» главной проекта (ADR-0067) из итогов CAD без модели.
         `cad_model_ifc` пишет модель «Здания» файлом IFC (ADR-0071), нейросети в нём нет.
+        `cad_monolith_source` сверяет монолит АР и КР по этажам (ADR-0074), тоже без модели.
         """
         assert [job_type.value for job_type in JobType] == [
             "legacy_import",
@@ -106,6 +107,7 @@ class TestStageBoundaries:
             "tender_base_release",
             "project_volumes",
             "cad_model_ifc",
+            "cad_monolith_source",
         ]
 
     def test_no_job_type_invokes_a_model(self) -> None:

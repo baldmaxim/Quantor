@@ -1022,6 +1022,15 @@ def _window_warnings(
     return warnings
 
 
+@dataclass(frozen=True, slots=True)
+class Assembly:
+    """Ответ «Здания» и то, из чего он собран: листы стопки с осями и листы вне расчёта."""
+
+    building: CadBuilding3dRead
+    sheets: Mapping[tuple[uuid.UUID, int, int], tuple[b3d.SheetRef, b3d._SheetFloor]]
+    excluded: tuple[calc_sheets.ExcludedSheet, ...]
+
+
 async def build_building3d(
     session: AsyncSession,
     storage: ObjectStorage,
@@ -1033,6 +1042,27 @@ async def build_building3d(
 ) -> CadBuilding3dRead:
     """Здание проекта. `all_sections` - вместе с листами других разделов: кадры и привязки видов ВК
     и ОВ нужны контексту объекта, а в объёмы и показ идёт один раздел (`calc_sheets`)."""
+    assembly = await assemble_building3d(
+        session,
+        storage,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        include_walls=include_walls,
+        all_sections=all_sections,
+    )
+    return assembly.building
+
+
+async def assemble_building3d(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    include_walls: bool = False,
+    all_sections: bool = False,
+) -> Assembly:
+    """То же, что `build_building3d`, вместе с листами: их оси нужны сверке с КР."""
     sheets, warnings, project_slab = await b3d.collect_sheets(
         session, workspace_id=workspace_id, project_id=project_id
     )
@@ -1235,11 +1265,18 @@ async def build_building3d(
             )
         )
     warnings.extend(missing)
-    return CadBuilding3dRead(
-        units="mm",
-        floors=stack.floors,
-        groups=stack.groups,
-        warnings=warnings,
-        service_sheets=service,
-        reduced_sheets=reduced_sheets,
+    return Assembly(
+        CadBuilding3dRead(
+            units="mm",
+            floors=stack.floors,
+            groups=stack.groups,
+            warnings=warnings,
+            service_sheets=service,
+            reduced_sheets=reduced_sheets,
+        ),
+        {
+            (sheet.revision_id, sheet.page_index, sheet.view): (sheet, item)
+            for sheet, item in zip(sheets, loaded, strict=True)
+        },
+        tuple(selection.excluded),
     )

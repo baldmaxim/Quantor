@@ -42,6 +42,9 @@ vi.mock('@/components/projects/building3d/BuildingViewerLazy', () => ({
 vi.mock('@/components/projects/building3d/MonolithVolumes', () => ({
   MonolithVolumes: () => null,
 }));
+vi.mock('@/components/projects/building3d/MonolithSourceReport', () => ({
+  MonolithSourceReport: () => <p>Отчёт АР и КР</p>,
+}));
 vi.mock('@/components/projects/ProjectSections', () => ({ ProjectSections: () => null }));
 vi.mock('@/components/shell/TopBar', () => ({ TopBar: () => null }));
 vi.mock('@/lib/queries', async (importOriginal) => ({
@@ -96,4 +99,10 @@ it('прежняя сборка есть - остаётся она', async () =>
   await open('', { preview: { floors: [], revision_id: 'а' } as never });
   expect(await screen.findByText('Прежняя сборка')).toBeVisible();
   expect(screen.queryByText(/Черновик по листам/)).toBeNull();
+});
+
+it('отчёт «АР и КР» - отдельный раздел: масок и стен здания он не запрашивает', async () => {
+  await open('source=compare', {});
+  expect(await screen.findByText('Отчёт АР и КР')).toBeVisible();
+  expect(client.readCadBuildingMasks).not.toHaveBeenCalled();
 });

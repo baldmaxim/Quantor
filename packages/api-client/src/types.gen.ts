@@ -6602,6 +6602,206 @@ export type CadMonolithSheetUpdate = {
 };
 
 /**
+ * CadMonolithSourceFloorRead
+ *
+ * Этаж «Здания» и монолит КР на его месте. Площади - сечения в плане, м².
+ */
+export type CadMonolithSourceFloorRead = {
+    /**
+     * Ar Moved Share
+     */
+    ar_moved_share?: number | null;
+    /**
+     * Ar Slab M2
+     */
+    ar_slab_m2?: number | null;
+    /**
+     * Ar Verticals M2
+     */
+    ar_verticals_m2?: number | null;
+    /**
+     * Differences
+     */
+    differences?: Array<string>;
+    /**
+     * Group Key
+     */
+    group_key: string;
+    /**
+     * Group Label
+     */
+    group_label: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Kr Level Mm
+     */
+    kr_level_mm?: number | null;
+    /**
+     * Kr Moved Share
+     */
+    kr_moved_share?: number | null;
+    /**
+     * Kr Openings M2
+     */
+    kr_openings_m2?: number | null;
+    /**
+     * Kr Sheets
+     */
+    kr_sheets: Array<string>;
+    /**
+     * Kr Slab M2
+     */
+    kr_slab_m2?: number | null;
+    /**
+     * Kr Verticals M2
+     */
+    kr_verticals_m2?: number | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Level Mm
+     */
+    level_mm: number | null;
+    /**
+     * Outcome
+     */
+    outcome: 'matched' | 'diverged' | 'unknown';
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Source
+     */
+    source: 'kr' | 'ar' | 'mixed';
+    /**
+     * Typical
+     */
+    typical: boolean;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
+};
+
+/**
+ * CadMonolithSourceJobRead
+ *
+ * Задание сверки: идёт сейчас или не удалось после сохранённого отчёта.
+ */
+export type CadMonolithSourceJobRead = {
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    status: JobStatus;
+};
+
+/**
+ * CadMonolithSourceRead
+ */
+export type CadMonolithSourceRead = {
+    /**
+     * Computed At
+     */
+    computed_at: string | null;
+    /**
+     * Diverged
+     */
+    diverged: number;
+    /**
+     * Floors
+     */
+    floors: Array<CadMonolithSourceFloorRead>;
+    job?: CadMonolithSourceJobRead | null;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Sheets
+     */
+    sheets: Array<CadMonolithSourceSheetRead>;
+    /**
+     * Stale
+     */
+    stale: boolean;
+    /**
+     * Unknown
+     */
+    unknown: number;
+};
+
+/**
+ * CadMonolithSourceSheetRead
+ *
+ * Лист или вид КР: куда он лёг, а если никуда - почему.
+ */
+export type CadMonolithSourceSheetRead = {
+    /**
+     * Accepted
+     */
+    accepted: boolean;
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Levels Mm
+     */
+    levels_mm: Array<number>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * State
+     */
+    state: 'used' | 'ambiguous' | 'unplaced';
+    /**
+     * Title
+     */
+    title: string | null;
+};
+
+/**
  * CadMonolithStageStatusRead
  *
  * Состояние одного этапа 4-этапного конвейера подготовки монолита КР.
@@ -21057,7 +21257,7 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
  * Реальны legacy_import и pdf_geometry_extract. Остальные объявлены как контракт и
  * не исполняются.
  */
-export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc';
+export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc' | 'cad_monolith_source';
 
 /**
  * JointSide
@@ -32752,6 +32952,98 @@ export type ListCadMonolithVolumesResponses = {
 };
 
 export type ListCadMonolithVolumesResponse = ListCadMonolithVolumesResponses[keyof ListCadMonolithVolumesResponses];
+
+export type ReadCadMonolithSourceData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/monolith-source';
+};
+
+export type ReadCadMonolithSourceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMonolithSourceError = ReadCadMonolithSourceErrors[keyof ReadCadMonolithSourceErrors];
+
+export type ReadCadMonolithSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadMonolithSourceRead;
+};
+
+export type ReadCadMonolithSourceResponse = ReadCadMonolithSourceResponses[keyof ReadCadMonolithSourceResponses];
+
+export type ComputeCadMonolithSourceData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/monolith-source';
+};
+
+export type ComputeCadMonolithSourceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ComputeCadMonolithSourceError = ComputeCadMonolithSourceErrors[keyof ComputeCadMonolithSourceErrors];
+
+export type ComputeCadMonolithSourceResponses = {
+    /**
+     * Successful Response
+     */
+    202: CadMonolithSourceRead;
+};
+
+export type ComputeCadMonolithSourceResponse = ComputeCadMonolithSourceResponses[keyof ComputeCadMonolithSourceResponses];
+
+export type ReadCadMonolithSourceJobData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/monolith-source/job';
+};
+
+export type ReadCadMonolithSourceJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadMonolithSourceJobError = ReadCadMonolithSourceJobErrors[keyof ReadCadMonolithSourceJobErrors];
+
+export type ReadCadMonolithSourceJobResponses = {
+    /**
+     * Response Read Cad Monolith Source Job
+     *
+     * Successful Response
+     */
+    200: CadMonolithSourceJobRead | null;
+};
+
+export type ReadCadMonolithSourceJobResponse = ReadCadMonolithSourceJobResponses[keyof ReadCadMonolithSourceJobResponses];
 
 export type ExportCadSlabEstimatesData = {
     body: CadSlabExportRequest;
