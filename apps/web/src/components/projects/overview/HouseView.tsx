@@ -1,77 +1,68 @@
 'use client';
 
 import type { CadFloorGroupRead } from '@quantor/api-client';
-import dynamic from 'next/dynamic';
 import { useMemo, useState, type FC } from 'react';
 
+import { cx } from '@/components/ui';
 import type { SheetState } from '@/lib/cad/sheet-state';
 import { houseOf } from '@/lib/overview/floor-groups';
-import { houseLayout, modelBox, modelLayout } from '@/lib/overview/house-layout';
-import type { IHouseFrame } from '@/lib/overview/house-scene';
+import { COLUMN_WIDTH, columnLayout } from '@/lib/overview/house-layout';
 import { useElementSize } from '@/lib/overview/use-element-size';
-import { useIdle } from '@/lib/overview/use-idle';
-import { useCompact } from '@/lib/use-compact';
 
-import { HouseFloors } from './HouseFloors';
 import { HouseLabels } from './HouseLabels';
-import type { IHouseModelProps } from './HouseModel';
 import { SheetsDialog } from './SheetsDialog';
 
-/** `three` грузится отдельно и только здесь: телефону и проекту без модели он не нужен. */
-const HouseModel = dynamic<IHouseModelProps>(
-  () => import('./HouseModel').then((module) => module.HouseModel),
-  { ssr: false },
-);
+/** Цвета те же, что у полосы состояний (`SheetStatesBar`) и значков листа. */
+const FLOOR_FILLS: Readonly<Record<SheetState, string>> = {
+  done: 'bg-fill-success',
+  review: 'bg-fill-warning',
+  failed: 'bg-fill-danger',
+  running: 'bg-accent',
+  idle: 'bg-fill-idle',
+};
 
 interface IHouseViewProps {
   readonly projectId: string;
   readonly group: CadFloorGroupRead;
 }
 
-/**
- * Дом корпуса: этажи цветом состояния листов, рядом подписи групп. Сначала схема, а на широком экране
- * после основного содержимого её сменяет модель «Здания», если она есть.
- */
+/** Этажи корпуса колонкой снизу вверх цветом состояния листов, рядом подписи групп. */
 export const HouseView: FC<IHouseViewProps> = ({ projectId, group }) => {
   const [box, size] = useElementSize<HTMLDivElement>();
   const [picked, setPicked] = useState<SheetState | null>(null);
-  const [frame, setFrame] = useState<IHouseFrame | null>(null);
-  const compact = useCompact();
-  const idle = useIdle();
 
   const house = useMemo(() => houseOf(group), [group]);
-  const canvas = useMemo(() => size && modelBox(size), [size]);
-  const scheme = size && houseLayout(size, group.floors.length);
-  const model = size && frame ? modelLayout(size, frame) : null;
-  const layout = model ?? scheme;
+  const layout = size && columnLayout(size, group.floors.length);
   const chosen = house.groups.find((item) => item.state === picked) ?? null;
 
   return (
     <>
-      <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
-        {scheme && model === null && (
-          <svg aria-hidden="true" data-testid="house-scheme" className="absolute inset-0 size-full">
-            <HouseFloors shape={scheme.shape} states={house.states} onPick={setPicked} />
-          </svg>
-        )}
-        {!compact && idle && canvas && (
-          <div
-            className="absolute top-0"
-            // Пока модели нет, холст пуст и лежит под схемой: щелчки достаются ей.
-            style={{
-              ...canvas,
-              left: model?.left ?? 0,
-              pointerEvents: model ? undefined : 'none',
-            }}
-          >
-            <HouseModel
-              projectId={projectId}
-              group={group}
-              states={house.states}
-              size={canvas}
-              onFrame={setFrame}
-              onPick={setPicked}
-            />
+      <div
+        ref={box}
+        className="relative h-[300px] flex-none overflow-hidden lg:h-auto lg:min-h-0 lg:flex-1"
+      >
+        {layout && (
+          <div aria-hidden="true" data-testid="floor-column">
+            {house.states.map((state, index) => {
+              const span = layout.spans[index];
+              if (!span) return null;
+              const height = span.bottom - span.top;
+              return (
+                <span
+                  key={index}
+                  data-floor={index}
+                  data-state={state}
+                  onClick={() => setPicked(state)}
+                  className={cx('absolute cursor-pointer rounded-[2px]', FLOOR_FILLS[state])}
+                  style={{
+                    left: layout.columnX,
+                    top: span.top,
+                    width: COLUMN_WIDTH,
+                    height: Math.max(1, height - (height > 9 ? 2 : 1)),
+                  }}
+                />
+              );
+            })}
           </div>
         )}
         {size && layout && (
@@ -86,10 +77,6 @@ export const HouseView: FC<IHouseViewProps> = ({ projectId, group }) => {
           />
         )}
       </div>
-      {/* Место подписи занято и у модели: дом не прыгает при смене. */}
-      <p className="m-0 min-h-[18px] flex-none px-[var(--s-5)] pb-[var(--s-5)] text-center text-xs text-muted">
-        {model ? 'Модель по посчитанным листам' : 'Схема по этажам'}
-      </p>
       <SheetsDialog
         projectId={projectId}
         title={chosen?.title ?? ''}

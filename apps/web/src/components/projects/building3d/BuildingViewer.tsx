@@ -24,6 +24,7 @@ import { ALL_GROUPS_KEY } from '@/lib/cad/building-viewer-layout';
 import { cadErrorText } from '@/lib/cad/errors';
 import { shortFloorName } from '@/lib/cad/floor-names';
 import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
+import { modelVersion } from '@/lib/cad/model-version';
 import { floorState, placeOf } from '@/lib/cad/sheet-places';
 import { useCanEditSitePins } from '@/lib/cad/site-pin-queries';
 
@@ -135,6 +136,25 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
   // Состояние листа неизвестно - значит, принятым его не называем.
   const unverified = floors.some((floor) => placeOf(places, floor)?.state !== 'done');
   const canvasReady = hasKnown && canvasError === null;
+  // Снимок для главной - только когда здание пришло целиком и в нём ничего не скрыто.
+  const complete = query.isSuccess && !query.isFetching && off.size === 0;
+  const snapshotVersion = useMemo(
+    () =>
+      complete
+        ? modelVersion(
+            'ar',
+            floors.map((floor) => [
+              floorKey(floor),
+              floor.job_id,
+              floor.base_z_mm,
+              floor.floor_height_mm,
+              floor.offset_mm,
+              floor.rotation_deg,
+            ]),
+          )
+        : null,
+    [complete, floors],
+  );
 
   // `null` - выбор снят (повторный щелчок по этажу, щелчок в пустоту).
   const select = (key: string | null): void =>
@@ -213,6 +233,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
         measuring={measuring}
         fitSeq={fitSeq}
         calcItems={calc.items}
+        snapshotVersion={snapshotVersion}
         onHover={setHoverKey}
         onSelect={select}
         onOpenDetail={openDetail}

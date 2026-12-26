@@ -59,6 +59,7 @@ const chrome: IBuildingChrome = {
   volumesHref: '/projects/p1/vor',
   picker: null,
   menu: null,
+  snapshotOf: null,
 };
 
 const show = (floor: string | null) => {

@@ -20,7 +20,7 @@ interface IProjectCardProps {
   readonly onShown: () => void;
 }
 
-/** Проект карточкой: дом, имя, сколько листов принято и когда проект менялся. */
+/** Проект карточкой: модель, имя, сколько листов принято и когда проект менялся. */
 export const ProjectCard: FC<IProjectCardProps> = ({ project, counts, waiting, onShown }) => {
   const [shown, setShown] = useState(false);
   const card = useShown<HTMLLIElement>(() => {
@@ -45,8 +45,9 @@ export const ProjectCard: FC<IProjectCardProps> = ({ project, counts, waiting, o
         <span className="flex h-[200px] flex-none items-center justify-center border-b border-border bg-surface-muted sm:h-[280px] xl:h-[400px]">
           <HouseThumbnail
             projectId={project.id}
+            hasSheets={project.sheet_count > 0}
             enabled={shown && checked !== null}
-            // Счётчики приходят порцией раньше, чем до карточки докрутят: дом ждёт показа.
+            // Счётчики приходят порцией раньше, чем до карточки докрутят: снимок ждёт показа.
             waiting={waiting || (checked !== null && !shown)}
           />
         </span>

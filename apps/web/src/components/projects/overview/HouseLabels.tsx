@@ -1,28 +1,18 @@
 import type { FC } from 'react';
 
 import { SheetStatusMark } from '@/components/cad/SheetStatusMark';
-import { cx } from '@/components/ui';
 import type { SheetState } from '@/lib/cad/sheet-state';
 import type { IHouse } from '@/lib/overview/floor-groups';
 import { LABEL_HEIGHT, anchorOf, type FloorSpan, type ISize } from '@/lib/overview/house-layout';
 import { spreadLabels } from '@/lib/overview/label-layout';
 import { sheetStatusOf } from '@/lib/sheet-status';
 
-const BAND_FILLS: Readonly<Record<SheetState, string>> = {
-  done: 'bg-fill-success',
-  review: 'bg-fill-warning',
-  failed: 'bg-fill-danger',
-  running: 'bg-accent',
-  idle: 'bg-fill-idle',
-};
-
-const MIN_LEADER = 24;
 /** От первой строки подписи до её середины. */
 const LINE_SHIFT = 10;
 
 interface IHouseLabelsProps {
   readonly house: IHouse;
-  /** Где этажи стоят на рисунке: у схемы и у модели свои. */
+  /** Где этажи стоят в колонке, снизу вверх. */
   readonly spans: readonly FloorSpan[];
   readonly barX: number;
   readonly labelX: number;
@@ -31,7 +21,7 @@ interface IHouseLabelsProps {
   readonly onPick: (state: SheetState) => void;
 }
 
-/** Полоса состояний вдоль дома и подписи групп этажей; подпись открывает листы группы. */
+/** Выноски и подписи групп этажей; подпись открывает листы группы. */
 export const HouseLabels: FC<IHouseLabelsProps> = ({
   house,
   spans,
@@ -54,35 +44,18 @@ export const HouseLabels: FC<IHouseLabelsProps> = ({
 
   return (
     <>
-      <div aria-hidden="true">
-        {house.bands.map((band) => {
-          const low = spans[band.from];
-          const high = spans[band.to];
-          if (!low || !high) return null;
-          return (
-            <span
-              key={`${band.state}-${band.from}`}
-              className={cx('absolute w-[4px] rounded-full', BAND_FILLS[band.state])}
-              style={{ left: barX, top: high.top, height: Math.max(3, low.bottom - high.top - 2) }}
-            />
-          );
-        })}
-        <svg
-          className="pointer-events-none absolute inset-0 size-full fill-none stroke-border-control"
-          strokeWidth={1}
-        >
-          {house.groups.map((group, index) =>
-            // Этажей группы на рисунке нет - вести выноску некуда; на телефоне подпись стоит вплотную.
-            labelX - barX > MIN_LEADER &&
-            spans.slice(group.anchor.from, group.anchor.to + 1).some((span) => span !== null) ? (
-              <polyline
-                key={group.state}
-                points={`${barX + 8},${anchors[index]} ${labelX - 6},${(centers[index] ?? 0) - LINE_SHIFT}`}
-              />
-            ) : null,
-          )}
-        </svg>
-      </div>
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 size-full fill-none stroke-border-control"
+        strokeWidth={1}
+      >
+        {house.groups.map((group, index) => (
+          <polyline
+            key={group.state}
+            points={`${barX},${anchors[index]} ${labelX - 6},${(centers[index] ?? 0) - LINE_SHIFT}`}
+          />
+        ))}
+      </svg>
       <ul aria-label="Этажи по состоянию листов" className="m-0 list-none p-0">
         {house.groups.map((group, index) => (
           <li key={group.state}>

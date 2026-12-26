@@ -13,6 +13,7 @@ import {
 } from './building-viewer-colors';
 import { createGroupLabels } from './building-viewer-labels';
 import { createViewerRuler } from './building-viewer-ruler';
+import { captureScene, snapshotCamera } from './building-viewer-snapshot';
 import { attachPivotOrbit } from './pivot-orbit';
 
 /**
@@ -61,6 +62,11 @@ export interface IBuildingViewer {
   setCalcGroups: (groups: ReadonlyMap<string, THREE.Object3D> | null) => void;
   /** Здание целиком в кадре, направление взгляда сохраняется. */
   fit: () => void;
+  /**
+   * Картинка модели в стандартном ракурсе на прозрачном фоне: без выделения, замера, расчётов и
+   * разнесения. Вид на экране не меняется. `null` - снимать нечего.
+   */
+  snapshot: () => Promise<Blob | null>;
   dispose: () => void;
 }
 
@@ -508,6 +514,40 @@ export const createBuildingViewer = (
       requestRender();
     },
     fit: () => fit(null),
+    snapshot: () => {
+      if (disposed || plan === null || anim !== null) return Promise.resolve(null);
+      const shown = { selectedKey, hoverKey, factor };
+      // Всё, что лежит поверх модели: замер, метка вращения, расчёты.
+      const extras = [
+        ...scene.children.filter((child) => child !== root && !(child instanceof THREE.Light)),
+        ...(calcGroups?.values() ?? []),
+      ].filter((child) => child.visible);
+      try {
+        for (const item of extras) item.visible = false;
+        highlight.clear();
+        selectedKey = null;
+        hoverKey = null;
+        factor = 0;
+        applyOffsets();
+        applyStyle();
+        const box = new THREE.Box3();
+        for (const entry of entries)
+          for (const mesh of entry.meshes.values()) if (mesh.visible) box.expandByObject(mesh);
+        if (box.isEmpty()) return Promise.resolve(null);
+        const direction = plan.startDirection
+          ? new THREE.Vector3(...plan.startDirection)
+          : START_DIRECTION;
+        return captureScene(renderer, scene, snapshotCamera(box, direction, FOV_DEG));
+      } finally {
+        ({ selectedKey, hoverKey, factor } = shown);
+        for (const item of extras) item.visible = true;
+        applyOffsets();
+        drawElement();
+        applyStyle();
+        // Смена размера очистила холст: кадр экрана возвращается в этой же задаче.
+        renderer.render(scene, camera);
+      }
+    },
     dispose: () => {
       disposed = true;
       if (frame !== 0) cancelAnimationFrame(frame);

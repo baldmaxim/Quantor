@@ -34039,6 +34039,66 @@ export type RevokeSitePinResponses = {
 
 export type RevokeSitePinResponse = RevokeSitePinResponses[keyof RevokeSitePinResponses];
 
+export type ReadCadBuildingSnapshotData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/snapshot';
+};
+
+export type ReadCadBuildingSnapshotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadBuildingSnapshotError = ReadCadBuildingSnapshotErrors[keyof ReadCadBuildingSnapshotErrors];
+
+export type ReadCadBuildingSnapshotResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ReadCadBuildingSnapshotResponse = ReadCadBuildingSnapshotResponses[keyof ReadCadBuildingSnapshotResponses];
+
+export type WriteCadBuildingSnapshotData = {
+    body: Blob | File;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/snapshot';
+};
+
+export type WriteCadBuildingSnapshotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type WriteCadBuildingSnapshotError = WriteCadBuildingSnapshotErrors[keyof WriteCadBuildingSnapshotErrors];
+
+export type WriteCadBuildingSnapshotResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type WriteCadBuildingSnapshotResponse = WriteCadBuildingSnapshotResponses[keyof WriteCadBuildingSnapshotResponses];
+
 export type ReadCadEomJobData = {
     body?: never;
     path: {

@@ -64996,6 +64996,114 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/cad/building3d/snapshot": {
+      "get": {
+        "description": "Иллюстрация «Здания»: ни в расчёт, ни в итоги не входит.",
+        "operationId": "read_cad_building_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "Снимок не менялся"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Снимок модели здания для главной: только картинка",
+        "tags": [
+          "cad-building3d",
+          "cad-building3d"
+        ]
+      },
+      "put": {
+        "description": "Тело - сам файл изображения. Картинка - иллюстрация, в расчёт и итоги не входит.",
+        "operationId": "write_cad_building_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Сохранить снимок модели здания (WebP или PNG до 1 МБ); прежний заменяется",
+        "tags": [
+          "cad-building3d",
+          "cad-building3d"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/cad/eom/job": {
       "get": {
         "operationId": "read_cad_eom_job",

@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.api.v1 import cad_building_snapshot
 from app.api.v1.deps import (
     AuthDep,
     SessionDep,
@@ -475,6 +476,10 @@ async def read_cad_project_context(
         focus_page_index=page_index,
         focus_view=view,
     )
+
+
+# Снимок модели для главной: свои маршруты, флаг пространства - общий.
+router.include_router(cad_building_snapshot.router)
 
 
 # Отдельная группа под общим требованием опознания; флаг пространства - на самом `router`.

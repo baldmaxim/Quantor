@@ -12,6 +12,8 @@ import { prefersReducedMotion } from '@/lib/motion';
 import { buildBuildingCalcGroups, type IBuildingCalcItem } from '@/lib/tender/building-calc-layer';
 import { useTheme } from '@/lib/theme';
 
+import { useSnapshotUpload } from './useSnapshotUpload';
+
 interface IBuildingViewerCanvasProps {
   readonly floors: readonly CadBuilding3dFloorRead[];
   /** Режим «Весь объект»: группы, расставленные в один ряд; `null` - одно здание. */
@@ -26,6 +28,8 @@ interface IBuildingViewerCanvasProps {
   readonly fitSeq: number;
   /** Геометрия расчётов TENDER по этажам (слой «Расчёты», ADR-0051); нет - слоя нет. */
   readonly calcItems?: readonly IBuildingCalcItem[];
+  /** Ключ данных для снимка на главную; `null` - сейчас снимать нельзя. */
+  readonly snapshotVersion: string | null;
   readonly onHover: (key: string | null) => void;
   /** Щелчок по этажу - выбрать его; `null` - выбор снят (повторный щелчок по нему или щелчок в пустоту). */
   readonly onSelect: (key: string | null) => void;
@@ -50,6 +54,7 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   measuring,
   fitSeq,
   calcItems,
+  snapshotVersion,
   onHover,
   onSelect,
   onOpenDetail,
@@ -135,6 +140,8 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   useEffect(() => {
     if (fitSeq > 0) view.current?.fit();
   }, [fitSeq]);
+
+  useSnapshotUpload(view, snapshotVersion);
 
   const tipFloor = tip ? (byKey.get(tip.key) ?? null) : null;
 

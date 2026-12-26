@@ -63,22 +63,6 @@ export const useFirstRun = (projectId: string, enabled: boolean): UseQueryResult
       state.data && isWorking(state.data) ? FIRST_RUN_POLL_MS : false,
   });
 
-/** Список проектов не опрашивает: миниатюре хватает ответа пятиминутной давности. */
-const LIST_STALE_MS = 5 * 60_000;
-
-/** Те же этажи для миниатюры в списке; открытый следом «Обзор» берёт ответ из кеша. */
-export const useThumbnailFloors = (
-  projectId: string,
-  enabled: boolean,
-): UseQueryResult<CadProjectFloorsRead> =>
-  useQuery({
-    queryKey: projectFloorsKey(projectId),
-    enabled,
-    queryFn: fetchFloors(projectId),
-    staleTime: LIST_STALE_MS,
-    retry: false,
-  });
-
 /** Проектов в одном запросе счётчиков: большая порция держала бы список секундами. */
 export const COUNTS_BATCH = 10;
 

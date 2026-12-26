@@ -5,7 +5,6 @@ import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { COUNTS_BATCH, withBatchFor } from '@/lib/overview/queries';
-import { testFloor, testFloors, testGroup, testSheet } from '@/lib/overview/test-floors';
 import * as queries from '@/lib/queries';
 
 import { ProjectsGrid } from './ProjectsGrid';
@@ -14,7 +13,7 @@ const mocks = vi.hoisted(() => ({ meta: { isPending: false } }));
 
 vi.mock('@quantor/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof client>()),
-  readCadFloorStates: vi.fn(),
+  readCadBuildingSnapshot: vi.fn(),
   readCadProjectCounts: vi.fn(),
 }));
 vi.mock('@/lib/queries', async (importOriginal) => ({
@@ -79,20 +78,34 @@ beforeEach(() => {
   vi.mocked(client.readCadProjectCounts).mockImplementation(({ query }) =>
     ok(query.project_id.map(counts)),
   );
-  vi.mocked(client.readCadFloorStates).mockReturnValue(
-    ok(testFloors([testGroup([testFloor(1, [testSheet(1, 'done')])])])),
-  );
+  vi.mocked(client.readCadBuildingSnapshot).mockResolvedValue({
+    data: new Blob(['x'], { type: 'image/webp' }),
+  } as never);
+  URL.createObjectURL = vi.fn(() => 'blob:model');
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('список проектов', () => {
-  it('карточка: имя, документы, сколько принято, полоса и дом', async () => {
+  it('карточка: имя, документы, сколько принято, полоса и модель', async () => {
     await mount([project()]);
     expect(card()).toHaveAttribute('href', '/projects/p1');
     expect(await within(card()).findByText('Принято 32 из 50 листов')).toBeInTheDocument();
     expect(card()).toHaveTextContent('3 документа');
-    expect(within(card()).getByRole('img')).toHaveAccessibleName(/Проверить: 10/);
-    expect(await within(card()).findByTestId('house-thumbnail')).toBeInTheDocument();
+    expect(within(card()).getByRole('img', { name: /Проверить: 10/ })).toBeInTheDocument();
+    expect(await within(card()).findByRole('img', { name: 'Модель здания' })).toHaveAttribute(
+      'src',
+      'blob:model',
+    );
+  });
+
+  it('снимка нет - значок и подпись', async () => {
+    vi.mocked(client.readCadBuildingSnapshot).mockRejectedValue({
+      detail: { code: 'BUILDING_SNAPSHOT_NOT_FOUND' },
+    });
+    await mount([project()]);
+    expect(await within(card()).findByText('Модель ещё не построена')).toBeInTheDocument();
+    expect(within(card()).queryByRole('img', { name: 'Модель здания' })).toBeNull();
   });
 
   it('CAD выключен - число листов без полосы и ни одного запроса расчёта', async () => {
@@ -101,14 +114,14 @@ describe('список проектов', () => {
     expect(card()).toHaveTextContent('77 листов');
     expect(within(card()).queryByRole('img')).toBeNull();
     expect(client.readCadProjectCounts).not.toHaveBeenCalled();
-    expect(client.readCadFloorStates).not.toHaveBeenCalled();
+    expect(client.readCadBuildingSnapshot).not.toHaveBeenCalled();
   });
 
   it('счётчики не пришли - карточка остаётся с числом листов', async () => {
     vi.mocked(client.readCadProjectCounts).mockRejectedValue(new Error('сеть'));
     await mount([project()]);
     expect(await within(card()).findByText('77 листов')).toBeInTheDocument();
-    expect(client.readCadFloorStates).not.toHaveBeenCalled();
+    expect(client.readCadBuildingSnapshot).not.toHaveBeenCalled();
   });
 
   it('листов нет - так и сказано, запросов по проекту нет', async () => {
@@ -138,11 +151,11 @@ describe('список проектов', () => {
     await mount([project(), project({ id: 'p2', name: 'Второй' })]);
     expect(client.readCadProjectCounts).not.toHaveBeenCalled();
     await act(async () => seen[0]?.());
-    // Счётчики идут порцией, а дом - только у показанной карточки.
-    await vi.waitFor(() => expect(client.readCadFloorStates).toHaveBeenCalledTimes(1));
+    // Счётчики идут порцией, а снимок - только у показанной карточки.
+    await vi.waitFor(() => expect(client.readCadBuildingSnapshot).toHaveBeenCalledTimes(1));
     expect(client.readCadProjectCounts).toHaveBeenCalledTimes(1);
     await act(async () => seen[1]?.());
-    await vi.waitFor(() => expect(client.readCadFloorStates).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(client.readCadBuildingSnapshot).toHaveBeenCalledTimes(2));
     expect(client.readCadProjectCounts).toHaveBeenCalledTimes(1);
   });
 

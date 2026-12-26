@@ -126,6 +126,7 @@ const CHROME: IBuildingChrome = {
   volumesHref: null,
   picker: null,
   menu: null,
+  snapshotOf: null,
 };
 
 const mount = (

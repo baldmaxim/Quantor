@@ -67,7 +67,11 @@ const site = {
 
 const show = (zone: SiteZone = 'all') => {
   const actions = { onZone: vi.fn(), onOpen: vi.fn() };
-  render(<MaskSite projectId="p1" site={site} zone={zone} {...actions} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MaskSite projectId="p1" site={site} zone={zone} {...actions} />
+    </QueryClientProvider>,
+  );
   return actions;
 };
 const rail = () => within(screen.getByRole('complementary', { name: 'Этажи' }));

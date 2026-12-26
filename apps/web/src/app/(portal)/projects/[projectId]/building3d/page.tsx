@@ -253,6 +253,8 @@ const Building3dPage = ({ params }: IPageProps) => {
         />
       ) : null,
     menu,
+    // Снимок для главной - только с того, что «Здание» показывает само: в адресе ничего не выбрано.
+    snapshotOf: access === 'open' && !masks.isError && searchParams.size === 0 ? projectId : null,
   };
 
   return (

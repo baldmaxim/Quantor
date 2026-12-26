@@ -53,6 +53,11 @@ def cad_mask_ifc_key(project_id: uuid.UUID, job_id: uuid.UUID, attempt: int) -> 
     return f"models/{project_id}/ifc-masks/{job_id}/attempt-{attempt}/model-preliminary.ifc"
 
 
+def building_snapshot_key(project_id: uuid.UUID) -> str:
+    """Ключ снимка модели здания: один на проект, новый заменяет прежний (ADR-0077)."""
+    return f"models/{project_id}/building-snapshot"
+
+
 def display_filename(filename: str) -> str:
     """Имя для показа и для заголовка скачивания.
 

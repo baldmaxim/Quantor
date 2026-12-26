@@ -34,8 +34,8 @@ interface IProjectOverviewProps {
 }
 
 /**
- * «Обзор» проекта: слева дом цветом состояния листов, справа сколько принято, одно главное действие,
- * объёмы и документы. Служебное - обработка документа и проекта - открывается поверх дома, на узком
+ * «Обзор» проекта: слева модель здания и этажи цветом состояния листов, справа сколько принято, одно главное действие,
+ * объёмы и документы. Служебное - обработка документа и проекта - открывается поверх модели, на узком
  * экране - под своей строкой.
  */
 export const ProjectOverview: FC<IProjectOverviewProps> = ({
@@ -127,7 +127,6 @@ export const ProjectOverview: FC<IProjectOverviewProps> = ({
             className={cx(
               'relative flex-col bg-bg lg:sticky lg:top-[calc(var(--h-topbar)+var(--safe-t))] lg:flex lg:h-[calc(100dvh-var(--h-topbar)-var(--safe-t))]',
               hasLeft && step.kind !== 'upload' ? 'flex' : 'hidden',
-              hasHouse && 'max-lg:h-[380px]',
             )}
           >
             <div className="flex min-h-0 flex-1 flex-col" inert={aside && panelOpen}>

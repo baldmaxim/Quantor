@@ -29,6 +29,8 @@ export interface IBuildingChrome {
   readonly picker: ReactNode;
   /** Пункты меню «Ещё» с ролями `menuitem` и `menuitemradio`. */
   readonly menu: ReactNode;
+  /** Проект, чей снимок модели для главной можно обновить; `null` - экран не в исходном виде. */
+  readonly snapshotOf: string | null;
 }
 
 const NO_CHROME: IBuildingChrome = {
@@ -40,6 +42,7 @@ const NO_CHROME: IBuildingChrome = {
   volumesHref: null,
   picker: null,
   menu: null,
+  snapshotOf: null,
 };
 
 export const BuildingChromeContext = createContext<IBuildingChrome>(NO_CHROME);

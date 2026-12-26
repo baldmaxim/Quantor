@@ -36,6 +36,7 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   listProjectRevisions: vi.fn(),
   listCadProjectRemarks: vi.fn(),
   readCadFloorStates: vi.fn(),
+  readCadBuildingSnapshot: vi.fn(),
   readCadQueue: vi.fn(),
   readCadScaleNeeded: vi.fn(),
   listRevisionSheets: vi.fn(),
@@ -140,6 +141,9 @@ beforeEach(() => {
     ok({ items: [], counts: { open: 0, fixed: 0, closed: 0 } }),
   );
   answer(floors());
+  vi.mocked(client.readCadBuildingSnapshot).mockRejectedValue({
+    detail: { code: 'BUILDING_SNAPSHOT_NOT_FOUND' },
+  });
   vi.mocked(client.readCadQueue).mockReturnValue(ok({ items: [] }));
   vi.mocked(client.readCadScaleNeeded).mockReturnValue(ok({ items: [], total: 0 }));
   vi.mocked(client.listRevisionSheets).mockReturnValue(
@@ -176,12 +180,12 @@ describe('«Обзор» проекта', () => {
     );
   });
 
-  it('дом: этажи цветом состояния, подпись открывает листы группы', async () => {
+  it('этажи цветом состояния, подпись открывает листы группы', async () => {
     await mount();
     await progress();
-    const scheme = screen.getByTestId('house-scheme');
+    const column = screen.getByTestId('floor-column');
     expect(
-      [...scheme.querySelectorAll('[data-floor]')].map((node) => node.getAttribute('data-state')),
+      [...column.querySelectorAll('[data-floor]')].map((node) => node.getAttribute('data-state')),
     ).toEqual(['done', 'review', 'review']);
     await userEvent.click(screen.getByRole('button', { name: /2, 3 этажи/ }));
     const dialog = await screen.findByRole('dialog', { name: '2, 3 этажи' });
@@ -189,6 +193,30 @@ describe('«Обзор» проекта', () => {
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
     await userEvent.click(within(dialog).getByRole('button', { name: /План 2–3 этажей/ }));
     await vi.waitFor(() => expect(mocks.push).toHaveBeenCalled());
+  });
+
+  it('снимок модели открывает «Здание»', async () => {
+    vi.mocked(client.readCadBuildingSnapshot).mockResolvedValue(
+      (await ok(new Blob(['x'], { type: 'image/webp' }))) as never,
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:model');
+    URL.revokeObjectURL = vi.fn();
+    await mount();
+    const link = await screen.findByRole('link', { name: 'Открыть модель здания' });
+    expect(link).toHaveAttribute('href', '/projects/p1/building3d');
+    expect(within(link).getByRole('img', { name: 'Модель здания' })).toHaveAttribute(
+      'src',
+      'blob:model',
+    );
+  });
+
+  it('снимка нет - так и сказано, ссылка на «Здание» остаётся', async () => {
+    await mount();
+    expect(await screen.findByText('Модель ещё не построена')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть здание' })).toHaveAttribute(
+      'href',
+      '/projects/p1/building3d',
+    );
   });
 
   it('проверять нечего, есть ошибки - кнопка показывает их список', async () => {
@@ -300,7 +328,8 @@ describe('«Обзор» проекта', () => {
       'href',
       '/projects/p1/workspace?revision=r1',
     );
-    expect(screen.queryByTestId('house-scheme')).toBeNull();
+    expect(screen.queryByTestId('floor-column')).toBeNull();
+    expect(client.readCadBuildingSnapshot).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Объёмы сейчас' })).toBeNull();
     expect(client.readCadFloorStates).not.toHaveBeenCalled();
     expect(client.readCadQueue).not.toHaveBeenCalled();

@@ -17,6 +17,7 @@ import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-v
 import { elevationText } from '@/lib/cad/floor-names';
 import { volumeQuantities } from '@/lib/cad/floor-quantities';
 import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
+import { modelVersion } from '@/lib/cad/model-version';
 import { sharedRelease, type ISheetSource } from '@/lib/cad/sheet-building';
 import { createSheetPlanner, storeyRange, type SheetKind } from '@/lib/cad/sheet-building-plan';
 import { useSheetBuilding } from '@/lib/cad/sheet-building-queries';
@@ -37,6 +38,7 @@ import { SheetBuildingGaps } from './SheetBuildingGaps';
 import { NO_IFC_CHOICE, SheetBuildingIfc } from './SheetBuildingIfc';
 import { SheetBuildingStorey, storeyName } from './SheetBuildingStorey';
 import { SheetBuildingVolumes } from './SheetBuildingVolumes';
+import { useSnapshotUpload } from './useSnapshotUpload';
 
 export interface ISheetBuildingProps {
   readonly projectId: string;
@@ -184,6 +186,34 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     picked.current = activeKey;
     viewer.current?.setStyle(activeKey, null);
   }, [activeKey]);
+
+  // Снимок для главной - когда загрузка закончена и ничего не скрыто. Том с ошибкой его не держит:
+  // какие тома пришли, видно по версии, и с полным составом снимок сделается заново.
+  const whole =
+    visible &&
+    solo === null &&
+    off.size === 0 &&
+    kinds.size === ALL_KINDS.size &&
+    floor === undefined &&
+    cutMm === null &&
+    deferredCut === null &&
+    !loading;
+  const snapshotVersion = useMemo(
+    () =>
+      whole
+        ? modelVersion(
+            'kr',
+            volumes.map(({ source, volume }) => [
+              source.revisionId,
+              source.jobId,
+              release,
+              volume !== null,
+            ]),
+          )
+        : null,
+    [whole, volumes, release],
+  );
+  useSnapshotUpload(viewer, snapshotVersion);
 
   const chooseSolo = (revisionId: string | null) => {
     setSelectedKey(null);

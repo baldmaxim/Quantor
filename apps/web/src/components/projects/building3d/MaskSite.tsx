@@ -25,6 +25,7 @@ import {
   type SiteZone,
 } from '@/lib/cad/mask-site';
 import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
+import { modelVersion } from '@/lib/cad/model-version';
 import { floorState, sheetRefOfPage } from '@/lib/cad/sheet-places';
 import type { MaskLayer } from '@/lib/cad/slab-preview';
 import { siteReviewGroups, type LevelSelection } from '@/lib/cad/site-review-groups';
@@ -42,6 +43,7 @@ import { SiteLayers, type ISiteToggle } from './SiteLayers';
 import { SiteLevelDetails } from './SiteLevelDetails';
 import { SiteRail } from './SiteRail';
 import { SiteReviewQueue } from './SiteReviewQueue';
+import { useSnapshotUpload } from './useSnapshotUpload';
 
 interface IMaskSiteProps {
   site: CadMaskSiteRead;
@@ -208,6 +210,28 @@ export const MaskSite = ({
   useEffect(() => {
     viewer.current?.setMeasuring(measuring);
   }, [measuring, plan]);
+  // Снимок для главной - только с исходного вида сборки: ничего не выбрано и не скрыто.
+  const untouched =
+    !failed &&
+    !heightsDirty &&
+    zone === 'all' &&
+    layer === 'both' &&
+    key === null &&
+    !solo &&
+    !paired &&
+    top === null &&
+    trial === !!site.trial &&
+    !unresolved &&
+    markIntervals &&
+    estimates;
+  const snapshotVersion = useMemo(
+    () =>
+      untouched
+        ? modelVersion('site', [site.job_id, draft?.key, heights?.version, heights?.inputs_sha256])
+        : null,
+    [untouched, site, draft, heights],
+  );
+  useSnapshotUpload(viewer, snapshotVersion);
   const clear = () => {
     if (paired || top !== null) setLayer('both');
     setPaired(false);

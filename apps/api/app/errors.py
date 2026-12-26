@@ -206,6 +206,7 @@ class ErrorCode(StrEnum):
     MODEL_VERSION_STATE = "MODEL_VERSION_STATE"
     MODEL_IFC_NOT_BUILT = "MODEL_IFC_NOT_BUILT"
     MODEL_IFC_NOT_FOUND = "MODEL_IFC_NOT_FOUND"
+    BUILDING_SNAPSHOT_NOT_FOUND = "BUILDING_SNAPSHOT_NOT_FOUND"
     # ВОР Заказчика в контуре CAD (ADR-0038 п. 5): файл не разобран как таблица ВОР.
     CAD_VOR_PARSE_FAILED = "CAD_VOR_PARSE_FAILED"
     # Шаблоны отделки помещений (ADR-0042): название занято / тип помещения уже у другого шаблона.
@@ -433,6 +434,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.MODEL_VERSION_STATE: "Версия модели в другом состоянии",
     ErrorCode.MODEL_IFC_NOT_BUILT: "Модель из IFC не построена",
     ErrorCode.MODEL_IFC_NOT_FOUND: "В проекте нет загруженных IFC",
+    ErrorCode.BUILDING_SNAPSHOT_NOT_FOUND: "Снимка модели здания ещё нет",
     ErrorCode.CAD_VOR_PARSE_FAILED: "Файл не удалось разобрать как ВОР",
     ErrorCode.CAD_STYLE_PROFILE_VERSION_CONFLICT: (
         "Профиль оформления изменён другим пользователем: обновите и повторите"
@@ -654,6 +656,7 @@ STATUS_CODES: dict[ErrorCode, int] = {
     ErrorCode.MODEL_VERSION_STATE: status.HTTP_409_CONFLICT,
     ErrorCode.MODEL_IFC_NOT_BUILT: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ErrorCode.MODEL_IFC_NOT_FOUND: status.HTTP_404_NOT_FOUND,
+    ErrorCode.BUILDING_SNAPSHOT_NOT_FOUND: status.HTTP_404_NOT_FOUND,
     ErrorCode.CAD_VOR_PARSE_FAILED: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ErrorCode.CAD_FINISH_TEMPLATE_NAME_TAKEN: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_FINISH_ROOM_TYPE_TAKEN: status.HTTP_409_CONFLICT,
