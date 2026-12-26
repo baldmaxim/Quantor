@@ -27,7 +27,7 @@ GeneratorName = Literal[
 
 _SHA256: Final = re.compile(r"^[0-9a-f]{64}$")
 _VERSION: Final = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
-# Версия движка: `2026.12.26+bf8fc519e242`.
+# Версия движка: `2026.12.26+3a7a7a0dfae5`.
 _ENGINE_VERSION: Final = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
 _PINS_SCHEMA: Final = "quantor.cad_engine.pins.v1"
 

@@ -32,8 +32,8 @@ from app.services import cad_style_profiles
 from app.services import jobs as jobs_service
 
 # Закрепление движка: архив сверяется и здесь (передаётся runner'у), и в tools/cad_engine/pins.json.
-ENGINE_VERSION: Final = "2026.12.26+bf8fc519e242"
-ENGINE_ARCHIVE_SHA256: Final = "ba0bc4e15f4d6a2a3f05ca83ab8e31bfd6893704dd3b8d7e12acfa9cecaaaa9f"
+ENGINE_VERSION: Final = "2026.12.26+3a7a7a0dfae5"
+ENGINE_ARCHIVE_SHA256: Final = "39f01bbcfc0f0eaefc2b68ed6fa71c540a59087811fd74b7176b35f3b586d193"
 PARAMS_SCHEMA: Final = "quantor.cad_engine.params.v2"
 PAGE_SELECTION: Final = "operator"
 MAX_PAGES: Final = 50
