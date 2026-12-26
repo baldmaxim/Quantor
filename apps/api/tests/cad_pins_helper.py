@@ -32,14 +32,18 @@ def write_pins(
     mep_version: str = "cad_mep.v1",
     walls_version: str = "cad_walls.v1",
     floor3d_version: str = "cad_floor3d_dxf.v2",
+    mep_cad_checks: object = None,
 ) -> str:
     """Пишет `directory/pins.json` с генераторами по файлам параметров; возвращает путь строкой.
 
     `mep` и `walls` - файлы `params/v1.json` заглушек; не заданный генератор в pins не попадает.
+    `mep_cad_checks` - значение `supports_cad_checks`; None - ключа нет, как у старого пина.
     """
     generators: dict[str, Any] = {"path": "generators"}
     if mep is not None:
         generators["cad_mep"] = _entry(mep, mep_version)
+        if mep_cad_checks is not None:
+            generators["cad_mep"]["supports_cad_checks"] = mep_cad_checks
     if walls is not None:
         generators["cad_walls"] = _entry(walls, walls_version) | {
             "floor3d_dxf_version": floor3d_version

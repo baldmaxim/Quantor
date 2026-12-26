@@ -4,11 +4,14 @@ CLI не импортируется: он работает подпроцесс�
 новая группа процессов, пределы времени и памяти) по контракту, общему с генератором трасс:
 
     <python> -I run_zones.py --pdf --page-index --view-dxf --scale --preview --params --out
+        [--cad-checks]
 
 `--out` - файл `zones.json`. Вход берётся у родителя `cad_pdf_convert` (PDF ревизии, DXF, scale.json
-и preview.json вида) и сверяется по sha256 до запуска. Код выхода 2 - ошибка входа, причина -
-одной строкой JSON `{"code", "message"}` в stderr. Общие части (аренда, загрузка, отказ задания) -
-из `handler`.
+и preview.json вида) и сверяется по sha256 до запуска. `--cad-checks` (cad_checks.json вида, если он
+есть у родителя) даёт генератору точное начало DXF на листе: без него привязка PDF -> DXF ищется
+голосованием и на листах с повторяющейся графикой срывается (cad_mep v16.13). Код выхода 2 -
+ошибка входа, причина - одной строкой JSON `{"code", "message"}` в stderr. Общие части (аренда,
+загрузка, отказ задания) - из `handler`.
 
 Разметка человека неприкосновенна: если на листе есть зоны (до запуска или перед записью), зоны не
 создаются, задание завершается успешно со статусом `zones_skipped_existing`. Исключение - ручной
@@ -32,7 +35,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -69,6 +72,7 @@ from app.services import jobs as jobs_service
 from app.storage.base import ObjectStorage
 
 log = get_logger(__name__)
+CAD_CHECKS_JSON: Final = "cad_checks.json"
 
 
 _MARK_AUDIT_SCHEMA = "quantor.cad_zones.mark_audit.v1"
@@ -231,11 +235,12 @@ def _argv(
     params: Path,
     out: Path,
     page_index: int,
+    cad_checks: bool,
 ) -> list[str]:
     python, runner = settings.cad_engine_python.strip(), auto.runner_path(settings)
     if not python or runner is None or not (Path(python).is_file() and runner.is_file()):
         raise CadError(ErrorCode.CAD_ENGINE_UNAVAILABLE, "разметка зон не настроена")
-    return [
+    argv = [
         python,
         "-I",
         str(runner),
@@ -254,6 +259,10 @@ def _argv(
         "--out",
         str(out),
     ]
+    # Генератор без признака в пине отвергнет незнакомый ключ, поэтому ему он не передаётся.
+    if cad_checks and CAD_CHECKS_JSON in parent_files:
+        argv += ["--cad-checks", str(parent_files[CAD_CHECKS_JSON])]
+    return argv
 
 
 async def _checked_input(session: AsyncSession, job: Job) -> _Input:
@@ -447,7 +456,10 @@ async def execute_cad_zones(
         pdf = attempt_dir / "in" / "source.pdf"
         await _download(storage, revision, pdf)
         parent_files: dict[str, Path] = {}
-        for name in ("plan_candidates.dxf", "scale.json", "preview.json"):
+        names = ["plan_candidates.dxf", "scale.json", "preview.json"]
+        if cad_service.find_artifact(source.parent, f"{source.folder}/{CAD_CHECKS_JSON}"):
+            names.append(CAD_CHECKS_JSON)
+        for name in names:
             target = attempt_dir / "in" / name
             await _download_artifact(
                 storage,
@@ -499,6 +511,7 @@ async def execute_cad_zones(
                 params=params_file,
                 out=zones_file,
                 page_index=source.page_index,
+                cad_checks=params.supports_cad_checks,
             ),
             limit_seconds=float(settings.cad_total_timeout_seconds),
             poll_interval=settings.worker_heartbeat_interval_seconds,
