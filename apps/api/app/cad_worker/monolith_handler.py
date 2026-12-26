@@ -1100,6 +1100,37 @@ async def _protected_masks_input(
     await asyncio.to_thread(path.write_bytes, raw)
 
 
+def _page_list(pages: list[int]) -> str:
+    named = ", ".join(map(str, pages[:10]))
+    return named if len(pages) <= 10 else f"{named} и ещё {len(pages) - 10}"
+
+
+async def _pages_with_volume(
+    session: AsyncSession, storage: ObjectStorage, job: Job, revision: DocumentRevision
+) -> set[int]:
+    """Листы прежнего авторазбора с контурами и сведениями для счёта; у снимка их нет."""
+    previous = await cad_monolith.published_masks(session, job)
+    if previous is None or previous.payload.get("stage_mode") != "auto_masks":
+        return set()
+    digest = cad_service.current_result(previous).get("monolith_pages_sha256")
+    try:
+        raw = await cad_mask_site.auto_artifact(storage, previous, revision.id, str(digest))
+    except ObjectNotFoundError:
+        return set()
+    except (ValueError, DomainError) as error:
+        raise CadError(ErrorCode.CAD_RESULT_NOT_READY, "Прежние контуры КР не прочитаны") from error
+
+    def read() -> set[int]:
+        return {
+            page["page"]
+            for page in json.loads(raw)["pages"]
+            if any(el.get("polygons_pt") for el in page.get("elements", []))
+            and (page.get("diagnostics", {}).get("plan_views") or {}).get("views")
+        }
+
+    return await asyncio.to_thread(read)
+
+
 def _mask_part(document: MonolithPagesFile) -> list[dict[str, object]]:
     """Маски листов без пометки о крае плиты: шаг отметок не вправе их менять."""
     rows: list[dict[str, object]] = []
@@ -1834,6 +1865,7 @@ async def execute_cad_monolith(
 
         neighbours: list[cad_monolith_neighbours.NeighbourMasks] = []
         levels_failed: str | None = None
+        levels_error: CadError | None = None
         if stage_mode == "auto_masks":
             if not document.pages:
                 raise CadError(ErrorCode.CAD_ENGINE_FAILED, "В PDF не найдены планы конструкций КР")
@@ -1941,24 +1973,11 @@ async def execute_cad_monolith(
                         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Изменился список листов КР")
                     if levels_only and not await asyncio.to_thread(_same_masks, document, updated):
                         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Шаг отметок изменил маски КР")
-                    # Код выхода у движка нулевой и тогда, когда он не прочитал ни одного листа.
-                    plans = [p.diagnostics.plan_views for p in updated.pages]
-                    if (
-                        levels_only
-                        and job.payload.get("previous_job_id")
-                        and all(plan is None or plan.failed for plan in plans)
-                    ):
-                        raise CadError(
-                            ErrorCode.CAD_ENGINE_FAILED,
-                            "Отметки и толщины не прочитаны ни на одном листе: прежние контуры и "
-                            "объём сохранены",
-                        )
                 except CadError as error:
-                    # Прежняя публикация остаётся вместе с её объёмом: разбор без отметок её
-                    # не заменяет. Маски без объёма допустимы только у первого разбора тома.
-                    if not levels_only or job.payload.get("previous_job_id"):
+                    if not levels_only:
                         raise
-                    levels_failed = error.code.value
+                    # Готовые маски не теряем: объёма нет, причина остаётся у каждого листа.
+                    levels_error, levels_failed = error, error.code.value
                     log.warning(
                         "cad_monolith_levels_failed",
                         job_id=str(job.id),
@@ -1974,6 +1993,21 @@ async def execute_cad_monolith(
                 finish_phase("view_masks")
                 if not await _still_owned(session, job, owner, attempt):
                     return job
+            # Код выхода у движка нулевой и тогда, когда отдельные листы или весь том не прочитаны.
+            unread = {
+                p.page
+                for p in document.pages
+                if (plan := p.diagnostics.plan_views) is None or plan.failed
+            }
+            if unread and (
+                lost := sorted(unread & await _pages_with_volume(session, storage, job, revision))
+            ):
+                # Прежняя публикация остаётся вместе с её объёмом.
+                raise levels_error or CadError(
+                    ErrorCode.CAD_ENGINE_FAILED,
+                    "Отметки и толщины не прочитаны на листах, где раньше были: "
+                    f"{_page_list(lost)}. Прежние контуры и объём сохранены",
+                )
             if roi_document is not None or linear:
                 # При неудаче общего поиска сетки CLI может вернуть только причину
                 # отказа. Взять размер из прохода по областям того же PDF.

@@ -1942,9 +1942,10 @@ if pathlib.Path(__file__).with_name("step_down").exists():
     print("x" * 500 + "MemoryError", file=sys.stderr)
     sys.exit(1)
 if pathlib.Path(__file__).with_name("nothing_read").exists():
-    # Мягкий отказ движка: код выхода нулевой, ни один лист не прочитан.
+    # Мягкий отказ движка: код выхода нулевой, лист с контурами не прочитан, второй пуст.
     for page in data["pages"]:
-        page["diagnostics"]["plan_views"] = {"views": [], "failed": "ValueError"}
+        failed = {"failed": "ValueError"} if page["page"] == 1 else {}
+        page["diagnostics"]["plan_views"] = {"views": [], **failed}
 path("--out").write_text(json.dumps(data),encoding="utf-8")
 """,
         encoding="utf-8",
@@ -1998,18 +1999,25 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
             return result, {p["page"]: p for p in pages}, estimate.json()["sheet_volumes"]
 
         result, pages, volumes = await build()
-        # Повторный разбор со сбоем шага не заменяет прежнюю публикацию и её объём.
-        for fault in ("step_down", *(["nothing_read"] if mode == "levels" else [])):
+        counted = mode in ("levels", "mixed")
+        # Повторный разбор без отметок не заменяет публикацию с объёмом.
+        for fault in ("step_down", "nothing_read") if counted else ():
             (tmp_path / fault).touch()
             failed = await run(published[0])
             (tmp_path / fault).unlink()
             assert failed.status is JobStatus.FAILED
             assert not failed.payload["cad_result"].get("artifacts")
+            if fault == "nothing_read":
+                assert "на листах, где раньше были: 1." in (failed.error_message or "")
             shown = await cad_monolith.published_masks(db_session, failed)
             assert shown and str(shown.id) == published[0]
             kept = await api.get(f"{base}/slab-estimate", params={"job_id": published[0]})
             assert kept.status_code == 200, kept.text
             assert kept.json()["sheet_volumes"] == volumes
+        if not counted:
+            # Объёма не было, терять нечего: контуры обновляются и при новом сбое.
+            again = await run(published[0])
+            assert again.status is JobStatus.SUCCEEDED, again.error_message
     assert sorted(pages) == result["processed_pages"] == [1, 2]
     assert [p["id"] for p in pages[1]["elements"]] == ["p1_w1", "p1_empty"]
     assert pages[1]["scale"]["mm_per_pt"] == 100
