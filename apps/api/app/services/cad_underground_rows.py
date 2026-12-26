@@ -19,7 +19,7 @@ from typing import Final
 from app.contracts.cad_underground import (
     CadUndergroundPartRead,
     CadUndergroundRead,
-    SheetRef,
+    CadUndergroundSheetRef,
 )
 from app.contracts.cad_underground_params import PartKind
 from app.contracts.cad_waterproofing import CadWaterproofingTemplateRead, WaterproofingBasis
@@ -52,7 +52,7 @@ class UndergroundRow:
     area_m2: float
     note: str
     part_ids: tuple[uuid.UUID, ...]
-    sheets: tuple[SheetRef, ...]
+    sheets: tuple[CadUndergroundSheetRef, ...]
     # В ведомости есть непринятое или не определённое: сумма может вырасти.
     incomplete: bool
 

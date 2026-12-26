@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.cad_underground import (
     CadUndergroundRead,
+    CadUndergroundSheetRef,
     CadUndergroundWarningRead,
-    SheetRef,
     UndergroundWarningCode,
 )
 from app.contracts.cad_waterproofing import CadWaterproofingTemplateRead
@@ -160,7 +160,9 @@ async def load(
     )
 
 
-def _source(sheet: SheetRef, labels: Mapping[tuple[uuid.UUID, int], str]) -> VorObjectSourceRead:
+def _source(
+    sheet: CadUndergroundSheetRef, labels: Mapping[tuple[uuid.UUID, int], str]
+) -> VorObjectSourceRead:
     """Часть проведена на листе документа: задания CAD и вида у неё нет."""
     return VorObjectSourceRead(
         label=labels[(sheet.revision_id, sheet.page_index)],

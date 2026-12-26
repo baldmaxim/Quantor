@@ -123,7 +123,7 @@ NormPoint = tuple[NormCoordinate, NormCoordinate]
 NormLine = tuple[NormPoint, NormPoint]
 
 
-class SheetRef(Strict):
+class CadUndergroundSheetRef(Strict):
     revision_id: UUID
     page_index: int = Field(ge=0, le=MAX_PAGE_INDEX)
 
@@ -139,7 +139,9 @@ class CadUndergroundPartWrite(Strict):
         default=None, description="accepted - принято, excluded - не считать, null - не проверено"
     )
     template_id: UUID | None = Field(default=None, description="Состав области `underground`")
-    sheet: SheetRef | None = Field(default=None, description="Обязателен всем, кроме скосов")
+    sheet: CadUndergroundSheetRef | None = Field(
+        default=None, description="Обязателен всем, кроме скосов"
+    )
     points: list[NormPoint] = Field(
         default=[],
         max_length=MAX_POINTS,
@@ -172,7 +174,7 @@ class CadUndergroundDecisionsWrite(Strict):
 # --------------------------------------------------------------------------- настройки
 
 
-class JointSide(SheetRef):
+class JointSide(CadUndergroundSheetRef):
     line: NormLine | None = Field(
         default=None, description="Две точки объекта; на обоих листах - те же и в том же порядке"
     )
@@ -250,7 +252,7 @@ class CadUndergroundPartRead(BaseModel):
     template_name: str | None
     # Допущение - сама часть или основание её состава; по нему считается сумма допущений.
     assumed: bool
-    sheet: SheetRef | None
+    sheet: CadUndergroundSheetRef | None
     points: list[NormPoint]
     params: PartParams
     # Величины без части за линией стыка; `null` - не определены, это не ноль.

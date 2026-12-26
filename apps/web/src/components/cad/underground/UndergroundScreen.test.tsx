@@ -253,7 +253,9 @@ describe('подземная гидроизоляция: решения', () => 
     serve(undergroundLedger({ sha256: NEXT_SHA, parts: [undergroundPart({ area_m2: 900 })] }));
     api.putCadUndergroundDecisions.mockRejectedValueOnce(outdated);
     fireEvent.click(button('Принять: Плита 1'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Данные изменились, список обновлён.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Данные изменились, список обновлён.',
+    );
     expect(plain(screen.getByRole('listitem', { name: 'Плита 1' }))).toContain('900 м²');
   });
 });

@@ -131,6 +131,8 @@ const reasonText = (code: string, room: CadWetRoomRead): string => {
         : `Площадь не сходится с проектом: ${formatArea(room.area_m2)}, в проекте ${formatArea(room.expl_area_m2)}.`;
     case 'two_marks':
       return 'В контуре две марки: проверьте границы.';
+    case 'wall_cut':
+      return 'Из пола вычтен короб или выступ у стены, в проекте он, похоже, не вычтен: проверьте площадь.';
     case 'gap_unknown':
       // Код приходит и без проёма в списке: окно или дверь, у которой не нашлось места в стене.
       return 'Проверьте проёмы по чертежу.';

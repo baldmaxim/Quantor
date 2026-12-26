@@ -19,7 +19,7 @@ from app.contracts.cad_underground import (
     CadUndergroundPartWrite,
     CadUndergroundSettings,
     CadUndergroundSettingsWrite,
-    SheetRef,
+    CadUndergroundSheetRef,
 )
 from app.contracts.cad_underground_params import SlopeParams
 from app.errors import DomainError, ErrorCode, not_found
@@ -56,7 +56,9 @@ async def _locked(
     return state
 
 
-async def _check_sheet(session: AsyncSession, project_id: uuid.UUID, sheet: SheetRef) -> None:
+async def _check_sheet(
+    session: AsyncSession, project_id: uuid.UUID, sheet: CadUndergroundSheetRef
+) -> None:
     found = await session.scalar(
         select(Sheet.id)
         .join(DocumentRevision, Sheet.revision_id == DocumentRevision.id)

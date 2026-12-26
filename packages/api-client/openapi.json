@@ -22327,7 +22327,7 @@
           "sheet": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contracts__cad_underground__SheetRef"
+                "$ref": "#/components/schemas/CadUndergroundSheetRef"
               },
               {
                 "type": "null"
@@ -22509,7 +22509,7 @@
           "sheet": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SheetRef-Input"
+                "$ref": "#/components/schemas/CadUndergroundSheetRef"
               },
               {
                 "type": "null"
@@ -22719,6 +22719,28 @@
           "seen_sha256"
         ],
         "title": "CadUndergroundSettingsWrite",
+        "type": "object"
+      },
+      "CadUndergroundSheetRef": {
+        "additionalProperties": false,
+        "properties": {
+          "page_index": {
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "page_index"
+        ],
+        "title": "CadUndergroundSheetRef",
         "type": "object"
       },
       "CadUndergroundSumRead": {
@@ -42573,7 +42595,7 @@
           },
           "sheets": {
             "items": {
-              "$ref": "#/components/schemas/app__contracts__mep__common__SheetRef"
+              "$ref": "#/components/schemas/SheetRef"
             },
             "minItems": 1,
             "title": "Sheets",
@@ -42684,7 +42706,7 @@
           "sheets": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/app__contracts__mep__common__SheetRef"
+              "$ref": "#/components/schemas/SheetRef"
             },
             "title": "Sheets",
             "type": "array"
@@ -50537,24 +50559,74 @@
         "title": "SheetRead",
         "type": "object"
       },
-      "SheetRef-Input": {
+      "SheetRef": {
         "additionalProperties": false,
+        "description": "Лист, на котором лежит геометрия, и основание для метрики.",
         "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Geometry Fingerprint",
+            "type": "string"
+          },
+          "level_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Id"
+          },
           "page_index": {
-            "maximum": 9999.0,
             "minimum": 0.0,
             "title": "Page Index",
             "type": "integer"
           },
-          "revision_id": {
-            "format": "uuid",
-            "title": "Revision Id",
+          "scale_calibration_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Calibration Id"
+          },
+          "scale_status": {
+            "$ref": "#/components/schemas/ScaleStatus",
+            "default": "uncalibrated"
+          },
+          "sheet_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "title": "Sheet Id",
             "type": "string"
           }
         },
         "required": [
-          "revision_id",
-          "page_index"
+          "sheet_id",
+          "page_index",
+          "geometry_fingerprint"
         ],
         "title": "SheetRef",
         "type": "object"
@@ -55192,100 +55264,6 @@
         "maxItems": 2049,
         "minItems": 4,
         "type": "array"
-      },
-      "app__contracts__cad_underground__SheetRef": {
-        "additionalProperties": false,
-        "properties": {
-          "page_index": {
-            "maximum": 9999.0,
-            "minimum": 0.0,
-            "title": "Page Index",
-            "type": "integer"
-          },
-          "revision_id": {
-            "format": "uuid",
-            "title": "Revision Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "revision_id",
-          "page_index"
-        ],
-        "title": "SheetRef",
-        "type": "object"
-      },
-      "app__contracts__mep__common__SheetRef": {
-        "additionalProperties": false,
-        "description": "Лист, на котором лежит геометрия, и основание для метрики.",
-        "properties": {
-          "calibration": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CalibrationSnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "geometry_fingerprint": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Geometry Fingerprint",
-            "type": "string"
-          },
-          "level_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 1,
-                "pattern": "^[A-Za-z0-9._:\\-]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Level Id"
-          },
-          "page_index": {
-            "minimum": 0.0,
-            "title": "Page Index",
-            "type": "integer"
-          },
-          "scale_calibration_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 1,
-                "pattern": "^[A-Za-z0-9._:\\-]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scale Calibration Id"
-          },
-          "scale_status": {
-            "$ref": "#/components/schemas/ScaleStatus",
-            "default": "uncalibrated"
-          },
-          "sheet_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._:\\-]+$",
-            "title": "Sheet Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sheet_id",
-          "page_index",
-          "geometry_fingerprint"
-        ],
-        "title": "SheetRef",
-        "type": "object"
       }
     }
   },

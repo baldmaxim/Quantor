@@ -11156,7 +11156,7 @@ export type CadUndergroundPartRead = {
      * Rows M2
      */
     rows_m2: Array<number>;
-    sheet: AppContractsCadUndergroundSheetRef | null;
+    sheet: CadUndergroundSheetRef | null;
     /**
      * Source Note
      */
@@ -11237,7 +11237,7 @@ export type CadUndergroundPartWrite = {
     /**
      * Обязателен всем, кроме скосов
      */
-    sheet?: SheetRefInput | null;
+    sheet?: CadUndergroundSheetRef | null;
     /**
      * Source Note
      *
@@ -11338,6 +11338,20 @@ export type CadUndergroundSettingsWrite = {
      * Абсолютная отметка нуля здания
      */
     zero_abs_mm?: number | null;
+};
+
+/**
+ * CadUndergroundSheetRef
+ */
+export type CadUndergroundSheetRef = {
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
 };
 
 /**
@@ -21426,7 +21440,7 @@ export type MepEvidenceGraph = {
     /**
      * Sheets
      */
-    sheets: Array<AppContractsMepCommonSheetRef>;
+    sheets: Array<SheetRef>;
     /**
      * Source Availability
      */
@@ -21476,7 +21490,7 @@ export type MepNetworkGraph = {
     /**
      * Sheets
      */
-    sheets?: Array<AppContractsMepCommonSheetRef>;
+    sheets?: Array<SheetRef>;
     /**
      * Systems
      */
@@ -25578,16 +25592,32 @@ export type SheetRead = {
 
 /**
  * SheetRef
+ *
+ * Лист, на котором лежит геометрия, и основание для метрики.
  */
-export type SheetRefInput = {
+export type SheetRef = {
+    calibration?: CalibrationSnapshot | null;
+    /**
+     * Geometry Fingerprint
+     */
+    geometry_fingerprint: string;
+    /**
+     * Level Id
+     */
+    level_id?: string | null;
     /**
      * Page Index
      */
     page_index: number;
     /**
-     * Revision Id
+     * Scale Calibration Id
      */
-    revision_id: string;
+    scale_calibration_id?: string | null;
+    scale_status?: ScaleStatus;
+    /**
+     * Sheet Id
+     */
+    sheet_id: string;
 };
 
 /**
@@ -28169,50 +28199,6 @@ export type Point = [
 export type Polygon = Array<Ring>;
 
 export type Ring = Array<Point>;
-
-/**
- * SheetRef
- */
-export type AppContractsCadUndergroundSheetRef = {
-    /**
-     * Page Index
-     */
-    page_index: number;
-    /**
-     * Revision Id
-     */
-    revision_id: string;
-};
-
-/**
- * SheetRef
- *
- * Лист, на котором лежит геометрия, и основание для метрики.
- */
-export type AppContractsMepCommonSheetRef = {
-    calibration?: CalibrationSnapshot | null;
-    /**
-     * Geometry Fingerprint
-     */
-    geometry_fingerprint: string;
-    /**
-     * Level Id
-     */
-    level_id?: string | null;
-    /**
-     * Page Index
-     */
-    page_index: number;
-    /**
-     * Scale Calibration Id
-     */
-    scale_calibration_id?: string | null;
-    scale_status?: ScaleStatus;
-    /**
-     * Sheet Id
-     */
-    sheet_id: string;
-};
 
 /**
  * PasswordLoginRequest

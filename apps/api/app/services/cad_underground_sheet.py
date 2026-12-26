@@ -18,11 +18,11 @@ from app.contracts.cad_underground import (
     CadUndergroundPartRead,
     CadUndergroundRead,
     CadUndergroundSettings,
+    CadUndergroundSheetRef,
     CadUndergroundSumRead,
     CadUndergroundTotalsRead,
     CadUndergroundWarningRead,
     PartReason,
-    SheetRef,
     UndergroundWarningCode,
 )
 from app.contracts.cad_underground_params import PartKind
@@ -336,7 +336,7 @@ def _part_read(row: _Row) -> CadUndergroundPartRead:
         assumed=row.assumed,
         sheet=None
         if part.sheet is None
-        else SheetRef(revision_id=part.sheet[0], page_index=part.sheet[1]),
+        else CadUndergroundSheetRef(revision_id=part.sheet[0], page_index=part.sheet[1]),
         points=list(part.points),
         params=part.params,
         length_m=_m(length),
