@@ -51,6 +51,7 @@ from app.contracts.cad_monolith import (
     CadMonolithSheetHints,
     MonolithPageFile,
     MonolithPagesFile,
+    MonolithPlanViews,
     MonolithStageMode,
 )
 from app.core.config import Settings
@@ -1114,6 +1115,9 @@ def _sync_auto_masks(out_dir: Path, document: MonolithPagesFile) -> dict[str, ob
             row.setdefault("diagnostics", {}).update(
                 page_size_pt=page.diagnostics.page_size_pt, rotation=page.diagnostics.rotation
             )
+        if (plan := page.diagnostics.plan_views) and plan.failed:
+            # Та же запись, что у самого шага: отказ виден в объёмах листа.
+            row.setdefault("diagnostics", {})["plan_views"] = {"views": [], "failed": plan.failed}
     try:
         data = json.dumps(raw, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     except ValueError as exc:
@@ -1814,7 +1818,10 @@ async def execute_cad_monolith(
                 raise CadError(ErrorCode.CAD_ENGINE_FAILED, "В PDF не найдены планы конструкций КР")
             generators = cad_pins.generators_root(settings)
             linear = _line_pages(document, region_contexts)
-            if (region_pages or linear) and generators is not None:
+            if generators is not None:
+                # Без областей и линейных планов шаг лишь дописывает заголовки, отметки, толщины
+                # и высоты: маски остаются от общего прохода, спорные края не принимаются.
+                levels_only = not (region_pages or linear)
                 # Входом служат только проверенные локальные сетки этой попытки.
                 # Новый файл заменяет результат целиком, не суммируется с ним.
                 view_dir = attempt_dir / "view_masks"
@@ -1832,85 +1839,100 @@ async def execute_cad_monolith(
                     await _protected_masks_input(
                         session, storage, job, revision, legacy, protected_path
                     )
-                neighbours = await cad_monolith_neighbours.fetch(
-                    session, storage, job, revision, view_dir
-                )
-                outcome = await _run_while_owned(
-                    session,
-                    job,
-                    owner,
-                    attempt,
-                    [
-                        settings.cad_engine_python.strip(),
-                        "-I",
-                        str(_VIEW_MASKS_SCRIPT),
-                        "--pdf",
-                        str(pdf),
-                        "--params",
-                        str(params_file),
-                        "--profile",
-                        str(in_profile_path),
-                        "--generators",
-                        str(generators),
-                        "--masks",
-                        str(original),
-                        *(
-                            ["--axes", str(out_dir / "monolith_region_axes.json")]
-                            if region_pages
-                            else []
-                        ),
-                        *(
-                            [
-                                "--line-pages",
-                                *map(str, sorted(linear)),
-                                "--line-scales",
-                                str(attempt_dir / "in" / "axis_scales"),
-                            ]
-                            if linear
-                            else []
-                        ),
-                        "--exclusions",
-                        str(excluded),
-                        "--out",
-                        str(target),
-                        # Решение владельца: край, подтверждённый соседними листами, принят;
-                        # основание и замечание supported_perimeter инженер видит в диагностике.
-                        "--accept-supported-edges",
-                        *(
-                            arg
-                            for item in neighbours
-                            for arg in ("--neighbour-masks", str(item.path))
-                        ),
-                        *(
-                            [
-                                "--protected-masks",
-                                str(protected_path),
-                                "--legacy-pages",
-                                *map(str, sorted(legacy)),
-                            ]
-                            if legacy
-                            else []
-                        ),
-                    ],
-                    limit_seconds=float(settings.cad_total_timeout_seconds),
-                    poll_interval=settings.worker_heartbeat_interval_seconds,
-                    memory_limit_mb=settings.cad_max_memory_mb,
-                )
-                if outcome is None:
-                    return job
-                code, output = outcome
-                if code != 0:
-                    raise _generator_failure(code, output)
-                _, updated = _verified_output(
-                    view_dir,
-                    effective_pages,
-                    job.payload.get("generator_version"),
-                    expected_input=(revision.source_sha256, params.sha256),
-                )
-                if {p.page for p in updated.pages} != {p.page for p in document.pages}:
-                    raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Изменился список листов КР")
-                document = updated
-                target.replace(original)
+                if not levels_only:
+                    neighbours = await cad_monolith_neighbours.fetch(
+                        session, storage, job, revision, view_dir
+                    )
+                try:
+                    outcome = await _run_while_owned(
+                        session,
+                        job,
+                        owner,
+                        attempt,
+                        [
+                            settings.cad_engine_python.strip(),
+                            "-I",
+                            str(_VIEW_MASKS_SCRIPT),
+                            "--pdf",
+                            str(pdf),
+                            "--params",
+                            str(params_file),
+                            "--profile",
+                            str(in_profile_path),
+                            "--generators",
+                            str(generators),
+                            "--masks",
+                            str(original),
+                            *(
+                                ["--axes", str(out_dir / "monolith_region_axes.json")]
+                                if region_pages
+                                else []
+                            ),
+                            *(
+                                [
+                                    "--line-pages",
+                                    *map(str, sorted(linear)),
+                                    "--line-scales",
+                                    str(attempt_dir / "in" / "axis_scales"),
+                                ]
+                                if linear
+                                else []
+                            ),
+                            "--exclusions",
+                            str(excluded),
+                            "--out",
+                            str(target),
+                            # Решение владельца: край, подтверждённый соседними листами, принят;
+                            # основание и замечание supported_perimeter инженер видит в диагностике.
+                            *([] if levels_only else ["--accept-supported-edges"]),
+                            *(
+                                arg
+                                for item in neighbours
+                                for arg in ("--neighbour-masks", str(item.path))
+                            ),
+                            *(
+                                [
+                                    "--protected-masks",
+                                    str(protected_path),
+                                    "--legacy-pages",
+                                    *map(str, sorted(legacy)),
+                                ]
+                                if legacy
+                                else []
+                            ),
+                        ],
+                        limit_seconds=float(settings.cad_total_timeout_seconds),
+                        poll_interval=settings.worker_heartbeat_interval_seconds,
+                        memory_limit_mb=settings.cad_max_memory_mb,
+                    )
+                    if outcome is None:
+                        return job
+                    code, output = outcome
+                    if code != 0:
+                        raise _generator_failure(code, output)
+                    _, updated = _verified_output(
+                        view_dir,
+                        effective_pages,
+                        job.payload.get("generator_version"),
+                        expected_input=(revision.source_sha256, params.sha256),
+                    )
+                    if {p.page for p in updated.pages} != {p.page for p in document.pages}:
+                        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Изменился список листов КР")
+                except CadError as error:
+                    if not levels_only:
+                        raise
+                    # Готовые маски не теряем: объёма нет, причина остаётся у каждого листа.
+                    log.warning(
+                        "cad_monolith_levels_failed",
+                        job_id=str(job.id),
+                        code=error.code.value,
+                        reason=str(error)[:200],
+                    )
+                    for page in document.pages:
+                        page.diagnostics.plan_views = MonolithPlanViews(failed=error.code.value)
+                else:
+                    document = updated
+                    target.replace(original)
                 finish_phase("view_masks")
                 if not await _still_owned(session, job, owner, attempt):
                     return job

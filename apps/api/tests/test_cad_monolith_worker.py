@@ -1193,6 +1193,7 @@ path('--out').write_text(json.dumps(data))
         base = _base_url(project, revision)
         with monkeypatch.context() as legacy:
             legacy.setattr(monolith_handler, "_line_pages", lambda *_: {})
+            legacy.setattr(cad_pins, "generators_root", lambda _: None)
             queued = await api.post(f"{base}/jobs", json={"stage_mode": "auto_masks"})
             old = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
         assert old.status is JobStatus.SUCCEEDED, old.error_message
@@ -1874,6 +1875,130 @@ async def test_four_stage_pipeline_axes_calibrate_apply_and_region_filter(
                 else:
                     assert overlay["region_grids"][0]["warnings"]
                 assert latest["pipeline_stages"]["reconciliation_frozen"] is True
+
+
+@pytest.mark.parametrize("mode", ["levels", "mixed", "broken", "wrong_pages"])
+async def test_auto_masks_reads_levels_without_regions(
+    mode: str,
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Том одним PDF, без распознанных областей: маски прежние, отметки и высоты дописаны."""
+    settings = monolith_settings(monolith_tools, tmp_path).model_copy(
+        update={"cad_generators_root": str(monolith_tools.parent)}
+    )
+    confirmed = (
+        STUB.replace('"confirmed" if 1 in scales_seen else "unconfirmed"', '"confirmed"')
+        .replace('scales_seen[1]["mm_per_pdf_point_fitted"] if 1 in scales_seen else None', "100.0")
+        .replace('scales_seen[1]["source"] if 1 in scales_seen else None', '"axis_grid"')
+        .replace(
+            'scales_seen[1]["status"] if 1 in scales_seen else None', '"dimension_checks_passed"'
+        )
+        # Пустая маска счёт вида останавливает, пометка на проверку — нет.
+        .replace('"class": "column"', '"class": "review"')
+        # Проход по областям масштаба листа не выдаёт.
+        .replace('page["totals"] = [], {}', 'page["totals"], page["scale"] = [], {}, None')
+    )
+    (monolith_tools / "run_monolith.py").write_text(confirmed, encoding="utf-8")
+    script = tmp_path / "views.py"
+    script.write_text(
+        f"mode = {mode!r}\n"
+        + """
+import hashlib, json, pathlib, sys
+def path(flag):
+    return pathlib.Path(sys.argv[sys.argv.index(flag)+1])
+if mode == "broken":
+    print("Traceback: MemoryError", file=sys.stderr)
+    sys.exit(1)
+# Без областей сценарий не вправе менять маски: край плиты принимает только прежний путь.
+for flag in ("--axes", "--accept-supported-edges"):
+    assert (flag in sys.argv) == (mode == "mixed"), flag
+assert "--line-pages" not in sys.argv and "--neighbour-masks" not in sys.argv
+assert json.loads(path("--exclusions").read_bytes()) == ({"1": []} if mode == "mixed" else {})
+data = json.loads(path("--masks").read_bytes())
+data["source"] = {"pdf_sha256": hashlib.sha256(path("--pdf").read_bytes()).hexdigest()}
+params = json.loads(path("--params").read_bytes())
+canonical = json.dumps(params, sort_keys=True, ensure_ascii=False, separators=(",",":"))
+data["params"] = {"sha256": hashlib.sha256(canonical.encode()).hexdigest()}
+if mode == "mixed":
+    local, = json.loads(path("--axes").read_bytes())["pages"]
+    assert local["page"] == 1
+    data["pages"][0]["diagnostics"]["view_fallback"] = "scale_conflict"
+for page in data["pages"]:
+    walls = [e["id"] for e in page["elements"] if e["class"] == "wall" and e["polygons_pt"]]
+    page["diagnostics"]["plan_views"] = {"views": [{
+        "title": "Схема расположения стен", "floors": [1], "tops_mm": [3300], "source": "title",
+        "uprights": {w: [{"height_mm": 3000, "above": "2"}] for w in walls},
+    }]}
+if mode == "wrong_pages":
+    data["pages"].pop()
+path("--out").write_text(json.dumps(data),encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(monolith_handler, "_VIEW_MASKS_SCRIPT", script)
+    _write_pins(
+        tmp_path,
+        monolith_tools / "params" / "v1.json",
+        supports_axes_only=True,
+        supports_plan_regions=True,
+    )
+    _set_mode(monolith_tools, "extended")
+    async with build_api(make_context(), settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        base = _base_url(project_id, revision_id)
+        if mode == "mixed":
+            sheets = [Sheet(revision_id=uuid.UUID(revision_id), page_index=n) for n in (0, 1)]
+            db_session.add_all(sheets)
+            await db_session.flush()
+            db_session.add(
+                Region(
+                    sheet_id=sheets[0].id,
+                    external_block_id="plan",
+                    ordinal=1,
+                    block_type="image",
+                    shape_type=RegionShape.RECTANGLE,
+                    coords_norm=[0.0, 0.0, 0.8, 0.8],
+                    raw_content_md="План стен",
+                    legacy_metadata={"type": "план"},
+                )
+            )
+            await db_session.commit()
+
+        async def build() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+            queued = await api.post(f"{base}/jobs", json={"stage_mode": "auto_masks"})
+            job = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
+            assert job.status is JobStatus.SUCCEEDED, job.error_message
+            result = cad_service.result_of(job)
+            key = next(a for a in result["artifacts"] if a["name"] == "monolith_pages.json")["key"]
+            estimate = await api.get(f"{base}/slab-estimate", params={"job_id": str(job.id)})
+            assert estimate.status_code == 200, estimate.text
+            pages = json.loads(fake_storage.objects[key])["pages"]
+            return result, {p["page"]: p for p in pages}, estimate.json()["sheet_volumes"]
+
+        result, pages, volumes = await build()
+    assert sorted(pages) == result["processed_pages"] == [1, 2]
+    assert [p["id"] for p in pages[1]["elements"]] == ["p1_w1", "p1_empty"]
+    assert pages[1]["scale"]["mm_per_pt"] == 100
+    assert set(pages[1]["axes"]["x_pt"]) == {"1", "2"}
+    assert "view_masks" in result["timings_ms"]
+    assert result.get("region_axis_pages") == ([1] if mode == "mixed" else None)
+    views = {n: p["diagnostics"]["plan_views"] for n, p in pages.items()}
+    if mode in ("levels", "mixed"):
+        # Стена 9 x 2 м высотой 3 м.
+        assert volumes["hold"] is None
+        assert volumes["volumes_m3"] == {"upright": pytest.approx(54)}, volumes["not_counted"]
+        assert all(v["views"][0]["tops_mm"] == [3300] for v in views.values())
+        assert result["neighbour_masks"] == []
+    else:
+        # Маски опубликованы, причина отсутствия объёма видна у каждого листа.
+        assert views == {n: {"views": [], "failed": "CAD_ENGINE_FAILED"} for n in (1, 2)}
+        assert volumes["total_m3"] is None and "не прочитаны" in volumes["hold"]
+        assert {g["page"] for g in volumes["not_counted"]} == {1, 2}
 
 
 async def test_auto_masks_keeps_protected_mask_when_scale_is_rejected(
