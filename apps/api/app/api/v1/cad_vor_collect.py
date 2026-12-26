@@ -21,6 +21,7 @@ from app.auth.context import TenantScope
 from app.contracts.cad_building3d import CadBuilding3dServiceReason
 from app.contracts.cad_constructions import WallsDocument
 from app.contracts.cad_roof import CadRoofSheetRead
+from app.contracts.cad_waterproofing import CadWaterproofingTemplateRead
 from app.contracts.vor_fill import VorKindUnavailableRead, VorObjectRead
 from app.errors import DomainError
 from app.models import CadZone, Project
@@ -34,13 +35,18 @@ from app.services import (
     cad_plan_parts,
     cad_roof,
     cad_roof_templates,
+    cad_waterproofing,
+    cad_waterproofing_templates,
     cad_zones,
     cad_zones_review,
     calc_sheets,
     vor_fill,
+    vor_fill_underground,
+    vor_fill_waterproofing,
 )
 from app.services.cad_floor_title import floors_text
 from app.services.cad_walls_version import current_walls_generator
+from app.services.cad_waterproofing_sheet import WetSheetKey
 
 OVERVIEW_NOTE: Final = "общий план: без конструкций, посчитанных на планах частей"
 SLAB_NOTE: Final = "общий план: плита учтена частью"
@@ -117,6 +123,9 @@ class _Collected:
         self.sheets: list[vor_fill.SheetObjects] = []
         self.finishes: list[vor_fill.FinishObjects] = []
         self.roofs: list[vor_fill.RoofObjects] = []
+        self.wet: list[vor_fill_waterproofing.WetObjects] = []
+        self.underground: vor_fill_underground.UndergroundObjects | None = None
+        self.wet_templates: list[CadWaterproofingTemplateRead] = []
         self.skipped: list[str] = []
         self.mop_zones = 0
         self.typical_sheets = 0
@@ -240,6 +249,9 @@ async def collect(
         cad_roof_templates.template_read(row)
         for row in await cad_roof_templates.list_templates(session, project_id=project.id)
     ]
+    collected.wet_templates = await cad_waterproofing_templates.read_templates(
+        session, project_id=project.id
+    )
     pages_done: set[tuple[uuid.UUID, int]] = set()
     for ref in selection.sheets:
         if ref.walls_key is None:
@@ -257,6 +269,16 @@ async def collect(
                 walls_sha256=walls.sha256,
                 templates=roof_templates,
             )
+            wet = await cad_waterproofing.load_wet_sheet(
+                session,
+                storage,
+                parent=sheet.parent,
+                key=WetSheetKey(project.id, ref.revision_id, ref.page_index, ref.view),
+                document=walls.document,
+                walls_sha256=walls.sha256,
+                templates=collected.wet_templates,
+            )
+            wet_skipped = vor_fill_waterproofing.skipped_note(wet)
             title = walls.document.heights.title
             roof_objects = (
                 vor_fill.RoofObjects(
@@ -280,7 +302,7 @@ async def collect(
                     collected.roofs.append(roof_objects)
                     if roof_objects.accepted_m2:
                         only_roof = " (в ВОР вошла только кровля)"
-                collected.skipped.append(f"{ref.label}: {problem}{only_roof}")
+                collected.skipped.append(f"{ref.label}: {problem}{only_roof}{wet_skipped}")
                 continue
             floors = _sheet_floors(
                 _title_floors(walls.document), ref.passport_floor_from, ref.passport_floor_to
@@ -309,7 +331,7 @@ async def collect(
                                 f" Зоны МОП этого листа ({len(mop)}) в отделку не вошли: разметьте "
                                 "их на планах частей."
                             )
-                    collected.skipped.append(duplicate)
+                    collected.skipped.append(duplicate + wet_skipped)
                     continue
             excluded, slab_left = repeats.reduced.get(view_key, (frozenset(), {}))
             result, _levels = await _totals(
@@ -336,6 +358,11 @@ async def collect(
             collected.sheets.append(vor_fill.SheetObjects.from_result(source, result))
             if roof_objects is not None:
                 collected.roofs.append(roof_objects)
+            collected.wet.append(
+                vor_fill_waterproofing.WetObjects.on_overview(source, wet, excluded)
+                if view_key in repeats.reduced
+                else vor_fill_waterproofing.WetObjects(source, wet)
+            )
             page = (ref.revision_id, ref.page_index)
             if page in pages_done:
                 continue
@@ -378,6 +405,11 @@ async def collect(
                     f"{ref.label}: план части этажа не прочитан, а общий план мог быть уменьшен на "
                     "его участок - этот участок в объёмы не вошёл."
                 )
+    collected.wet = vor_fill_waterproofing.in_project(collected.wet, collected.wet_templates)
+    collected.underground = await vor_fill_underground.load(
+        session, project_id=project.id, templates=collected.wet_templates
+    )
+    collected.skipped.extend(vor_fill_underground.skipped_sheets(collected.underground))
     return collected
 
 
@@ -409,6 +441,8 @@ def _warnings(collected: _Collected, objects: Sequence[VorObjectRead]) -> list[s
         warnings.append(excluded)
     warnings.extend(collected.overview_warnings)
     warnings.extend(vor_fill.roof_warnings(collected.roofs))
+    warnings.extend(vor_fill_waterproofing.wet_warnings(collected.wet))
+    warnings.extend(vor_fill_underground.underground_warnings(collected.underground))
     missing = vor_fill.missing_warning(collected.sheets)
     if missing is not None:
         warnings.append(missing)
@@ -420,6 +454,13 @@ def _warnings(collected: _Collected, objects: Sequence[VorObjectRead]) -> list[s
     return warnings
 
 
+def collected_objects(collected: _Collected) -> list[VorObjectRead]:
+    """Объекты сверки собранных листов; одни и те же у ВОР, «Объёмов» и ИИ-сопоставления."""
+    objects = vor_fill.build_objects(collected.sheets, collected.finishes, collected.roofs)
+    objects += vor_fill_waterproofing.build_wet_objects(collected.wet, collected.wet_templates)
+    return objects + vor_fill_underground.build_underground_objects(collected.underground)
+
+
 async def build_project_objects(
     session: SessionDep,
     storage: StorageDep,
@@ -428,11 +469,13 @@ async def build_project_objects(
     project: Project,
 ) -> ProjectObjects:
     collected = await collect(session, storage, settings, context, project)
-    objects = vor_fill.build_objects(collected.sheets, collected.finishes, collected.roofs)
+    objects = collected_objects(collected)
     unavailable = vor_fill.unavailable_kinds(
         objects,
         sheets_count=len(collected.sheets),
         mop_zones_count=collected.mop_zones,
         roof_areas_count=sum(len(roof.sheet.areas) for roof in collected.roofs),
     )
+    unavailable += vor_fill_waterproofing.wet_unavailable(objects, collected.wet)
+    unavailable += vor_fill_underground.underground_unavailable(collected.underground)
     return ProjectObjects(objects, unavailable, _warnings(collected, objects), collected)

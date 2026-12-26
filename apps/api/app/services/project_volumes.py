@@ -48,6 +48,8 @@ from app.models.cad_project_levels import CadProjectLevels, CadSlabHoleDecision
 from app.models.cad_roof import CadRoofDecision, CadRoofTemplate
 from app.models.cad_section_level import CadSectionLevel
 from app.models.cad_site_pin import CadSitePin
+from app.models.cad_underground import CadUndergroundObject, CadUndergroundPart
+from app.models.cad_waterproofing import CadWaterproofingTemplate, CadWetRoomDecision
 from app.models.cad_zone import CadZone
 from app.models.doc_question import DocQuestionAnswer
 from app.services import jobs as jobs_service
@@ -66,9 +68,12 @@ KIND_TITLES: Final[Mapping[VolumeKind, str]] = {
     "door": "Двери",
     "finish": "Отделка МОП",
     "roof": "Кровля",
+    "waterproofing": "Гидроизоляция помещений",
+    "underground": "Гидроизоляция подземной части",
 }
 # Какие единицы вида складываются: только там, где единица означает одну величину. У монолита
-# м² и м - разные вещи у стен, плит и перемычек; слои отделки и кровли лежат друг на друге.
+# м² и м - разные вещи у стен, плит и перемычек; слои отделки и кровли лежат друг на друге;
+# гидроизоляция по требованию, допущению и решению владельца - три разных итога.
 SUM_UNITS: Final[Mapping[VolumeKind, tuple[VorQuantityUnit, ...]]] = {
     "concrete": ("m3",),
     "masonry": ("m3", "m2", "m"),
@@ -76,6 +81,8 @@ SUM_UNITS: Final[Mapping[VolumeKind, tuple[VorQuantityUnit, ...]]] = {
     "door": ("pcs",),
     "finish": (),
     "roof": (),
+    "waterproofing": (),
+    "underground": (),
 }
 _CONSTRUCTION_KINDS: Final[tuple[VolumeKind, ...]] = ("concrete", "masonry", "partition")
 _ACTIVE: Final = (JobStatus.QUEUED, JobStatus.RUNNING)
@@ -139,6 +146,14 @@ _OBJECT_REASONS: Final[Mapping[VolumeKind, str]] = {
     "door": "часть величин не определена",
     "finish": "не определена площадь части зон",
     "roof": "часть кровли не принята, не посчитана, без состава или без объёма по уклону",
+    "waterproofing": "часть мокрых помещений не проверена, не определена или без состава",
+    "underground": "часть подземной гидроизоляции не проверена, не определена или без состава",
+}
+# Причины нет в сборке: лист о виде ничего не сказал.
+_ABSENT_DEFAULTS: Final[Mapping[VolumeKind, str]] = {
+    "roof": "участков кровли на листах нет",
+    "waterproofing": "мокрые помещения на листах не посчитаны",
+    "underground": "подземная часть не обведена",
 }
 
 
@@ -156,7 +171,7 @@ def _absent_reason(
             return "; ".join(missing[kind])
         return "на листах таких конструкций не найдено"
     found = next((entry.reason for entry in unavailable if entry.kind == kind), None)
-    return found or "участков кровли на листах нет"
+    return found or _ABSENT_DEFAULTS.get(kind, "на листах не найдено")
 
 
 def build_volumes(
@@ -346,9 +361,9 @@ async def current_moment(session: AsyncSession) -> datetime:
 async def changed_after(session: AsyncSession, project_id: uuid.UUID, moment: datetime) -> bool:
     """После `moment` успешно завершилось задание CAD или менялись решения, влияющие на объёмы.
 
-    Смотрятся только отметки времени: удаление строки без следа (зоны, шаблона, привязки,
-    ответа), снятие решения, стирающее `decided_at`, и возврат прежней калибровки действующей
-    так не ловятся. Одобрение видов и трасс
+    Смотрятся только отметки времени: удаление строки без следа (зоны, шаблона, привязки, ответа,
+    решения по участку кровли или помещению, подземной части), снятие решения, стирающее
+    `decided_at`, и возврат прежней калибровки действующей так не ловятся. Одобрение видов и трасс
     (`cad_decisions`) на количества не влияет и не учитывается.
     """
 
@@ -379,6 +394,12 @@ async def changed_after(session: AsyncSession, project_id: uuid.UUID, moment: da
         latest(CadFinishTemplate.updated_at, CadFinishTemplate.project_id == project_id),
         latest(CadRoofTemplate.updated_at, CadRoofTemplate.project_id == project_id),
         latest(CadRoofDecision.updated_at, CadRoofDecision.project_id == project_id),
+        latest(
+            CadWaterproofingTemplate.updated_at, CadWaterproofingTemplate.project_id == project_id
+        ),
+        latest(CadWetRoomDecision.updated_at, CadWetRoomDecision.project_id == project_id),
+        latest(CadUndergroundPart.updated_at, CadUndergroundPart.project_id == project_id),
+        latest(CadUndergroundObject.updated_at, CadUndergroundObject.project_id == project_id),
         latest(CadProjectLevels.updated_at, CadProjectLevels.project_id == project_id),
         latest(CadSlabHoleDecision.updated_at, CadSlabHoleDecision.project_id == project_id),
         latest(CadSectionLevel.decided_at, CadSectionLevel.project_id == project_id),

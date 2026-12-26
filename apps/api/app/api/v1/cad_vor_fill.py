@@ -1,10 +1,10 @@
 """Заполнение ВОР Заказчика (ADR-0055, п. 7): сравнение количеств и выгрузка копии формы.
 
 Объекты сверки - общая сборка `cad_vor_collect`: последние успешные конструкции листов проекта,
-ведомости отделки зон МОП и принятые участки кровли; количества - только от движка, количества
-Заказчика ни во что не подставляются. Маршруты закрыты флагом пространства `cad.export` (флаг
-наследуется от роутера `cad_vor`); чтение - DOCUMENT_READ, выгрузка - DOCUMENT_UPLOAD. Цен в
-выгрузке нет.
+ведомости отделки зон МОП, принятые участки кровли, гидроизоляция; количества - только от
+движка, количества Заказчика ни во что не подставляются. Маршруты закрыты флагом пространства
+`cad.export` (флаг наследуется от роутера `cad_vor`); чтение - DOCUMENT_READ, выгрузка -
+DOCUMENT_UPLOAD. Цен в выгрузке нет.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Path, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from app.api.v1.cad_vor_collect import build_project_objects, collect
+from app.api.v1.cad_vor_collect import build_project_objects, collect, collected_objects
 from app.api.v1.deps import AuthDep, SessionDep, SettingsDep, StorageDep, require
 from app.auth.permissions import Permission
 from app.cad_worker import ai_vor_map
@@ -199,6 +199,10 @@ def _object_kind(key: str) -> VorObjectKind:
         return "door"
     if key.startswith("roof|"):
         return "roof"
+    if key.startswith("wet|"):
+        return "waterproofing"
+    if key.startswith("underground|"):
+        return "underground"
     return "finish" if key.startswith("finish|") else "construction"
 
 
@@ -211,7 +215,7 @@ async def _project_objects(
 ) -> list[VorObjectRead]:
     """Объекты проекта тем же расчётом, что у `GET /vor/fill`."""
     collected = await collect(session, storage, settings, context, project)
-    return vor_fill.build_objects(collected.sheets, collected.finishes, collected.roofs)
+    return collected_objects(collected)
 
 
 @router.post(

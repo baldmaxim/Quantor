@@ -36,6 +36,8 @@ export const OBJECT_KIND_LABELS: Readonly<Record<VorObjectRead['kind'], string>>
   door: 'Двери',
   finish: 'Отделка МОП',
   roof: 'Кровля',
+  waterproofing: 'Гидроизоляция помещений',
+  underground: 'Подземная гидроизоляция',
 };
 
 /** «12,5 м³ · 40 м²»; величин нет - прочерк, не 0. */

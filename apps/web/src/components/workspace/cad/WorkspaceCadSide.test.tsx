@@ -72,6 +72,8 @@ vi.mock('@/components/cad/roof/RoofPanel', async () => {
     },
   };
 });
+// Мокрые помещения читают сервер; раздел проверяет WetPanel.test.tsx.
+vi.mock('@/components/cad/wet/WetPanel', () => ({ WetPanel: () => <p>панель помещений</p> }));
 // Отделка читает сервер; её раздел проверяет WorkspaceCadSideFinishes.test.tsx.
 vi.mock('@/components/cad/finishes/CadFinishPanel', () => ({
   CadFinishPanel: () => <p>панель отделки</p>,
@@ -94,6 +96,7 @@ import {
   type IWorkspaceCadSideEdit,
   type IWorkspaceCadSideJobs,
   type IWorkspaceCadSidePipeline,
+  type IWorkspaceCadSideWet,
 } from './WorkspaceCadSide';
 
 const DETAIL = { job_id: 'j1', attempt: 2, result_attempt: 1 } as CadJobRead;
@@ -956,6 +959,15 @@ describe('раздел «Кровля»', () => {
     rerender(<WorkspaceCadSide {...props} roof={roof} />);
     const names = tabs();
     expect(names[names.indexOf('Конструкции') + 1]).toBe('Кровля');
+  });
+
+  it('«Мокрые помещения» стоят после «Кровли» и есть, только когда они у листа есть', () => {
+    const wet = { params: roof.params } as NonNullable<IWorkspaceCadSideWet['wet']>;
+    const { rerender } = render(<WorkspaceCadSide {...props} roof={roof} />);
+    expect(tabs()).not.toContain('Мокрые помещения');
+    rerender(<WorkspaceCadSide {...props} roof={roof} wet={wet} />);
+    const names = tabs();
+    expect(names[names.indexOf('Кровля') + 1]).toBe('Мокрые помещения');
   });
 
   it('у другого листа свой экземпляр раздела: ошибка и подтверждение не переносятся', () => {

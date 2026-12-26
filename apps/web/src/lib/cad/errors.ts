@@ -38,6 +38,9 @@ const CAD_MESSAGES: Readonly<Record<string, string>> = {
   CAD_FINISH_ROOM_TYPE_TAKEN: 'Один из типов помещений уже назначен другому шаблону.',
   CAD_ROOF_TEMPLATE_NAME_TAKEN: 'Состав кровли с таким названием уже есть в проекте.',
   CAD_ROOF_OUTDATED: 'Расчёт листа обновился: проверьте участки заново.',
+  CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN: 'Состав с таким названием уже есть в проекте.',
+  CAD_WET_OUTDATED: 'Расчёт листа обновился: проверьте помещения заново.',
+  CAD_UNDERGROUND_OUTDATED: 'Данные изменились, список обновлён. Проверьте и повторите.',
   CAD_STYLE_PROFILE_VERSION_CONFLICT:
     'Профиль изменился, пока вы смотрели предпросмотр — сделайте предпросмотр заново.',
   CAD_STYLE_PREVIEW_NOT_READY: 'Предпросмотр ещё не готов или не дал профиля: принять нечего.',
@@ -72,6 +75,24 @@ export const cadErrorText = (error: unknown): string => {
     return calibrationRequiredText(calibrationPagesOf(error));
   }
   return CAD_MESSAGES[code] ?? errorMessage(code, extractMessage(error));
+};
+
+/**
+ * Отказ раздела «Мокрые помещения». Сервер называет помещение и причину («3-5/3 С/У: укажите…») -
+ * его текст точнее словаря; калибровка листа для обмера здесь не поможет.
+ */
+export const wetErrorText = (error: unknown): string => {
+  if (Array.isArray((error as { detail?: unknown } | null)?.detail)) {
+    return 'Сервер не принял данные: проверьте заполненные поля.';
+  }
+  const code = extractCode(error);
+  if (code === 'CAD_CALIBRATION_REQUIRED') {
+    return 'Масштаб листа не подтверждён: сохранить нельзя.';
+  }
+  if (code === 'NOT_FOUND') return 'Помещение или состав уже удалены: проверьте список.';
+  return code === 'VALIDATION_FAILED' || code === 'GEOMETRY_INVALID'
+    ? (extractMessage(error) ?? cadErrorText(error))
+    : cadErrorText(error);
 };
 
 /** Текст по готовому коду (например, `error_code` попытки). */

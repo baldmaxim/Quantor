@@ -211,6 +211,11 @@ class ErrorCode(StrEnum):
     CAD_ROOF_TEMPLATE_NAME_TAKEN = "CAD_ROOF_TEMPLATE_NAME_TAKEN"
     # Кровля: решение по ведомости, посчитанной по прежнему расчёту листа (ADR-0064).
     CAD_ROOF_OUTDATED = "CAD_ROOF_OUTDATED"
+    # Гидроизоляция (ADR-0072): название состава занято / решение по прежнему расчёту листа.
+    CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN = "CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN"
+    CAD_WET_OUTDATED = "CAD_WET_OUTDATED"
+    # Подземная гидроизоляция (ADR-0073): запись по ведомости, которую с тех пор изменили.
+    CAD_UNDERGROUND_OUTDATED = "CAD_UNDERGROUND_OUTDATED"
     # Профиль оформления проектировщика (ADR-0049): запись поверх устаревшей версии.
     CAD_STYLE_PROFILE_VERSION_CONFLICT = "CAD_STYLE_PROFILE_VERSION_CONFLICT"
     # Принятие предпросмотра, у которого нет профиля: задание не выполнено или подпись не снята.
@@ -429,6 +434,13 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CAD_FINISH_TEMPLATE_NAME_TAKEN: "Шаблон отделки с таким названием уже есть в проекте",
     ErrorCode.CAD_ROOF_TEMPLATE_NAME_TAKEN: "Состав кровли с таким названием уже есть в проекте",
     ErrorCode.CAD_ROOF_OUTDATED: "Расчёт листа обновился: проверьте участки заново",
+    ErrorCode.CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN: (
+        "Состав гидроизоляции с таким названием уже есть в проекте"
+    ),
+    ErrorCode.CAD_WET_OUTDATED: "Расчёт листа обновился: проверьте помещения заново",
+    ErrorCode.CAD_UNDERGROUND_OUTDATED: (
+        "Подземную часть изменили после показа: обновите ведомость и повторите"
+    ),
     ErrorCode.CAD_FINISH_ROOM_TYPE_TAKEN: (
         "Тип помещения уже назначен другому шаблону отделки проекта"
     ),
@@ -630,6 +642,9 @@ STATUS_CODES: dict[ErrorCode, int] = {
     ErrorCode.CAD_FINISH_ROOM_TYPE_TAKEN: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_ROOF_TEMPLATE_NAME_TAKEN: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_ROOF_OUTDATED: status.HTTP_409_CONFLICT,
+    ErrorCode.CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN: status.HTTP_409_CONFLICT,
+    ErrorCode.CAD_WET_OUTDATED: status.HTTP_409_CONFLICT,
+    ErrorCode.CAD_UNDERGROUND_OUTDATED: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_STYLE_PROFILE_VERSION_CONFLICT: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_STYLE_PREVIEW_NOT_READY: status.HTTP_409_CONFLICT,
     ErrorCode.JOB_NOT_RETRYABLE: status.HTTP_409_CONFLICT,

@@ -1138,7 +1138,7 @@ export type AiVorMapObjectRead = {
     /**
      * Kind
      */
-    kind: 'construction' | 'door' | 'finish' | 'roof';
+    kind: 'construction' | 'door' | 'finish' | 'roof' | 'waterproofing' | 'underground';
     /**
      * Linked
      */
@@ -1162,7 +1162,7 @@ export type AiVorMapObjectRef = {
     /**
      * Kind
      */
-    kind: 'construction' | 'door' | 'finish' | 'roof';
+    kind: 'construction' | 'door' | 'finish' | 'roof' | 'waterproofing' | 'underground';
     /**
      * Title
      */
@@ -10468,6 +10468,437 @@ export type CadStyleVersionWrite = {
 };
 
 /**
+ * CadUndergroundDecisionsWrite
+ *
+ * Решение сразу по нескольким частям, целиком или никак. Подтверждает и новую калибровку.
+ */
+export type CadUndergroundDecisionsWrite = {
+    /**
+     * Decision
+     */
+    decision: 'accepted' | 'excluded' | null;
+    /**
+     * Part Ids
+     */
+    part_ids: Array<string>;
+    /**
+     * Seen Sha256
+     *
+     * Отпечаток ведомости, которую видел человек
+     */
+    seen_sha256: string;
+};
+
+/**
+ * CadUndergroundJoint
+ *
+ * Как связаны два листа.
+ *
+ * `cut` - листы продолжают друг друга: линия через две точки - стык, за ней на каждом листе не
+ * считается; `overlay` - одно место на двух листах, только для проверки наложений; `separate` - на
+ * листах разные места.
+ */
+export type CadUndergroundJoint = {
+    first: JointSide;
+    /**
+     * Keep
+     *
+     * Точка первого листа по ту сторону стыка, которую на нём считают
+     */
+    keep?: [
+        number,
+        number
+    ] | null;
+    /**
+     * Mode
+     */
+    mode: 'cut' | 'overlay' | 'separate';
+    second: JointSide;
+};
+
+/**
+ * CadUndergroundKindRead
+ *
+ * Итог вида: принятое, из него допущения; остальное в итог не входит.
+ */
+export type CadUndergroundKindRead = {
+    accepted: CadUndergroundSumRead | null;
+    assumption: CadUndergroundSumRead | null;
+    excluded: CadUndergroundSumRead | null;
+    /**
+     * Kind
+     */
+    kind: 'slab' | 'slope' | 'step' | 'edge' | 'shelf' | 'wall' | 'yard_wall' | 'deck_step';
+    /**
+     * Left Out
+     */
+    left_out: number;
+    unreviewed: CadUndergroundSumRead | null;
+};
+
+/**
+ * CadUndergroundPartRead
+ */
+export type CadUndergroundPartRead = {
+    /**
+     * Area M2
+     */
+    area_m2: number | null;
+    /**
+     * Assumed
+     */
+    assumed: boolean;
+    /**
+     * Assumption
+     */
+    assumption: boolean;
+    /**
+     * Counted
+     */
+    counted: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Cut M
+     */
+    cut_m: number | null;
+    /**
+     * Cut M2
+     */
+    cut_m2: number | null;
+    /**
+     * Decision
+     */
+    decision: 'accepted' | 'excluded' | null;
+    /**
+     * Doors M2
+     */
+    doors_m2: number | null;
+    /**
+     * Ground Gap M
+     */
+    ground_gap_m: number | null;
+    /**
+     * Height Max M
+     */
+    height_max_m: number | null;
+    /**
+     * Height Mean M
+     */
+    height_mean_m: number | null;
+    /**
+     * Height Min M
+     */
+    height_min_m: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'slab' | 'slope' | 'step' | 'edge' | 'shelf' | 'wall' | 'yard_wall' | 'deck_step';
+    /**
+     * Length M
+     */
+    length_m: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Overlaps With
+     */
+    overlaps_with: Array<string>;
+    /**
+     * Params
+     *
+     * slab - низ плиты; slope - скосы и отвесные грани приямков и утолщений; step - уступ низа плиты; edge - край плиты; shelf - полка; wall - стена в грунте; yard_wall - стена секции в засыпке двора; deck_step - уступ плиты покрытия и бок рампы
+     */
+    params: ({
+        kind: 'slab';
+    } & SlabParams) | ({
+        kind: 'slope';
+    } & SlopeParams) | ({
+        kind: 'step';
+    } & StepParams) | ({
+        kind: 'edge';
+    } & EdgeParams) | ({
+        kind: 'shelf';
+    } & ShelfParams) | ({
+        kind: 'wall';
+    } & WallParams) | ({
+        kind: 'yard_wall';
+    } & YardWallParams) | ({
+        kind: 'deck_step';
+    } & DeckStepParams);
+    /**
+     * Points
+     */
+    points: Array<[
+        number,
+        number
+    ]>;
+    /**
+     * Raise M2
+     */
+    raise_m2: number | null;
+    /**
+     * Reasons
+     */
+    reasons: Array<'source_missing' | 'geometry_missing' | 'calibration_missing' | 'calibration_changed' | 'geometry_invalid' | 'size_missing' | 'rows_missing' | 'zero_missing' | 'raise_missing' | 'bottom_missing' | 'ground_missing' | 'top_missing' | 'height_negative' | 'ground_below_bottom' | 'doors_too_wide' | 'door_place_missing' | 'outside_joint' | 'sheets_not_joined' | 'parts_overlap'>;
+    /**
+     * Rows M2
+     */
+    rows_m2: Array<number>;
+    sheet: AppContractsCadUndergroundSheetRef | null;
+    /**
+     * Source Note
+     */
+    source_note: string;
+    /**
+     * Template Id
+     */
+    template_id: string | null;
+    /**
+     * Template Name
+     */
+    template_name: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CadUndergroundPartWrite
+ *
+ * Часть целиком: и создание, и замена.
+ */
+export type CadUndergroundPartWrite = {
+    /**
+     * Assumption
+     *
+     * Допущение: в итоге - отдельной суммой
+     */
+    assumption?: boolean;
+    /**
+     * Decision
+     *
+     * accepted - принято, excluded - не считать, null - не проверено
+     */
+    decision?: 'accepted' | 'excluded' | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Params
+     *
+     * slab - низ плиты; slope - скосы и отвесные грани приямков и утолщений; step - уступ низа плиты; edge - край плиты; shelf - полка; wall - стена в грунте; yard_wall - стена секции в засыпке двора; deck_step - уступ плиты покрытия и бок рампы
+     */
+    params: ({
+        kind: 'slab';
+    } & SlabParams) | ({
+        kind: 'slope';
+    } & SlopeParams) | ({
+        kind: 'step';
+    } & StepParams) | ({
+        kind: 'edge';
+    } & EdgeParams) | ({
+        kind: 'shelf';
+    } & ShelfParams) | ({
+        kind: 'wall';
+    } & WallParams) | ({
+        kind: 'yard_wall';
+    } & YardWallParams) | ({
+        kind: 'deck_step';
+    } & DeckStepParams);
+    /**
+     * Points
+     *
+     * Нормализованные точки листа: контур плиты (без повтора первой) или ломаная
+     */
+    points?: Array<[
+        number,
+        number
+    ]>;
+    /**
+     * Seen Sha256
+     *
+     * Отпечаток ведомости, которую видел человек
+     */
+    seen_sha256: string;
+    /**
+     * Обязателен всем, кроме скосов
+     */
+    sheet?: SheetRefInput | null;
+    /**
+     * Source Note
+     *
+     * Откуда размеры и отметки; без источника часть в итог не входит
+     */
+    source_note?: string;
+    /**
+     * Template Id
+     *
+     * Состав области `underground`
+     */
+    template_id?: string | null;
+};
+
+/**
+ * CadUndergroundRead
+ *
+ * Подземная гидроизоляция объекта: настройки, части, итоги, предупреждения.
+ */
+export type CadUndergroundRead = {
+    /**
+     * Incomplete
+     */
+    incomplete: boolean;
+    /**
+     * Parts
+     */
+    parts: Array<CadUndergroundPartRead>;
+    /**
+     * Project Id
+     */
+    project_id: string;
+    settings: CadUndergroundSettings;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    totals: CadUndergroundTotalsRead;
+    /**
+     * Warnings
+     */
+    warnings: Array<CadUndergroundWarningRead>;
+};
+
+/**
+ * CadUndergroundSettings
+ */
+export type CadUndergroundSettings = {
+    /**
+     * Joints
+     */
+    joints?: Array<CadUndergroundJoint>;
+    /**
+     * Raise Mm
+     */
+    raise_mm?: number | null;
+    /**
+     * Slab Top Mm
+     *
+     * Верх фундаментной плиты от нуля: низ стен по умолчанию
+     */
+    slab_top_mm?: number | null;
+    /**
+     * Zero Abs Mm
+     *
+     * Абсолютная отметка нуля здания
+     */
+    zero_abs_mm?: number | null;
+};
+
+/**
+ * CadUndergroundSettingsWrite
+ */
+export type CadUndergroundSettingsWrite = {
+    /**
+     * Joints
+     */
+    joints?: Array<CadUndergroundJoint>;
+    /**
+     * Raise Mm
+     */
+    raise_mm?: number | null;
+    /**
+     * Seen Sha256
+     *
+     * Отпечаток ведомости, которую видел человек
+     */
+    seen_sha256: string;
+    /**
+     * Slab Top Mm
+     *
+     * Верх фундаментной плиты от нуля: низ стен по умолчанию
+     */
+    slab_top_mm?: number | null;
+    /**
+     * Zero Abs Mm
+     *
+     * Абсолютная отметка нуля здания
+     */
+    zero_abs_mm?: number | null;
+};
+
+/**
+ * CadUndergroundSumRead
+ */
+export type CadUndergroundSumRead = {
+    /**
+     * Area M2
+     */
+    area_m2: number | null;
+    /**
+     * Parts
+     */
+    parts: number;
+};
+
+/**
+ * CadUndergroundTotalsRead
+ *
+ * Подземная часть - одна на объект: ни этажность, ни число слоёв площадь не умножают.
+ */
+export type CadUndergroundTotalsRead = {
+    accepted: CadUndergroundSumRead | null;
+    assumption: CadUndergroundSumRead | null;
+    /**
+     * By Kind
+     */
+    by_kind: Array<CadUndergroundKindRead>;
+    excluded: CadUndergroundSumRead | null;
+    /**
+     * Left Out
+     */
+    left_out: number;
+    no_template: CadUndergroundSumRead | null;
+    unreviewed: CadUndergroundSumRead | null;
+};
+
+/**
+ * CadUndergroundWarningRead
+ */
+export type CadUndergroundWarningRead = {
+    /**
+     * Code
+     */
+    code: 'part_undefined' | 'unreviewed' | 'no_template' | 'sheets_not_joined' | 'parts_overlap' | 'joint_broken' | 'joint_short' | 'joint_turned' | 'joint_cut_lost' | 'slabs_overlap_slightly' | 'slab_missing' | 'walls_gap' | 'edges_gap' | 'sheets_not_linked' | 'yard_wall_overlaps_wall' | 'roof_upstand' | 'slope_overlaps_kept';
+    /**
+     * Names
+     */
+    names?: Array<string>;
+    /**
+     * Part Ids
+     */
+    part_ids?: Array<string>;
+    /**
+     * Value M
+     */
+    value_m?: number | null;
+    /**
+     * Value M2
+     */
+    value_m2?: number | null;
+};
+
+/**
  * CadViewDiagnosticsRead
  */
 export type CadViewDiagnosticsRead = {
@@ -10993,6 +11424,660 @@ export type CadWallsWarningRead = {
      * Message
      */
     message: string;
+};
+
+/**
+ * CadWaterproofingTemplatePatch
+ *
+ * Частичная правка: переданное заменяет хранимое; `null` очищает только толщину.
+ */
+export type CadWaterproofingTemplatePatch = {
+    /**
+     * Basis
+     */
+    basis?: 'requirement' | 'assumption' | 'owner' | null;
+    /**
+     * Coats
+     */
+    coats?: number | null;
+    /**
+     * Material
+     */
+    material?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Owners
+     */
+    owners?: Array<'apartment' | 'tenant' | 'mop'> | null;
+    /**
+     * Room Classes
+     */
+    room_classes?: Array<'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed'> | null;
+    /**
+     * Thickness Mm
+     */
+    thickness_mm?: number | null;
+    /**
+     * Upstand Mm
+     */
+    upstand_mm?: number | null;
+    /**
+     * Work
+     */
+    work?: string | null;
+};
+
+/**
+ * CadWaterproofingTemplateRead
+ */
+export type CadWaterproofingTemplateRead = {
+    /**
+     * Basis
+     */
+    basis: 'requirement' | 'assumption' | 'owner';
+    /**
+     * Coats
+     */
+    coats: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Material
+     */
+    material: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owners
+     */
+    owners: Array<'apartment' | 'tenant' | 'mop'>;
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Room Classes
+     */
+    room_classes: Array<'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed'>;
+    /**
+     * Scope
+     */
+    scope: 'rooms' | 'underground';
+    /**
+     * Thickness Mm
+     */
+    thickness_mm: number | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Upstand Mm
+     */
+    upstand_mm: number | null;
+    /**
+     * Work
+     */
+    work: string;
+};
+
+/**
+ * CadWaterproofingTemplateWrite
+ *
+ * Состав гидроизоляции: одна мембрана. Умолчаний нет - значения вводит человек.
+ */
+export type CadWaterproofingTemplateWrite = {
+    /**
+     * Basis
+     *
+     * requirement - требование ПД; assumption - допущение; owner - решение владельца
+     */
+    basis: 'requirement' | 'assumption' | 'owner';
+    /**
+     * Coats
+     *
+     * Число слоёв: в площадь не входит
+     */
+    coats: number;
+    /**
+     * Material
+     */
+    material: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owners
+     */
+    owners?: Array<'apartment' | 'tenant' | 'mop'>;
+    /**
+     * Room Classes
+     *
+     * bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)
+     */
+    room_classes?: Array<'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed'>;
+    /**
+     * Scope
+     */
+    scope?: 'rooms' | 'underground';
+    /**
+     * Thickness Mm
+     */
+    thickness_mm?: number | null;
+    /**
+     * Upstand Mm
+     */
+    upstand_mm?: number | null;
+    /**
+     * Work
+     */
+    work: string;
+};
+
+/**
+ * CadWetManualEdge
+ *
+ * Ребро ручного контура без завода: от вершины `index` к следующей (последнее замыкает).
+ */
+export type CadWetManualEdge = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Kind
+     */
+    kind: 'door' | 'open';
+};
+
+/**
+ * CadWetManualRoomWrite
+ *
+ * Помещение без грани: контур рисует человек, площадь и длину завода считает сервер.
+ */
+export type CadWetManualRoomWrite = {
+    /**
+     * Contour
+     *
+     * Нормализованные точки страницы, без повтора первой
+     */
+    contour: Array<[
+        number,
+        number
+    ]>;
+    /**
+     * Edges
+     *
+     * Рёбра двери и открытой границы
+     */
+    edges?: Array<CadWetManualEdge>;
+    /**
+     * Mark
+     */
+    mark?: string;
+    /**
+     * Mark Id
+     *
+     * Id марки из `unplaced`, которую закрывает контур; у марки кухни целиком это её кухонная зона, точку марки контур накрывать не обязан
+     */
+    mark_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Owner
+     */
+    owner: 'apartment' | 'tenant' | 'mop';
+    /**
+     * Room Class
+     *
+     * bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)
+     */
+    room_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed';
+    /**
+     * Template Id
+     */
+    template_id?: string | null;
+    /**
+     * Walls Sha256
+     *
+     * Отпечаток расчёта, который видел человек
+     */
+    walls_sha256: string;
+};
+
+/**
+ * CadWetPreviousRead
+ *
+ * Устаревшее решение: что было на момент принятия - предложить при повторном.
+ */
+export type CadWetPreviousRead = {
+    /**
+     * Area M2
+     */
+    area_m2: number;
+    /**
+     * Decision
+     */
+    decision: 'accepted' | 'excluded';
+    /**
+     * Owner
+     */
+    owner: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Room Class
+     */
+    room_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | 'other' | 'unknown';
+    /**
+     * Template Id
+     */
+    template_id: string | null;
+    /**
+     * Upstand Length M
+     */
+    upstand_length_m: number | null;
+};
+
+/**
+ * CadWetRoomDecisionWrite
+ *
+ * Решение по помещению. Класс и владелец не переданы - действуют прежние или выведенные.
+ */
+export type CadWetRoomDecisionWrite = {
+    /**
+     * Decision
+     */
+    decision: 'accepted' | 'excluded';
+    /**
+     * Owner
+     */
+    owner?: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Room Class
+     *
+     * bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)
+     */
+    room_class?: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | null;
+    /**
+     * Room Id
+     *
+     * Id помещения либо марки из `unplaced`: марку можно только исключить
+     */
+    room_id: string;
+    /**
+     * Template Id
+     */
+    template_id?: string | null;
+};
+
+/**
+ * CadWetRoomDecisionsWrite
+ */
+export type CadWetRoomDecisionsWrite = {
+    /**
+     * Decisions
+     */
+    decisions: Array<CadWetRoomDecisionWrite>;
+    /**
+     * Walls Sha256
+     *
+     * Отпечаток расчёта, который видел человек
+     */
+    walls_sha256: string;
+};
+
+/**
+ * CadWetRoomRead
+ */
+export type CadWetRoomRead = {
+    /**
+     * Area M2
+     */
+    area_m2: number | null;
+    /**
+     * Auto Class
+     */
+    auto_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | 'other' | 'unknown';
+    /**
+     * Auto Owner
+     */
+    auto_owner: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Basis
+     */
+    basis: 'requirement' | 'assumption' | 'owner' | null;
+    /**
+     * Conflict
+     */
+    conflict: boolean;
+    /**
+     * Counted
+     */
+    counted: boolean;
+    /**
+     * Decision
+     */
+    decision: 'accepted' | 'excluded' | null;
+    /**
+     * Expl Area M2
+     */
+    expl_area_m2: number | null;
+    /**
+     * Holes
+     */
+    holes: Array<Array<[
+        number,
+        number
+    ]>>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'room' | 'kitchen_zone' | 'manual';
+    /**
+     * Linked Mark Id
+     */
+    linked_mark_id: string | null;
+    /**
+     * Mark
+     */
+    mark: string;
+    /**
+     * Mark Mm
+     */
+    mark_mm: [
+        number,
+        number
+    ] | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Open Edges
+     */
+    open_edges: Array<WallsRoomOpenEdge>;
+    /**
+     * Openings
+     */
+    openings: Array<WallsRoomOpening>;
+    /**
+     * Overlaps Views
+     */
+    overlaps_views: Array<number>;
+    /**
+     * Overlaps With
+     */
+    overlaps_with: Array<string>;
+    /**
+     * Owner
+     */
+    owner: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Perimeter M
+     */
+    perimeter_m: number | null;
+    previous: CadWetPreviousRead | null;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Room Class
+     */
+    room_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | 'other' | 'unknown';
+    /**
+     * Section Title
+     */
+    section_title: string;
+    /**
+     * Shell
+     */
+    shell: Array<[
+        number,
+        number
+    ]>;
+    /**
+     * Status
+     */
+    status: 'ok' | 'check';
+    /**
+     * Suggested Template Id
+     */
+    suggested_template_id: string | null;
+    /**
+     * Template Id
+     */
+    template_id: string | null;
+    /**
+     * Template Name
+     */
+    template_name: string | null;
+    /**
+     * Total M2
+     */
+    total_m2: number | null;
+    /**
+     * Upstand Length M
+     */
+    upstand_length_m: number | null;
+    /**
+     * Upstand M2
+     */
+    upstand_m2: number | null;
+    /**
+     * Upstand Mm
+     */
+    upstand_mm: number | null;
+    /**
+     * Wall Ids
+     */
+    wall_ids: Array<string>;
+    /**
+     * Zone Label M2
+     */
+    zone_label_m2: number | null;
+};
+
+/**
+ * CadWetSheetRead
+ *
+ * Мокрые помещения вида листа.
+ */
+export type CadWetSheetRead = {
+    /**
+     * Incomplete
+     */
+    incomplete: boolean;
+    /**
+     * Lost Decisions
+     */
+    lost_decisions: number;
+    /**
+     * Marks Total
+     */
+    marks_total: number | null;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Other Rooms
+     */
+    other_rooms: number;
+    /**
+     * Other Unplaced
+     */
+    other_unplaced: number;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Rooms
+     */
+    rooms: Array<CadWetRoomRead>;
+    /**
+     * Status
+     */
+    status: 'ok' | 'partial' | 'missing' | 'not_floor' | null;
+    totals: CadWetTotalsRead;
+    /**
+     * Unplaced
+     */
+    unplaced: Array<CadWetUnplacedRead>;
+    /**
+     * View
+     */
+    view: number;
+    /**
+     * Walls Sha256
+     */
+    walls_sha256: string;
+    /**
+     * Warnings
+     */
+    warnings: Array<CadWetWarningRead>;
+};
+
+/**
+ * CadWetSumRead
+ */
+export type CadWetSumRead = {
+    /**
+     * Floor M2
+     */
+    floor_m2: number;
+    /**
+     * Rooms
+     */
+    rooms: number;
+    /**
+     * Total M2
+     */
+    total_m2: number | null;
+    /**
+     * Upstand M2
+     */
+    upstand_m2: number | null;
+};
+
+/**
+ * CadWetTotalsRead
+ *
+ * Суммы вида листа на один этаж. `null` - не посчитано, а не ноль.
+ */
+export type CadWetTotalsRead = {
+    accepted: CadWetSumRead | null;
+    assumption: CadWetSumRead | null;
+    disputed: CadWetSumRead | null;
+    excluded: CadWetSumRead | null;
+    no_template: CadWetSumRead | null;
+    owner: CadWetSumRead | null;
+    requirement: CadWetSumRead | null;
+    unknown: CadWetSumRead | null;
+    unreviewed: CadWetSumRead | null;
+};
+
+/**
+ * CadWetUnplacedRead
+ *
+ * Марка без замкнутой грани: обвести вручную или не считать.
+ */
+export type CadWetUnplacedRead = {
+    /**
+     * Covered By
+     */
+    covered_by: string | null;
+    /**
+     * Decision
+     */
+    decision: 'excluded' | null;
+    /**
+     * Expl Area M2
+     */
+    expl_area_m2: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Mark
+     */
+    mark: string;
+    /**
+     * Mark Mm
+     */
+    mark_mm: [
+        number,
+        number
+    ];
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owner
+     */
+    owner: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Room Class
+     */
+    room_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | 'other' | 'unknown';
+    /**
+     * Section Title
+     */
+    section_title: string;
+    /**
+     * Unresolved
+     */
+    unresolved: boolean;
+    /**
+     * Whole Kitchen
+     */
+    whole_kitchen: boolean;
+};
+
+/**
+ * CadWetWarningRead
+ */
+export type CadWetWarningRead = {
+    /**
+     * Code
+     */
+    code: 'rooms_not_computed' | 'frame_missing' | 'decision_lost' | 'decision_conflict' | 'rooms_overlap' | 'decision_outdated' | 'unreviewed' | 'class_unknown' | 'no_template' | 'template_mismatch' | 'marks_unplaced' | 'kitchen_zone_missing' | 'upstand_undefined';
+    /**
+     * Room Ids
+     */
+    room_ids: Array<string>;
 };
 
 /**
@@ -17423,6 +18508,26 @@ export type CorpusRef = {
 export type DataPolicy = 'local_only' | 'remote_allowed' | 'restricted_data';
 
 /**
+ * DeckStepParams
+ *
+ * Уступ плиты покрытия или бок рампы: высота меняется от начала к концу линейно.
+ */
+export type DeckStepParams = {
+    /**
+     * Height End Mm
+     */
+    height_end_mm?: number | null;
+    /**
+     * Height Start Mm
+     */
+    height_start_mm?: number | null;
+    /**
+     * Kind
+     */
+    kind: 'deck_step';
+};
+
+/**
  * Derivation
  *
  * Происхождение элемента или значения сети.
@@ -18066,6 +19171,58 @@ export type DocumentUpdate = {
      * Include In Calc
      */
     include_in_calc?: boolean | null;
+};
+
+/**
+ * DoorRow
+ */
+export type DoorRow = {
+    /**
+     * At Mm
+     *
+     * От начала участка до ближнего края двери; нужно участку, который режет стык
+     */
+    at_mm?: number | null;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Width Mm
+     */
+    width_mm: number;
+};
+
+/**
+ * EdgeParams
+ */
+export type EdgeParams = {
+    /**
+     * Height Mm
+     */
+    height_mm?: number | null;
+    /**
+     * Kind
+     */
+    kind: 'edge';
+};
+
+/**
+ * ElevationMark
+ *
+ * Отметка в точке участка. Между отметками - линейно, за крайними - как у крайней.
+ */
+export type ElevationMark = {
+    /**
+     * At Mm
+     *
+     * Расстояние вдоль участка от его первой точки; отметка угла может лежать за началом (меньше нуля) или за концом
+     */
+    at_mm: number;
+    /**
+     * Elevation Mm
+     */
+    elevation_mm: number;
 };
 
 /**
@@ -19318,6 +20475,35 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
 export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes';
 
 /**
+ * JointSide
+ */
+export type JointSide = {
+    /**
+     * Line
+     *
+     * Две точки объекта; на обоих листах - те же и в том же порядке
+     */
+    line?: [
+        [
+            number,
+            number
+        ],
+        [
+            number,
+            number
+        ]
+    ] | null;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+};
+
+/**
  * LengthUnit
  *
  * Единица, в которой человек вводит известный размер.
@@ -19737,7 +20923,7 @@ export type MepEvidenceGraph = {
     /**
      * Sheets
      */
-    sheets: Array<SheetRef>;
+    sheets: Array<AppContractsMepCommonSheetRef>;
     /**
      * Source Availability
      */
@@ -19787,7 +20973,7 @@ export type MepNetworkGraph = {
     /**
      * Sheets
      */
-    sheets?: Array<SheetRef>;
+    sheets?: Array<AppContractsMepCommonSheetRef>;
     /**
      * Systems
      */
@@ -22235,7 +23421,7 @@ export type ProjectVolumeGroupRead = {
     /**
      * Kind
      */
-    kind: 'concrete' | 'masonry' | 'partition' | 'door' | 'finish' | 'roof';
+    kind: 'concrete' | 'masonry' | 'partition' | 'door' | 'finish' | 'roof' | 'waterproofing' | 'underground';
     /**
      * Objects
      */
@@ -22257,7 +23443,7 @@ export type ProjectVolumeGroupRead = {
 /**
  * ProjectVolumeObjectRead
  *
- * Объект вида: группа конструкций, тип двери, слой отделки или кровли.
+ * Объект вида: группа конструкций, тип двери, слой отделки или кровли, гидроизоляция.
  */
 export type ProjectVolumeObjectRead = {
     /**
@@ -23889,32 +25075,16 @@ export type SheetRead = {
 
 /**
  * SheetRef
- *
- * Лист, на котором лежит геометрия, и основание для метрики.
  */
-export type SheetRef = {
-    calibration?: CalibrationSnapshot | null;
-    /**
-     * Geometry Fingerprint
-     */
-    geometry_fingerprint: string;
-    /**
-     * Level Id
-     */
-    level_id?: string | null;
+export type SheetRefInput = {
     /**
      * Page Index
      */
     page_index: number;
     /**
-     * Scale Calibration Id
+     * Revision Id
      */
-    scale_calibration_id?: string | null;
-    scale_status?: ScaleStatus;
-    /**
-     * Sheet Id
-     */
-    sheet_id: string;
+    revision_id: string;
 };
 
 /**
@@ -24001,6 +25171,93 @@ export type SheetRegistersOut = {
 };
 
 /**
+ * ShelfParams
+ */
+export type ShelfParams = {
+    /**
+     * Kind
+     */
+    kind: 'shelf';
+    /**
+     * Width Mm
+     */
+    width_mm?: number | null;
+};
+
+/**
+ * SlabParams
+ */
+export type SlabParams = {
+    /**
+     * Kind
+     */
+    kind: 'slab';
+};
+
+/**
+ * SlopeParams
+ *
+ * Прибавка к площади плиты в плане; наложения соседних скосов не вычитаются.
+ */
+export type SlopeParams = {
+    /**
+     * Kind
+     */
+    kind: 'slope';
+    /**
+     * Rows
+     */
+    rows?: Array<SlopeRow>;
+};
+
+/**
+ * SlopeRow
+ *
+ * Типоразмер скосов. `rect` - приямок или утолщение: скос по четырём сторонам; `strip` - полоса
+ * вдоль линии: длина - по середине скоса.
+ */
+export type SlopeRow = {
+    /**
+     * Angle Deg
+     *
+     * Угол к горизонтали; 90 - отвесная грань
+     */
+    angle_deg: number;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Depth Mm
+     */
+    depth_mm: number;
+    /**
+     * Length Mm
+     */
+    length_mm: number;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Shape
+     */
+    shape: 'rect' | 'strip';
+    /**
+     * Size At
+     *
+     * Размеры - по широкой или по узкой стороне скоса
+     */
+    size_at?: 'wide' | 'narrow';
+    /**
+     * Width Mm
+     *
+     * Только у `rect`
+     */
+    width_mm?: number | null;
+};
+
+/**
  * SourceAvailability
  *
  * Какие каналы были доступны. Отсутствие текстового слоя — `unavailable`, не ошибка.
@@ -24071,6 +25328,20 @@ export type SourceRef = {
  * `pdf_vector_path` — векторные пути исходного PDF (линии, цвет, толщина), read-only (Р-MEP-19).
  */
 export type SourceType = 'pdf_text_layer' | 'pdf_vector_path' | 'page_raster' | 'base_region_text' | 'human_annotation';
+
+/**
+ * StepParams
+ */
+export type StepParams = {
+    /**
+     * Height Mm
+     */
+    height_mm?: number | null;
+    /**
+     * Kind
+     */
+    kind: 'step';
+};
 
 /**
  * SubjectKind
@@ -26079,7 +27350,7 @@ export type VorKindUnavailableRead = {
     /**
      * Kind
      */
-    kind: 'construction' | 'door' | 'finish' | 'roof';
+    kind: 'construction' | 'door' | 'finish' | 'roof' | 'waterproofing' | 'underground';
     /**
      * Reason
      */
@@ -26089,7 +27360,8 @@ export type VorKindUnavailableRead = {
 /**
  * VorObjectRead
  *
- * Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП или слой кровли.
+ * Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП, слой кровли,
+ * гидроизоляция мокрых помещений или вида подземных частей одного состава и основания.
  */
 export type VorObjectRead = {
     /**
@@ -26103,7 +27375,7 @@ export type VorObjectRead = {
     /**
      * Kind
      */
-    kind: 'construction' | 'door' | 'finish' | 'roof';
+    kind: 'construction' | 'door' | 'finish' | 'roof' | 'waterproofing' | 'underground';
     /**
      * Note
      */
@@ -26126,12 +27398,14 @@ export type VorObjectRead = {
  * VorObjectSourceRead
  *
  * Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).
+ *
+ * Подземную часть человек проводит на листе документа: задания CAD и вида у неё нет.
  */
 export type VorObjectSourceRead = {
     /**
      * Job Id
      */
-    job_id: string;
+    job_id: string | null;
     /**
      * Label
      */
@@ -26151,7 +27425,7 @@ export type VorObjectSourceRead = {
     /**
      * View
      */
-    view: number;
+    view: number | null;
 };
 
 /**
@@ -26166,6 +27440,41 @@ export type VorQuantityRead = {
      * Value
      */
     value: number;
+};
+
+/**
+ * WallParams
+ *
+ * Стена от верха фундаментной плиты: у фасада - до земли с заведением, в остальных местах - до
+ * заданного верха (плита двора, въезд, полоса ковра).
+ */
+export type WallParams = {
+    /**
+     * Bottom Mm
+     *
+     * Низ стены от нуля; пусто - верх фундаментной плиты объекта
+     */
+    bottom_mm?: number | null;
+    /**
+     * Ground
+     *
+     * Абсолютные отметки земли; только у фасада
+     */
+    ground?: Array<ElevationMark>;
+    /**
+     * Kind
+     */
+    kind: 'wall';
+    /**
+     * Location
+     */
+    location: 'facade' | 'yard' | 'ramp' | 'roof_strip';
+    /**
+     * Top
+     *
+     * Верх стены от нуля; везде, кроме фасада
+     */
+    top?: Array<ElevationMark>;
 };
 
 /**
@@ -26207,6 +27516,62 @@ export type WallsPolygon = {
      * Shell
      */
     shell: Array<Array<number>>;
+};
+
+/**
+ * WallsRoomOpenEdge
+ *
+ * Граница без стены: ниша, кухонная зона. Завода на ней нет.
+ */
+export type WallsRoomOpenEdge = {
+    /**
+     * Length Mm
+     */
+    length_mm: number;
+    /**
+     * Line
+     */
+    line: [
+        [
+            number,
+            number
+        ],
+        [
+            number,
+            number
+        ]
+    ];
+};
+
+/**
+ * WallsRoomOpening
+ */
+export type WallsRoomOpening = {
+    /**
+     * Kind
+     */
+    kind: 'door' | 'gap';
+    /**
+     * Line
+     */
+    line: [
+        [
+            number,
+            number
+        ],
+        [
+            number,
+            number
+        ]
+    ];
+    /**
+     * Opening Id
+     */
+    opening_id?: string | null;
+    /**
+     * Width Mm
+     */
+    width_mm: number;
 };
 
 /**
@@ -26259,6 +27624,34 @@ export type WorkerRead = {
  */
 export type WorkspaceStatus = 'active' | 'suspended';
 
+/**
+ * YardWallParams
+ *
+ * Стена секции от верха плиты двора до земли с заведением; у двери заведения нет.
+ */
+export type YardWallParams = {
+    /**
+     * Deck
+     *
+     * Верх плиты покрытия у стены, от нуля
+     */
+    deck?: Array<ElevationMark>;
+    /**
+     * Doors
+     */
+    doors?: Array<DoorRow>;
+    /**
+     * Ground
+     *
+     * Абсолютные отметки земли
+     */
+    ground?: Array<ElevationMark>;
+    /**
+     * Kind
+     */
+    kind: 'yard_wall';
+};
+
 export type Coordinate = number;
 
 export type Index = number;
@@ -26273,6 +27666,50 @@ export type Point = [
 export type Polygon = Array<Ring>;
 
 export type Ring = Array<Point>;
+
+/**
+ * SheetRef
+ */
+export type AppContractsCadUndergroundSheetRef = {
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+};
+
+/**
+ * SheetRef
+ *
+ * Лист, на котором лежит геометрия, и основание для метрики.
+ */
+export type AppContractsMepCommonSheetRef = {
+    calibration?: CalibrationSnapshot | null;
+    /**
+     * Geometry Fingerprint
+     */
+    geometry_fingerprint: string;
+    /**
+     * Level Id
+     */
+    level_id?: string | null;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Scale Calibration Id
+     */
+    scale_calibration_id?: string | null;
+    scale_status?: ScaleStatus;
+    /**
+     * Sheet Id
+     */
+    sheet_id: string;
+};
 
 /**
  * PasswordLoginRequest
@@ -31918,6 +33355,201 @@ export type ReadCadSummaryResponses = {
 
 export type ReadCadSummaryResponse = ReadCadSummaryResponses[keyof ReadCadSummaryResponses];
 
+export type ReadCadUndergroundData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/underground';
+};
+
+export type ReadCadUndergroundErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadUndergroundError = ReadCadUndergroundErrors[keyof ReadCadUndergroundErrors];
+
+export type ReadCadUndergroundResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadUndergroundRead;
+};
+
+export type ReadCadUndergroundResponse = ReadCadUndergroundResponses[keyof ReadCadUndergroundResponses];
+
+export type CreateCadUndergroundPartData = {
+    body: CadUndergroundPartWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/underground/parts';
+};
+
+export type CreateCadUndergroundPartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadUndergroundPartError = CreateCadUndergroundPartErrors[keyof CreateCadUndergroundPartErrors];
+
+export type CreateCadUndergroundPartResponses = {
+    /**
+     * Successful Response
+     */
+    201: CadUndergroundRead;
+};
+
+export type CreateCadUndergroundPartResponse = CreateCadUndergroundPartResponses[keyof CreateCadUndergroundPartResponses];
+
+export type PutCadUndergroundDecisionsData = {
+    body: CadUndergroundDecisionsWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/underground/parts/decisions';
+};
+
+export type PutCadUndergroundDecisionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PutCadUndergroundDecisionsError = PutCadUndergroundDecisionsErrors[keyof PutCadUndergroundDecisionsErrors];
+
+export type PutCadUndergroundDecisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadUndergroundRead;
+};
+
+export type PutCadUndergroundDecisionsResponse = PutCadUndergroundDecisionsResponses[keyof PutCadUndergroundDecisionsResponses];
+
+export type DeleteCadUndergroundPartData = {
+    body?: never;
+    path: {
+        /**
+         * Part Id
+         */
+        part_id: string;
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query: {
+        /**
+         * Seen Sha256
+         *
+         * Отпечаток ведомости, которую видел человек
+         */
+        seen_sha256: string;
+    };
+    url: '/api/v1/projects/{project_id}/cad/underground/parts/{part_id}';
+};
+
+export type DeleteCadUndergroundPartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCadUndergroundPartError = DeleteCadUndergroundPartErrors[keyof DeleteCadUndergroundPartErrors];
+
+export type DeleteCadUndergroundPartResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadUndergroundRead;
+};
+
+export type DeleteCadUndergroundPartResponse = DeleteCadUndergroundPartResponses[keyof DeleteCadUndergroundPartResponses];
+
+export type ReplaceCadUndergroundPartData = {
+    body: CadUndergroundPartWrite;
+    path: {
+        /**
+         * Part Id
+         */
+        part_id: string;
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/underground/parts/{part_id}';
+};
+
+export type ReplaceCadUndergroundPartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReplaceCadUndergroundPartError = ReplaceCadUndergroundPartErrors[keyof ReplaceCadUndergroundPartErrors];
+
+export type ReplaceCadUndergroundPartResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadUndergroundRead;
+};
+
+export type ReplaceCadUndergroundPartResponse = ReplaceCadUndergroundPartResponses[keyof ReplaceCadUndergroundPartResponses];
+
+export type PutCadUndergroundSettingsData = {
+    body: CadUndergroundSettingsWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/underground/settings';
+};
+
+export type PutCadUndergroundSettingsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PutCadUndergroundSettingsError = PutCadUndergroundSettingsErrors[keyof PutCadUndergroundSettingsErrors];
+
+export type PutCadUndergroundSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadUndergroundRead;
+};
+
+export type PutCadUndergroundSettingsResponse = PutCadUndergroundSettingsResponses[keyof PutCadUndergroundSettingsResponses];
+
 export type ListCadVorDocumentsData = {
     body?: never;
     path: {
@@ -32213,6 +33845,136 @@ export type ListCadVorItemsResponses = {
 };
 
 export type ListCadVorItemsResponse = ListCadVorItemsResponses[keyof ListCadVorItemsResponses];
+
+export type ListCadWaterproofingTemplatesData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/waterproofing-templates';
+};
+
+export type ListCadWaterproofingTemplatesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListCadWaterproofingTemplatesError = ListCadWaterproofingTemplatesErrors[keyof ListCadWaterproofingTemplatesErrors];
+
+export type ListCadWaterproofingTemplatesResponses = {
+    /**
+     * Response List Cad Waterproofing Templates
+     *
+     * Successful Response
+     */
+    200: Array<CadWaterproofingTemplateRead>;
+};
+
+export type ListCadWaterproofingTemplatesResponse = ListCadWaterproofingTemplatesResponses[keyof ListCadWaterproofingTemplatesResponses];
+
+export type CreateCadWaterproofingTemplateData = {
+    body: CadWaterproofingTemplateWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/waterproofing-templates';
+};
+
+export type CreateCadWaterproofingTemplateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadWaterproofingTemplateError = CreateCadWaterproofingTemplateErrors[keyof CreateCadWaterproofingTemplateErrors];
+
+export type CreateCadWaterproofingTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    201: CadWaterproofingTemplateRead;
+};
+
+export type CreateCadWaterproofingTemplateResponse = CreateCadWaterproofingTemplateResponses[keyof CreateCadWaterproofingTemplateResponses];
+
+export type DeleteCadWaterproofingTemplateData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Template Id
+         */
+        template_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/waterproofing-templates/{template_id}';
+};
+
+export type DeleteCadWaterproofingTemplateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCadWaterproofingTemplateError = DeleteCadWaterproofingTemplateErrors[keyof DeleteCadWaterproofingTemplateErrors];
+
+export type DeleteCadWaterproofingTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCadWaterproofingTemplateResponse = DeleteCadWaterproofingTemplateResponses[keyof DeleteCadWaterproofingTemplateResponses];
+
+export type UpdateCadWaterproofingTemplateData = {
+    body: CadWaterproofingTemplatePatch;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Template Id
+         */
+        template_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/waterproofing-templates/{template_id}';
+};
+
+export type UpdateCadWaterproofingTemplateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateCadWaterproofingTemplateError = UpdateCadWaterproofingTemplateErrors[keyof UpdateCadWaterproofingTemplateErrors];
+
+export type UpdateCadWaterproofingTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadWaterproofingTemplateRead;
+};
+
+export type UpdateCadWaterproofingTemplateResponse = UpdateCadWaterproofingTemplateResponses[keyof UpdateCadWaterproofingTemplateResponses];
 
 export type DeleteCadZonesOfSheetData = {
     body?: never;
@@ -33014,6 +34776,234 @@ export type RebuildCadWallsByRemarksResponses = {
 };
 
 export type RebuildCadWallsByRemarksResponse = RebuildCadWallsByRemarksResponses[keyof RebuildCadWallsByRemarksResponses];
+
+export type ReadCadWetRoomsData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+        /**
+         * View
+         */
+        view: number;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms';
+};
+
+export type ReadCadWetRoomsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadWetRoomsError = ReadCadWetRoomsErrors[keyof ReadCadWetRoomsErrors];
+
+export type ReadCadWetRoomsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadWetSheetRead;
+};
+
+export type ReadCadWetRoomsResponse = ReadCadWetRoomsResponses[keyof ReadCadWetRoomsResponses];
+
+export type PutCadWetRoomDecisionsData = {
+    body: CadWetRoomDecisionsWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+        /**
+         * View
+         */
+        view: number;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/decisions';
+};
+
+export type PutCadWetRoomDecisionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PutCadWetRoomDecisionsError = PutCadWetRoomDecisionsErrors[keyof PutCadWetRoomDecisionsErrors];
+
+export type PutCadWetRoomDecisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadWetSheetRead;
+};
+
+export type PutCadWetRoomDecisionsResponse = PutCadWetRoomDecisionsResponses[keyof PutCadWetRoomDecisionsResponses];
+
+export type DeleteCadWetRoomLostDecisionsData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+        /**
+         * View
+         */
+        view: number;
+    };
+    query: {
+        /**
+         * Walls Sha256
+         *
+         * Отпечаток расчёта, который видел человек
+         */
+        walls_sha256: string;
+    };
+    url: '/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/decisions/lost';
+};
+
+export type DeleteCadWetRoomLostDecisionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCadWetRoomLostDecisionsError = DeleteCadWetRoomLostDecisionsErrors[keyof DeleteCadWetRoomLostDecisionsErrors];
+
+export type DeleteCadWetRoomLostDecisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadWetSheetRead;
+};
+
+export type DeleteCadWetRoomLostDecisionsResponse = DeleteCadWetRoomLostDecisionsResponses[keyof DeleteCadWetRoomLostDecisionsResponses];
+
+export type CreateCadWetManualRoomData = {
+    body: CadWetManualRoomWrite;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+        /**
+         * View
+         */
+        view: number;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/manual';
+};
+
+export type CreateCadWetManualRoomErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadWetManualRoomError = CreateCadWetManualRoomErrors[keyof CreateCadWetManualRoomErrors];
+
+export type CreateCadWetManualRoomResponses = {
+    /**
+     * Successful Response
+     */
+    201: CadWetSheetRead;
+};
+
+export type CreateCadWetManualRoomResponse = CreateCadWetManualRoomResponses[keyof CreateCadWetManualRoomResponses];
+
+export type DeleteCadWetRoomData = {
+    body?: never;
+    path: {
+        /**
+         * Room Id
+         */
+        room_id: string;
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Page Index
+         */
+        page_index: number;
+        /**
+         * View
+         */
+        view: number;
+    };
+    query: {
+        /**
+         * Walls Sha256
+         *
+         * Отпечаток расчёта, который видел человек
+         */
+        walls_sha256: string;
+    };
+    url: '/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/{room_id}';
+};
+
+export type DeleteCadWetRoomErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCadWetRoomError = DeleteCadWetRoomErrors[keyof DeleteCadWetRoomErrors];
+
+export type DeleteCadWetRoomResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadWetSheetRead;
+};
+
+export type DeleteCadWetRoomResponse = DeleteCadWetRoomResponses[keyof DeleteCadWetRoomResponses];
 
 export type ApplyCadWindowLevelsToSectionData = {
     body?: never;

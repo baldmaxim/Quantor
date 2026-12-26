@@ -11,6 +11,8 @@ import { CadRemarksPanel } from '@/components/cad/viewer/CadRemarksPanel';
 import { CadSidePanel, type ICadSideTab } from '@/components/cad/viewer/CadSidePanel';
 import { CadZonesPanel } from '@/components/cad/viewer/CadZonesPanel';
 import { CadZonesQuality } from '@/components/cad/viewer/CadZonesQuality';
+import type { IWorkspaceCadWet } from '@/components/cad/wet/types';
+import { WetPanel } from '@/components/cad/wet/WetPanel';
 import { Button, SkeletonRows } from '@/components/ui';
 import { constructionTitle } from '@/lib/cad/construction-labels';
 import { CAD_REMARK_PERMISSION } from '@/lib/cad/remark-thread-queries';
@@ -35,6 +37,11 @@ export interface IWorkspaceCadSideJobs {
     IWorkspaceCadLeftProps,
     'projectId' | 'revisionId' | 'selectedJobId' | 'onSelectJob'
   > | null;
+}
+
+/** Раздел «Мокрые помещения» (ADR-0072); `null` или нет - раздела нет. */
+export interface IWorkspaceCadSideWet {
+  readonly wet?: IWorkspaceCadWet | null;
 }
 
 /** Управление открытым разделом снаружи: страница открывает раздел по действию окна «Обработка». */
@@ -91,7 +98,11 @@ const HINT = 'p-[var(--s-5)] text-xs text-muted';
  * Состав разделов зависит от режима (`CAD_SIDE_TABS`); разделы другого режима скрыты, но живы.
  */
 export const WorkspaceCadSide: FC<
-  IWorkspaceCadSideProps & IWorkspaceCadSideJobs & IWorkspaceCadSidePipeline & IWorkspaceCadSideMode
+  IWorkspaceCadSideProps &
+    IWorkspaceCadSideWet &
+    IWorkspaceCadSideJobs &
+    IWorkspaceCadSidePipeline &
+    IWorkspaceCadSideMode
 > = ({
   state,
   sheetLabel,
@@ -107,6 +118,7 @@ export const WorkspaceCadSide: FC<
   constructions = null,
   constructionCard = null,
   roof = null,
+  wet = null,
   finishes = null,
   sections = null,
   style = null,
@@ -205,6 +217,7 @@ export const WorkspaceCadSide: FC<
     zones: zones !== null && (edit.available || (edit.viewing && !monolith)),
     constructions: shownView !== null && constructions !== null,
     roof: shownView !== null && roof !== null,
+    wet: shownView !== null && wet !== null,
     mep: shownView?.mep != null && (edit.available || edit.viewing),
     remarks: shownView !== null && !monolith?.review,
   };
@@ -343,6 +356,17 @@ export const WorkspaceCadSide: FC<
         <RoofPanel
           key={`${roof.params.revisionId}:${roof.params.jobId}:${roof.params.pageIndex}:${roof.params.view}`}
           {...roof}
+        />
+      ),
+    },
+    wet && {
+      id: 'wet',
+      label: 'Мокрые помещения',
+      // Свой экземпляр на каждый вид: ошибка и начатый ввод другого листа не переносятся.
+      content: (
+        <WetPanel
+          key={`${wet.params.revisionId}:${wet.params.jobId}:${wet.params.pageIndex}:${wet.params.view}`}
+          {...wet}
         />
       ),
     },

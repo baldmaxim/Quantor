@@ -17,14 +17,16 @@ from app.contracts.cad_constructions import CadConstructionKind, CadGroupElement
 # Вид, толщина (мм, целая или с долей), материал (может быть пустым): `masonry|100|brick_solid`.
 # Монолитные перемычки над проёмами — с суффиксом: `monolith_wall|200|monolith_concrete|lintel`.
 # Двери, отделка МОП и кровля (заполнение ВОР): `door|<хеш типа>|900x2100`,
-# `finish|walls|<хеш слоя>`, `roof|<хеш слоя>`;
+# `finish|walls|<хеш слоя>`, `roof|<хеш слоя>`, мокрые помещения - `wet|<хеш состава и основания>`,
+# подземная гидроизоляция - `underground|<вид части>|<хеш состава и основания>`;
 # человекочитаемое название лежит в объекте сверки, а не в ключе (ключ - ASCII и короткий).
 GROUP_KEY_PATTERN: Final = (
     r"^(?:(?:masonry|monolith_wall|monolith_pylon|monolith_column|frame_partition|floor_slab)"
     r"\|\d{1,4}(?:\.\d{1,3})?\|[a-z_]{0,40}(?:\|lintel)?"
     r"|door\|[0-9a-f]{0,10}\|\d{1,5}x(?:\d{1,5}|n)"
     r"|finish\|(?:floor|walls|ceiling)\|[0-9a-f]{10}"
-    r"|roof\|[0-9a-f]{10})$"
+    r"|(?:roof|wet)\|[0-9a-f]{10}"
+    r"|underground\|(?:slab|slope|step|edge|shelf|wall|yard_wall|deck_step)\|[0-9a-f]{10})$"
 )
 MAX_LINKED_ITEMS: Final = 200
 MAX_SUGGESTIONS: Final = 10

@@ -13,12 +13,13 @@ describe('projectSections', () => {
     expect(keys({})).toEqual(['summary', 'sheets']);
   });
 
-  it('cad.export открывает «Здание», «Объёмы» и «Замечания», но не «Выпуск»', () => {
+  it('cad.export открывает «Здание», «Объёмы», «Подземную» и «Замечания», но не «Выпуск»', () => {
     expect(keys({ 'cad.export': true })).toEqual([
       'summary',
       'sheets',
       'building',
       'volumes',
+      'underground',
       'remarks',
     ]);
   });
@@ -42,6 +43,7 @@ describe('projectSections', () => {
       ['Листы', SHEETS],
       ['Здание', '/projects/p1/building3d'],
       ['Объёмы', '/projects/p1/vor'],
+      ['Подземная гидроизоляция', '/projects/p1/underground'],
       ['Замечания', '/projects/p1/remarks'],
       ['Выпуск', '/projects/p1/model'],
     ]);

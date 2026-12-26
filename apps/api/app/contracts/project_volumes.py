@@ -15,11 +15,20 @@ from pydantic import BaseModel
 from app.contracts.vor_fill import VorObjectSourceRead, VorQuantityRead
 from app.domain import JobStatus
 
-VolumeKind = Literal["concrete", "masonry", "partition", "door", "finish", "roof"]
+VolumeKind = Literal[
+    "concrete",
+    "masonry",
+    "partition",
+    "door",
+    "finish",
+    "roof",
+    "waterproofing",
+    "underground",
+]
 
 
 class ProjectVolumeObjectRead(BaseModel):
-    """Объект вида: группа конструкций, тип двери, слой отделки или кровли."""
+    """Объект вида: группа конструкций, тип двери, слой отделки или кровли, гидроизоляция."""
 
     group_key: str
     title: str
@@ -33,7 +42,8 @@ class ProjectVolumeObjectRead(BaseModel):
 class ProjectVolumeGroupRead(BaseModel):
     kind: VolumeKind
     title: str
-    # Итог вида; пуст, если величины объектов складывать нельзя (слои отделки и кровли).
+    # Итог вида; пуст, если величины объектов складывать нельзя (слои отделки и кровли,
+    # разные основания гидроизоляции).
     quantities: list[VorQuantityRead]
     incomplete: bool
     incomplete_reason: str | None

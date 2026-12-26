@@ -18,6 +18,7 @@ import { bboxPtToNormalized, type BboxPt, type IRemarkBinding } from '@/lib/cad/
 import { composePainters, createRemarksPainter, type IRemarkMark } from '@/lib/cad/remarks-painter';
 import { useStoredBoolean } from '@/lib/cad/useStoredBoolean';
 import { useStoredNumber } from '@/lib/cad/useStoredNumber';
+import { useCadWetRefresh } from '@/lib/cad/wet-queries';
 import { createConstructionsPainter } from '@/lib/cad/constructions-painter';
 import { createFacadesPainter } from '@/lib/cad/facades-painter';
 import { createSectionsPainter } from '@/lib/cad/sections-painter';
@@ -79,7 +80,9 @@ import { useWorkspaceCadFacades } from './useWorkspaceCadFacades';
 import { useWorkspaceCadStyle, type IStyleCaptureData } from './useWorkspaceCadStyle';
 import { useWorkspaceCadSections } from './useWorkspaceCadSections';
 import { useWorkspaceCadTender } from './useWorkspaceCadTender';
+import { useWorkspaceCadWet } from './useWorkspaceCadWet';
 import { useWorkspaceCadZones, type IWorkspaceCadZonesState } from './useWorkspaceCadZones';
+import type { IWorkspaceCadSideWet } from './WorkspaceCadSide';
 
 interface IUseWorkspaceCadInput {
   projectId: string;
@@ -102,7 +105,7 @@ interface IUseWorkspaceCadInput {
   active: boolean;
   /** Профиль читается и принимает щелчки только в открытом инструменте документа. */
   styleOpen?: boolean;
-  /** Открытый раздел правой панели CAD: участки кровли рисуются только на разделе «Кровля». */
+  /** Открытый раздел правой панели CAD: кровля и мокрые помещения рисуются только на своём. */
   sideTab?: string | null;
   /** Режим «Правка»: рисование и правка контуров зон работают только в нём. */
   editing: boolean;
@@ -143,7 +146,7 @@ export interface IWorkspaceCad {
   left: IWorkspaceCadLeftProps | null;
   /** Строка над холстом; `null` - у листа нет диагностики вида. */
   bar: IWorkspaceCadBarProps | null;
-  side: IWorkspaceCadSideProps;
+  side: IWorkspaceCadSideProps & IWorkspaceCadSideWet;
   /** Данные слоя рисования зоны; `null` - режим рисования выключен. */
   zoneCapture: IWorkspaceCadZonesState['capture'];
   /** Данные слоя образцов профиля оформления; `null` - режим выключен. */
@@ -509,12 +512,28 @@ export const useWorkspaceCad = ({
 
   // --- конструкции листа: кладка и монолит с величинами (ADR-0038) ---
   // На плане рисуют или правят контур: щелчки и Esc относятся к этому делу, а не к выбору конструкции.
-  const planBusy =
+  const otherDrawing =
     remarks.capturing ||
     zonesState.capture !== null ||
     zonesState.edit !== null ||
     zonesState.split !== null ||
     styleState.capture !== null;
+  // --- мокрые помещения (ADR-0072): помещения движка, решения, ручные контуры и составы ---
+  const wetState = useWorkspaceCadWet({
+    params,
+    preview,
+    frame,
+    pageSize,
+    camera,
+    viewportSize,
+    load: enabled && opened && revisionId !== null,
+    open: active && sideTab === 'wet',
+    blocked: otherDrawing || calibrating,
+    onShowPlan: () => {
+      if (canvasMode === '3d') setView3d(false);
+    },
+  });
+  const planBusy = otherDrawing || wetState.capture !== null;
   const constructionsState = useWorkspaceCadConstructions({
     params,
     frame,
@@ -539,18 +558,20 @@ export const useWorkspaceCad = ({
 
   // --- кровля (ADR-0064): участки движка, решения и составы ---
   const wallsSide = constructionsState.side;
+  const wallsStamp =
+    wallsSide?.status === 'ready'
+      ? wallsSide.data?.walls_sha256
+      : wallsSide?.status === 'not-ready'
+        ? null
+        : undefined;
+  useCadWetRefresh(params, wallsStamp);
   const { side: roofSide, painter: paintRoof } = useWorkspaceCadRoof({
     params,
     frame,
     pageSize,
     load: enabled && opened && revisionId !== null,
     open: active && sideTab === 'roof',
-    wallsStamp:
-      wallsSide?.status === 'ready'
-        ? wallsSide.data?.walls_sha256
-        : wallsSide?.status === 'not-ready'
-          ? null
-          : undefined,
+    wallsStamp,
   });
 
   // --- разрезы АР: уровни, решения человека, разметка на листе ---
@@ -733,6 +754,34 @@ export const useWorkspaceCad = ({
     ],
   );
 
+  const paintWet = wetState.painter;
+  const wetPainter = useMemo(
+    () =>
+      paintWet(
+        cadPainter === null &&
+          monolithPainter === null &&
+          constructionsPainter === null &&
+          zonesPainter === null &&
+          remarks.marks.length === 0 &&
+          sectionsPainter === null &&
+          facadesPainter === null &&
+          tenderPainter === null &&
+          roofPainter === null,
+      ),
+    [
+      paintWet,
+      cadPainter,
+      monolithPainter,
+      constructionsPainter,
+      zonesPainter,
+      sectionsPainter,
+      facadesPainter,
+      tenderPainter,
+      roofPainter,
+      remarks.marks.length,
+    ],
+  );
+
   const painter = useMemo<LayerPainter | null>(() => {
     if (pdfOnly) {
       return frameMarks.length
@@ -763,6 +812,7 @@ export const useWorkspaceCad = ({
       facadesPainter,
       tenderPainter,
       roofPainter,
+      wetPainter,
     );
   }, [
     pdfOnly,
@@ -775,6 +825,7 @@ export const useWorkspaceCad = ({
     facadesPainter,
     tenderPainter,
     roofPainter,
+    wetPainter,
     remarks.marks,
     remarks.activeId,
     colors.remarks,
@@ -921,7 +972,7 @@ export const useWorkspaceCad = ({
     tender: tender.layers,
   };
 
-  const side: IWorkspaceCadSideProps = {
+  const side: IWorkspaceCad['side'] = {
     state,
     sheetLabel: sheet ? (sheet.page_label ?? String(sheet.page_index + 1)) : null,
     floorTitle,
@@ -990,6 +1041,7 @@ export const useWorkspaceCad = ({
     constructions: constructionsState.side,
     constructionCard: constructionsState.card,
     roof: roofSide,
+    wet: wetState.side,
     sections: sectionsState.side,
     facades: enabled ? facadesState.side : null,
     style: enabled ? styleState.side : null,
@@ -1087,13 +1139,15 @@ export const useWorkspaceCad = ({
     left,
     bar,
     side,
-    zoneCapture: zonesState.capture,
+    zoneCapture: zonesState.capture ?? wetState.capture,
     styleCapture: enabled ? styleState.capture : null,
     zoneEdit: zonesState.edit,
     zoneSplit: zonesState.split,
     // Маски КР на плане важнее конструкций DXF, пока не открыто 3D самих конструкций.
-    constructionPicker: floor3d === null && maskPicker ? maskPicker : constructionsState.picker,
-    tenderPicker: remarks.capturing ? null : tender.picker,
+    // Открыт раздел «Мокрые помещения» - щелчок выбирает помещение, а не стену под ним.
+    constructionPicker:
+      wetState.picker ?? (floor3d === null && maskPicker ? maskPicker : constructionsState.picker),
+    tenderPicker: remarks.capturing || wetState.picker !== null ? null : tender.picker,
     floor3d,
     mask3d: mask3d && { ...mask3d, onPickElement: pickMask3d },
     viewParams: params,

@@ -6,7 +6,7 @@ import { TENDER_VERSIONS_FEATURE } from '@/lib/tender-versions';
 /** Разделы проекта на каждой его странице. Раздел, закрытый флагом, не показывается. */
 
 export type ProjectSectionKey =
-  'summary' | 'sheets' | 'building' | 'volumes' | 'remarks' | 'release';
+  'summary' | 'sheets' | 'building' | 'volumes' | 'underground' | 'remarks' | 'release';
 
 export interface IProjectSection {
   readonly key: ProjectSectionKey;
@@ -26,6 +26,9 @@ export const projectSections = (
     sheetsHref === null ? null : { key: 'sheets', label: 'Листы', href: sheetsHref },
     cad ? { key: 'building', label: 'Здание', href: `${base}/building3d` } : null,
     cad ? { key: 'volumes', label: 'Объёмы', href: `${base}/vor` } : null,
+    cad
+      ? { key: 'underground', label: 'Подземная гидроизоляция', href: `${base}/underground` }
+      : null,
     cad ? { key: 'remarks', label: 'Замечания', href: `${base}/remarks` } : null,
     features[MODEL_FEATURE] === true
       ? { key: 'release', label: 'Выпуск', href: `${base}/model` }

@@ -1,3 +1,5 @@
+import type { IWorkspaceCadWet } from '@/components/cad/wet/types';
+
 import type { IWorkspaceCadMonolith, IWorkspaceCadSideProps } from './types';
 
 /** Чем занят лист CAD: проверкой (по умолчанию) или правкой контуров, зон и трасс. */
@@ -18,6 +20,7 @@ export const CAD_SIDE_TABS: Readonly<Record<CadSideMode, readonly string[]>> = {
     'layers',
     'constructions',
     'roof',
+    'wet',
     'remarks',
     'job',
   ],
@@ -37,7 +40,7 @@ export const tabOwner = (id: string): CadSideMode | null => {
 
 /** Роли без права на правку режима не видят: зоны и трассы они смотрят в проверке. */
 const READER_TABS: readonly string[] = CAD_SIDE_TABS.review.flatMap((id) =>
-  id === 'layers' ? [id, 'zones'] : id === 'roof' ? [id, 'mep'] : [id],
+  id === 'layers' ? [id, 'zones'] : id === 'wet' ? [id, 'mep'] : [id],
 );
 
 /** Порядок разделов режима. У листа КР «Просмотр» стоит рядом с «Проверкой». */
@@ -155,11 +158,12 @@ export const leaveBlock = ({ zones, constructions, constructionCard }: SideWork)
 
 /** Почему сейчас нельзя перейти к правке; `null` - можно. */
 export const enterBlock = (
-  { view, monolith }: SideWork,
+  { view, monolith, wet }: SideWork & { readonly wet?: IWorkspaceCadWet | null },
   approvalPending: boolean,
 ): string | null => {
   if (approvalPending) return 'Дождитесь ответа по одобрению.';
   if (view?.remarks?.marking) return 'Сначала закончите отметку участка в «Замечаниях».';
+  if (wet?.manual.seed) return 'Сначала сохраните или отмените обводку помещения.';
   if (monolith?.review?.draft) return 'Сначала сохраните или отмените рамку на листе.';
   return null;
 };

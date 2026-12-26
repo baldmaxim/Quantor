@@ -2140,7 +2140,9 @@
               "construction",
               "door",
               "finish",
-              "roof"
+              "roof",
+              "waterproofing",
+              "underground"
             ],
             "title": "Kind",
             "type": "string"
@@ -2175,7 +2177,9 @@
               "construction",
               "door",
               "finish",
-              "roof"
+              "roof",
+              "waterproofing",
+              "underground"
             ],
             "title": "Kind",
             "type": "string"
@@ -21053,6 +21057,1022 @@
         "title": "CadStyleVersionWrite",
         "type": "object"
       },
+      "CadUndergroundDecisionsWrite": {
+        "additionalProperties": false,
+        "description": "Решение сразу по нескольким частям, целиком или никак. Подтверждает и новую калибровку.",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "part_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Part Ids",
+            "type": "array"
+          },
+          "seen_sha256": {
+            "description": "Отпечаток ведомости, которую видел человек",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Seen Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seen_sha256",
+          "part_ids",
+          "decision"
+        ],
+        "title": "CadUndergroundDecisionsWrite",
+        "type": "object"
+      },
+      "CadUndergroundJoint": {
+        "additionalProperties": false,
+        "description": "Как связаны два листа.\n\n`cut` - листы продолжают друг друга: линия через две точки - стык, за ней на каждом листе не\nсчитается; `overlay` - одно место на двух листах, только для проверки наложений; `separate` - на\nлистах разные места.",
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/JointSide"
+          },
+          "keep": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Точка первого листа по ту сторону стыка, которую на нём считают",
+            "title": "Keep"
+          },
+          "mode": {
+            "enum": [
+              "cut",
+              "overlay",
+              "separate"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "second": {
+            "$ref": "#/components/schemas/JointSide"
+          }
+        },
+        "required": [
+          "mode",
+          "first",
+          "second"
+        ],
+        "title": "CadUndergroundJoint",
+        "type": "object"
+      },
+      "CadUndergroundKindRead": {
+        "description": "Итог вида: принятое, из него допущения; остальное в итог не входит.",
+        "properties": {
+          "accepted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assumption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excluded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "slab",
+              "slope",
+              "step",
+              "edge",
+              "shelf",
+              "wall",
+              "yard_wall",
+              "deck_step"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "left_out": {
+            "title": "Left Out",
+            "type": "integer"
+          },
+          "unreviewed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "accepted",
+          "assumption",
+          "unreviewed",
+          "excluded",
+          "left_out"
+        ],
+        "title": "CadUndergroundKindRead",
+        "type": "object"
+      },
+      "CadUndergroundPartRead": {
+        "properties": {
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "assumed": {
+            "title": "Assumed",
+            "type": "boolean"
+          },
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cut_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut M"
+          },
+          "cut_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut M2"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "doors_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doors M2"
+          },
+          "ground_gap_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ground Gap M"
+          },
+          "height_max_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Max M"
+          },
+          "height_mean_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mean M"
+          },
+          "height_min_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Min M"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "slab",
+              "slope",
+              "step",
+              "edge",
+              "shelf",
+              "wall",
+              "yard_wall",
+              "deck_step"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overlaps_with": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Overlaps With",
+            "type": "array"
+          },
+          "params": {
+            "description": "slab - низ плиты; slope - скосы и отвесные грани приямков и утолщений; step - уступ низа плиты; edge - край плиты; shelf - полка; wall - стена в грунте; yard_wall - стена секции в засыпке двора; deck_step - уступ плиты покрытия и бок рампы",
+            "discriminator": {
+              "mapping": {
+                "deck_step": "#/components/schemas/DeckStepParams",
+                "edge": "#/components/schemas/EdgeParams",
+                "shelf": "#/components/schemas/ShelfParams",
+                "slab": "#/components/schemas/SlabParams",
+                "slope": "#/components/schemas/SlopeParams",
+                "step": "#/components/schemas/StepParams",
+                "wall": "#/components/schemas/WallParams",
+                "yard_wall": "#/components/schemas/YardWallParams"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlabParams"
+              },
+              {
+                "$ref": "#/components/schemas/SlopeParams"
+              },
+              {
+                "$ref": "#/components/schemas/StepParams"
+              },
+              {
+                "$ref": "#/components/schemas/EdgeParams"
+              },
+              {
+                "$ref": "#/components/schemas/ShelfParams"
+              },
+              {
+                "$ref": "#/components/schemas/WallParams"
+              },
+              {
+                "$ref": "#/components/schemas/YardWallParams"
+              },
+              {
+                "$ref": "#/components/schemas/DeckStepParams"
+              }
+            ],
+            "title": "Params"
+          },
+          "points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "raise_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raise M2"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "source_missing",
+                "geometry_missing",
+                "calibration_missing",
+                "calibration_changed",
+                "geometry_invalid",
+                "size_missing",
+                "rows_missing",
+                "zero_missing",
+                "raise_missing",
+                "bottom_missing",
+                "ground_missing",
+                "top_missing",
+                "height_negative",
+                "ground_below_bottom",
+                "doors_too_wide",
+                "door_place_missing",
+                "outside_joint",
+                "sheets_not_joined",
+                "parts_overlap"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "rows_m2": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Rows M2",
+            "type": "array"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contracts__cad_underground__SheetRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_note": {
+            "title": "Source Note",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "source_note",
+          "assumption",
+          "decision",
+          "template_id",
+          "template_name",
+          "assumed",
+          "sheet",
+          "points",
+          "params",
+          "length_m",
+          "height_mean_m",
+          "height_min_m",
+          "height_max_m",
+          "doors_m2",
+          "raise_m2",
+          "rows_m2",
+          "area_m2",
+          "ground_gap_m",
+          "cut_m2",
+          "cut_m",
+          "reasons",
+          "overlaps_with",
+          "counted",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CadUndergroundPartRead",
+        "type": "object"
+      },
+      "CadUndergroundPartWrite": {
+        "additionalProperties": false,
+        "description": "Часть целиком: и создание, и замена.",
+        "properties": {
+          "assumption": {
+            "default": false,
+            "description": "Допущение: в итоге - отдельной суммой",
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "accepted - принято, excluded - не считать, null - не проверено",
+            "title": "Decision"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "description": "slab - низ плиты; slope - скосы и отвесные грани приямков и утолщений; step - уступ низа плиты; edge - край плиты; shelf - полка; wall - стена в грунте; yard_wall - стена секции в засыпке двора; deck_step - уступ плиты покрытия и бок рампы",
+            "discriminator": {
+              "mapping": {
+                "deck_step": "#/components/schemas/DeckStepParams",
+                "edge": "#/components/schemas/EdgeParams",
+                "shelf": "#/components/schemas/ShelfParams",
+                "slab": "#/components/schemas/SlabParams",
+                "slope": "#/components/schemas/SlopeParams",
+                "step": "#/components/schemas/StepParams",
+                "wall": "#/components/schemas/WallParams",
+                "yard_wall": "#/components/schemas/YardWallParams"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlabParams"
+              },
+              {
+                "$ref": "#/components/schemas/SlopeParams"
+              },
+              {
+                "$ref": "#/components/schemas/StepParams"
+              },
+              {
+                "$ref": "#/components/schemas/EdgeParams"
+              },
+              {
+                "$ref": "#/components/schemas/ShelfParams"
+              },
+              {
+                "$ref": "#/components/schemas/WallParams"
+              },
+              {
+                "$ref": "#/components/schemas/YardWallParams"
+              },
+              {
+                "$ref": "#/components/schemas/DeckStepParams"
+              }
+            ],
+            "title": "Params"
+          },
+          "points": {
+            "default": [],
+            "description": "Нормализованные точки листа: контур плиты (без повтора первой) или ломаная",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 500,
+            "title": "Points",
+            "type": "array"
+          },
+          "seen_sha256": {
+            "description": "Отпечаток ведомости, которую видел человек",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Seen Sha256",
+            "type": "string"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetRef-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Обязателен всем, кроме скосов"
+          },
+          "source_note": {
+            "default": "",
+            "description": "Откуда размеры и отметки; без источника часть в итог не входит",
+            "maxLength": 500,
+            "title": "Source Note",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Состав области `underground`",
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "seen_sha256",
+          "name",
+          "params"
+        ],
+        "title": "CadUndergroundPartWrite",
+        "type": "object"
+      },
+      "CadUndergroundRead": {
+        "description": "Подземная гидроизоляция объекта: настройки, части, итоги, предупреждения.",
+        "properties": {
+          "incomplete": {
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/CadUndergroundPartRead"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CadUndergroundSettings"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CadUndergroundTotalsRead"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/CadUndergroundWarningRead"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "sha256",
+          "settings",
+          "parts",
+          "totals",
+          "incomplete",
+          "warnings"
+        ],
+        "title": "CadUndergroundRead",
+        "type": "object"
+      },
+      "CadUndergroundSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "joints": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CadUndergroundJoint"
+            },
+            "maxItems": 20,
+            "title": "Joints",
+            "type": "array"
+          },
+          "raise_mm": {
+            "anyOf": [
+              {
+                "description": "Заведение над землёй, мм",
+                "maximum": 1500.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raise Mm"
+          },
+          "slab_top_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Верх фундаментной плиты от нуля: низ стен по умолчанию",
+            "title": "Slab Top Mm"
+          },
+          "zero_abs_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Абсолютная отметка нуля здания",
+            "title": "Zero Abs Mm"
+          }
+        },
+        "title": "CadUndergroundSettings",
+        "type": "object"
+      },
+      "CadUndergroundSettingsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "joints": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CadUndergroundJoint"
+            },
+            "maxItems": 20,
+            "title": "Joints",
+            "type": "array"
+          },
+          "raise_mm": {
+            "anyOf": [
+              {
+                "description": "Заведение над землёй, мм",
+                "maximum": 1500.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raise Mm"
+          },
+          "seen_sha256": {
+            "description": "Отпечаток ведомости, которую видел человек",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Seen Sha256",
+            "type": "string"
+          },
+          "slab_top_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Верх фундаментной плиты от нуля: низ стен по умолчанию",
+            "title": "Slab Top Mm"
+          },
+          "zero_abs_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Абсолютная отметка нуля здания",
+            "title": "Zero Abs Mm"
+          }
+        },
+        "required": [
+          "seen_sha256"
+        ],
+        "title": "CadUndergroundSettingsWrite",
+        "type": "object"
+      },
+      "CadUndergroundSumRead": {
+        "properties": {
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parts",
+          "area_m2"
+        ],
+        "title": "CadUndergroundSumRead",
+        "type": "object"
+      },
+      "CadUndergroundTotalsRead": {
+        "description": "Подземная часть - одна на объект: ни этажность, ни число слоёв площадь не умножают.",
+        "properties": {
+          "accepted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assumption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/CadUndergroundKindRead"
+            },
+            "title": "By Kind",
+            "type": "array"
+          },
+          "excluded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left_out": {
+            "title": "Left Out",
+            "type": "integer"
+          },
+          "no_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unreviewed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadUndergroundSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accepted",
+          "assumption",
+          "no_template",
+          "unreviewed",
+          "excluded",
+          "left_out",
+          "by_kind"
+        ],
+        "title": "CadUndergroundTotalsRead",
+        "type": "object"
+      },
+      "CadUndergroundWarningRead": {
+        "properties": {
+          "code": {
+            "enum": [
+              "part_undefined",
+              "unreviewed",
+              "no_template",
+              "sheets_not_joined",
+              "parts_overlap",
+              "joint_broken",
+              "joint_short",
+              "joint_turned",
+              "joint_cut_lost",
+              "slabs_overlap_slightly",
+              "slab_missing",
+              "walls_gap",
+              "edges_gap",
+              "sheets_not_linked",
+              "yard_wall_overlaps_wall",
+              "roof_upstand",
+              "slope_overlaps_kept"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "names": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "part_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Part Ids",
+            "type": "array"
+          },
+          "value_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value M"
+          },
+          "value_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value M2"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "CadUndergroundWarningRead",
+        "type": "object"
+      },
       "CadViewDiagnosticsRead": {
         "properties": {
           "acceptance": {
@@ -22006,6 +23026,1580 @@
           "message"
         ],
         "title": "CadWallsWarningRead",
+        "type": "object"
+      },
+      "CadWaterproofingTemplatePatch": {
+        "additionalProperties": false,
+        "description": "Частичная правка: переданное заменяет хранимое; `null` очищает только толщину.",
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "requirement",
+                  "assumption",
+                  "owner"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "coats": {
+            "anyOf": [
+              {
+                "description": "Число слоёв: в площадь не входит",
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coats"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owners": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "apartment",
+                    "tenant",
+                    "mop"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owners"
+          },
+          "room_classes": {
+            "anyOf": [
+              {
+                "description": "bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)",
+                "items": {
+                  "enum": [
+                    "bathroom",
+                    "laundry",
+                    "cleaning",
+                    "washing",
+                    "kitchen",
+                    "disputed"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Classes"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness Mm"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "description": "Высота завода на стены, мм",
+                "maximum": 1500.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Mm"
+          },
+          "work": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work"
+          }
+        },
+        "title": "CadWaterproofingTemplatePatch",
+        "type": "object"
+      },
+      "CadWaterproofingTemplateRead": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "requirement",
+              "assumption",
+              "owner"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "coats": {
+            "title": "Coats",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "material": {
+            "title": "Material",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owners": {
+            "items": {
+              "enum": [
+                "apartment",
+                "tenant",
+                "mop"
+              ],
+              "type": "string"
+            },
+            "title": "Owners",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "room_classes": {
+            "items": {
+              "enum": [
+                "bathroom",
+                "laundry",
+                "cleaning",
+                "washing",
+                "kitchen",
+                "disputed"
+              ],
+              "type": "string"
+            },
+            "title": "Room Classes",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "rooms",
+              "underground"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness Mm"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Mm"
+          },
+          "work": {
+            "title": "Work",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "scope",
+          "name",
+          "work",
+          "material",
+          "coats",
+          "thickness_mm",
+          "upstand_mm",
+          "basis",
+          "room_classes",
+          "owners",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CadWaterproofingTemplateRead",
+        "type": "object"
+      },
+      "CadWaterproofingTemplateWrite": {
+        "additionalProperties": false,
+        "description": "Состав гидроизоляции: одна мембрана. Умолчаний нет - значения вводит человек.",
+        "properties": {
+          "basis": {
+            "description": "requirement - требование ПД; assumption - допущение; owner - решение владельца",
+            "enum": [
+              "requirement",
+              "assumption",
+              "owner"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "coats": {
+            "description": "Число слоёв: в площадь не входит",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Coats",
+            "type": "integer"
+          },
+          "material": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Material",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "owners": {
+            "default": [],
+            "items": {
+              "enum": [
+                "apartment",
+                "tenant",
+                "mop"
+              ],
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Owners",
+            "type": "array"
+          },
+          "room_classes": {
+            "default": [],
+            "description": "bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)",
+            "items": {
+              "enum": [
+                "bathroom",
+                "laundry",
+                "cleaning",
+                "washing",
+                "kitchen",
+                "disputed"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Room Classes",
+            "type": "array"
+          },
+          "scope": {
+            "default": "rooms",
+            "enum": [
+              "rooms",
+              "underground"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness Mm"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "description": "Высота завода на стены, мм",
+                "maximum": 1500.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Mm"
+          },
+          "work": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Work",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "work",
+          "material",
+          "coats",
+          "basis"
+        ],
+        "title": "CadWaterproofingTemplateWrite",
+        "type": "object"
+      },
+      "CadWetManualEdge": {
+        "additionalProperties": false,
+        "description": "Ребро ручного контура без завода: от вершины `index` к следующей (последнее замыкает).",
+        "properties": {
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "door",
+              "open"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "kind"
+        ],
+        "title": "CadWetManualEdge",
+        "type": "object"
+      },
+      "CadWetManualRoomWrite": {
+        "additionalProperties": false,
+        "description": "Помещение без грани: контур рисует человек, площадь и длину завода считает сервер.",
+        "properties": {
+          "contour": {
+            "description": "Нормализованные точки страницы, без повтора первой",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 500,
+            "minItems": 3,
+            "title": "Contour",
+            "type": "array"
+          },
+          "edges": {
+            "default": [],
+            "description": "Рёбра двери и открытой границы",
+            "items": {
+              "$ref": "#/components/schemas/CadWetManualEdge"
+            },
+            "maxItems": 500,
+            "title": "Edges",
+            "type": "array"
+          },
+          "mark": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Mark",
+            "type": "string"
+          },
+          "mark_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Id марки из `unplaced`, которую закрывает контур; у марки кухни целиком это её кухонная зона, точку марки контур накрывать не обязан",
+            "title": "Mark Id"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "enum": [
+              "apartment",
+              "tenant",
+              "mop"
+            ],
+            "title": "Owner",
+            "type": "string"
+          },
+          "room_class": {
+            "description": "bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)",
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed"
+            ],
+            "title": "Room Class",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "walls_sha256": {
+            "description": "Отпечаток расчёта, который видел человек",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Walls Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "walls_sha256",
+          "contour",
+          "room_class",
+          "owner"
+        ],
+        "title": "CadWetManualRoomWrite",
+        "type": "object"
+      },
+      "CadWetPreviousRead": {
+        "description": "Устаревшее решение: что было на момент принятия - предложить при повторном.",
+        "properties": {
+          "area_m2": {
+            "title": "Area M2",
+            "type": "number"
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "excluded"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "room_class": {
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed",
+              "other",
+              "unknown"
+            ],
+            "title": "Room Class",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "upstand_length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Length M"
+          }
+        },
+        "required": [
+          "decision",
+          "area_m2",
+          "upstand_length_m",
+          "room_class",
+          "owner",
+          "template_id",
+          "reasons"
+        ],
+        "title": "CadWetPreviousRead",
+        "type": "object"
+      },
+      "CadWetRoomDecisionWrite": {
+        "additionalProperties": false,
+        "description": "Решение по помещению. Класс и владелец не переданы - действуют прежние или выведенные.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "accepted",
+              "excluded"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "room_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bathroom",
+                  "laundry",
+                  "cleaning",
+                  "washing",
+                  "kitchen",
+                  "disputed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bathroom - с/у, ванная, туалет, душевая; laundry - постирочная; cleaning - ПУИ; washing - моечная, лапомойка; kitchen - кухня-ниша и кухонная зона; disputed - цех, отходы, пресскомпактор, насосная (вне итога)",
+            "title": "Room Class"
+          },
+          "room_id": {
+            "description": "Id помещения либо марки из `unplaced`: марку можно только исключить",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Room Id",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "room_id",
+          "decision"
+        ],
+        "title": "CadWetRoomDecisionWrite",
+        "type": "object"
+      },
+      "CadWetRoomDecisionsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/CadWetRoomDecisionWrite"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Decisions",
+            "type": "array"
+          },
+          "walls_sha256": {
+            "description": "Отпечаток расчёта, который видел человек",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Walls Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "walls_sha256",
+          "decisions"
+        ],
+        "title": "CadWetRoomDecisionsWrite",
+        "type": "object"
+      },
+      "CadWetRoomRead": {
+        "properties": {
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "auto_class": {
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed",
+              "other",
+              "unknown"
+            ],
+            "title": "Auto Class",
+            "type": "string"
+          },
+          "auto_owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Owner"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "requirement",
+                  "assumption",
+                  "owner"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "conflict": {
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "expl_area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expl Area M2"
+          },
+          "holes": {
+            "items": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Holes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "room",
+              "kitchen_zone",
+              "manual"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "linked_mark_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Mark Id"
+          },
+          "mark": {
+            "title": "Mark",
+            "type": "string"
+          },
+          "mark_mm": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Mm"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_edges": {
+            "items": {
+              "$ref": "#/components/schemas/WallsRoomOpenEdge"
+            },
+            "title": "Open Edges",
+            "type": "array"
+          },
+          "openings": {
+            "items": {
+              "$ref": "#/components/schemas/WallsRoomOpening"
+            },
+            "title": "Openings",
+            "type": "array"
+          },
+          "overlaps_views": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Overlaps Views",
+            "type": "array"
+          },
+          "overlaps_with": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Overlaps With",
+            "type": "array"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "perimeter_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perimeter M"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetPreviousRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "room_class": {
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed",
+              "other",
+              "unknown"
+            ],
+            "title": "Room Class",
+            "type": "string"
+          },
+          "section_title": {
+            "title": "Section Title",
+            "type": "string"
+          },
+          "shell": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Shell",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "check"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Template Id"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
+          "total_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total M2"
+          },
+          "upstand_length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Length M"
+          },
+          "upstand_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand M2"
+          },
+          "upstand_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand Mm"
+          },
+          "wall_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Wall Ids",
+            "type": "array"
+          },
+          "zone_label_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Label M2"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mark",
+          "name",
+          "section_title",
+          "status",
+          "reasons",
+          "expl_area_m2",
+          "zone_label_m2",
+          "mark_mm",
+          "shell",
+          "holes",
+          "openings",
+          "open_edges",
+          "wall_ids",
+          "area_m2",
+          "perimeter_m",
+          "upstand_length_m",
+          "auto_class",
+          "auto_owner",
+          "room_class",
+          "owner",
+          "decision",
+          "conflict",
+          "overlaps_with",
+          "overlaps_views",
+          "linked_mark_id",
+          "previous",
+          "template_id",
+          "template_name",
+          "basis",
+          "suggested_template_id",
+          "upstand_mm",
+          "upstand_m2",
+          "total_m2",
+          "counted"
+        ],
+        "title": "CadWetRoomRead",
+        "type": "object"
+      },
+      "CadWetSheetRead": {
+        "description": "Мокрые помещения вида листа.",
+        "properties": {
+          "incomplete": {
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "lost_decisions": {
+            "title": "Lost Decisions",
+            "type": "integer"
+          },
+          "marks_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marks Total"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "other_rooms": {
+            "title": "Other Rooms",
+            "type": "integer"
+          },
+          "other_unplaced": {
+            "title": "Other Unplaced",
+            "type": "integer"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/CadWetRoomRead"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "missing",
+                  "not_floor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CadWetTotalsRead"
+          },
+          "unplaced": {
+            "items": {
+              "$ref": "#/components/schemas/CadWetUnplacedRead"
+            },
+            "title": "Unplaced",
+            "type": "array"
+          },
+          "view": {
+            "title": "View",
+            "type": "integer"
+          },
+          "walls_sha256": {
+            "title": "Walls Sha256",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/CadWetWarningRead"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision_id",
+          "page_index",
+          "view",
+          "walls_sha256",
+          "status",
+          "message",
+          "marks_total",
+          "rooms",
+          "other_rooms",
+          "unplaced",
+          "other_unplaced",
+          "totals",
+          "lost_decisions",
+          "incomplete",
+          "warnings"
+        ],
+        "title": "CadWetSheetRead",
+        "type": "object"
+      },
+      "CadWetSumRead": {
+        "properties": {
+          "floor_m2": {
+            "title": "Floor M2",
+            "type": "number"
+          },
+          "rooms": {
+            "title": "Rooms",
+            "type": "integer"
+          },
+          "total_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total M2"
+          },
+          "upstand_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstand M2"
+          }
+        },
+        "required": [
+          "rooms",
+          "floor_m2",
+          "upstand_m2",
+          "total_m2"
+        ],
+        "title": "CadWetSumRead",
+        "type": "object"
+      },
+      "CadWetTotalsRead": {
+        "description": "Суммы вида листа на один этаж. `null` - не посчитано, а не ноль.",
+        "properties": {
+          "accepted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assumption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disputed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excluded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "no_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requirement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unknown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unreviewed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadWetSumRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accepted",
+          "requirement",
+          "assumption",
+          "owner",
+          "no_template",
+          "unreviewed",
+          "disputed",
+          "unknown",
+          "excluded"
+        ],
+        "title": "CadWetTotalsRead",
+        "type": "object"
+      },
+      "CadWetUnplacedRead": {
+        "description": "Марка без замкнутой грани: обвести вручную или не считать.",
+        "properties": {
+          "covered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered By"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "const": "excluded",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "expl_area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expl Area M2"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mark": {
+            "title": "Mark",
+            "type": "string"
+          },
+          "mark_mm": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Mark Mm",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "room_class": {
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed",
+              "other",
+              "unknown"
+            ],
+            "title": "Room Class",
+            "type": "string"
+          },
+          "section_title": {
+            "title": "Section Title",
+            "type": "string"
+          },
+          "unresolved": {
+            "title": "Unresolved",
+            "type": "boolean"
+          },
+          "whole_kitchen": {
+            "title": "Whole Kitchen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mark",
+          "name",
+          "section_title",
+          "expl_area_m2",
+          "mark_mm",
+          "reason",
+          "room_class",
+          "owner",
+          "whole_kitchen",
+          "covered_by",
+          "decision",
+          "unresolved"
+        ],
+        "title": "CadWetUnplacedRead",
+        "type": "object"
+      },
+      "CadWetWarningRead": {
+        "properties": {
+          "code": {
+            "enum": [
+              "rooms_not_computed",
+              "frame_missing",
+              "decision_lost",
+              "decision_conflict",
+              "rooms_overlap",
+              "decision_outdated",
+              "unreviewed",
+              "class_unknown",
+              "no_template",
+              "template_mismatch",
+              "marks_unplaced",
+              "kitchen_zone_missing",
+              "upstand_undefined"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "room_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Room Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "room_ids"
+        ],
+        "title": "CadWetWarningRead",
         "type": "object"
       },
       "CadWindowLevelsApplyRead": {
@@ -34385,6 +36979,48 @@
         "title": "DataPolicy",
         "type": "string"
       },
+      "DeckStepParams": {
+        "additionalProperties": false,
+        "description": "Уступ плиты покрытия или бок рампы: высота меняется от начала к концу линейно.",
+        "properties": {
+          "height_end_mm": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height End Mm"
+          },
+          "height_start_mm": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Start Mm"
+          },
+          "kind": {
+            "const": "deck_step",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "DeckStepParams",
+        "type": "object"
+      },
       "Derivation": {
         "additionalProperties": false,
         "description": "Происхождение элемента или значения сети.",
@@ -35675,6 +38311,96 @@
           }
         },
         "title": "DocumentUpdate",
+        "type": "object"
+      },
+      "DoorRow": {
+        "additionalProperties": false,
+        "properties": {
+          "at_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "От начала участка до ближнего края двери; нужно участку, который режет стык",
+            "title": "At Mm"
+          },
+          "count": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "width_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Width Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width_mm",
+          "count"
+        ],
+        "title": "DoorRow",
+        "type": "object"
+      },
+      "EdgeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "kind": {
+            "const": "edge",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "EdgeParams",
+        "type": "object"
+      },
+      "ElevationMark": {
+        "additionalProperties": false,
+        "description": "Отметка в точке участка. Между отметками - линейно, за крайними - как у крайней.",
+        "properties": {
+          "at_mm": {
+            "description": "Расстояние вдоль участка от его первой точки; отметка угла может лежать за началом (меньше нуля) или за концом",
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "title": "At Mm",
+            "type": "number"
+          },
+          "elevation_mm": {
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "title": "Elevation Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at_mm",
+          "elevation_mm"
+        ],
+        "title": "ElevationMark",
         "type": "object"
       },
       "EngineRef": {
@@ -38170,6 +40896,78 @@
         "title": "JobType",
         "type": "string"
       },
+      "JointSide": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Две точки объекта; на обоих листах - те же и в том же порядке",
+            "title": "Line"
+          },
+          "page_index": {
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "page_index"
+        ],
+        "title": "JointSide",
+        "type": "object"
+      },
       "LengthUnit": {
         "description": "Единица, в которой человек вводит известный размер.\n\nВнутренний канон — миллиметр: именно в нём проставлены размеры на строительных\nчертежах. Введённое значение сохраняется вместе с единицей — как доказательство\nтого, что именно набрал человек.",
         "enum": [
@@ -38953,7 +41751,7 @@
           },
           "sheets": {
             "items": {
-              "$ref": "#/components/schemas/SheetRef"
+              "$ref": "#/components/schemas/app__contracts__mep__common__SheetRef"
             },
             "minItems": 1,
             "title": "Sheets",
@@ -39064,7 +41862,7 @@
           "sheets": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/SheetRef"
+              "$ref": "#/components/schemas/app__contracts__mep__common__SheetRef"
             },
             "title": "Sheets",
             "type": "array"
@@ -43617,7 +46415,9 @@
               "partition",
               "door",
               "finish",
-              "roof"
+              "roof",
+              "waterproofing",
+              "underground"
             ],
             "title": "Kind",
             "type": "string"
@@ -43665,7 +46465,7 @@
         "type": "object"
       },
       "ProjectVolumeObjectRead": {
-        "description": "Объект вида: группа конструкций, тип двери, слой отделки или кровли.",
+        "description": "Объект вида: группа конструкций, тип двери, слой отделки или кровли, гидроизоляция.",
         "properties": {
           "group_key": {
             "title": "Group Key",
@@ -46915,74 +49715,24 @@
         "title": "SheetRead",
         "type": "object"
       },
-      "SheetRef": {
+      "SheetRef-Input": {
         "additionalProperties": false,
-        "description": "Лист, на котором лежит геометрия, и основание для метрики.",
         "properties": {
-          "calibration": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CalibrationSnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "geometry_fingerprint": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Geometry Fingerprint",
-            "type": "string"
-          },
-          "level_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 1,
-                "pattern": "^[A-Za-z0-9._:\\-]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Level Id"
-          },
           "page_index": {
+            "maximum": 9999.0,
             "minimum": 0.0,
             "title": "Page Index",
             "type": "integer"
           },
-          "scale_calibration_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 1,
-                "pattern": "^[A-Za-z0-9._:\\-]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scale Calibration Id"
-          },
-          "scale_status": {
-            "$ref": "#/components/schemas/ScaleStatus",
-            "default": "uncalibrated"
-          },
-          "sheet_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._:\\-]+$",
-            "title": "Sheet Id",
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
             "type": "string"
           }
         },
         "required": [
-          "sheet_id",
-          "page_index",
-          "geometry_fingerprint"
+          "revision_id",
+          "page_index"
         ],
         "title": "SheetRef",
         "type": "object"
@@ -47136,6 +49886,152 @@
         "title": "SheetRegistersOut",
         "type": "object"
       },
+      "ShelfParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "shelf",
+            "title": "Kind",
+            "type": "string"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ShelfParams",
+        "type": "object"
+      },
+      "SlabParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "slab",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SlabParams",
+        "type": "object"
+      },
+      "SlopeParams": {
+        "additionalProperties": false,
+        "description": "Прибавка к площади плиты в плане; наложения соседних скосов не вычитаются.",
+        "properties": {
+          "kind": {
+            "const": "slope",
+            "title": "Kind",
+            "type": "string"
+          },
+          "rows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SlopeRow"
+            },
+            "maxItems": 200,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SlopeParams",
+        "type": "object"
+      },
+      "SlopeRow": {
+        "additionalProperties": false,
+        "description": "Типоразмер скосов. `rect` - приямок или утолщение: скос по четырём сторонам; `strip` - полоса\nвдоль линии: длина - по середине скоса.",
+        "properties": {
+          "angle_deg": {
+            "description": "Угол к горизонтали; 90 - отвесная грань",
+            "maximum": 90.0,
+            "minimum": 5.0,
+            "title": "Angle Deg",
+            "type": "number"
+          },
+          "count": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "depth_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Depth Mm",
+            "type": "number"
+          },
+          "length_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Length Mm",
+            "type": "number"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "rect",
+              "strip"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "size_at": {
+            "default": "wide",
+            "description": "Размеры - по широкой или по узкой стороне скоса",
+            "enum": [
+              "wide",
+              "narrow"
+            ],
+            "title": "Size At",
+            "type": "string"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Только у `rect`",
+            "title": "Width Mm"
+          }
+        },
+        "required": [
+          "shape",
+          "length_mm",
+          "depth_mm",
+          "angle_deg",
+          "count"
+        ],
+        "title": "SlopeRow",
+        "type": "object"
+      },
       "SourceAvailability": {
         "additionalProperties": false,
         "description": "Какие каналы были доступны. Отсутствие текстового слоя — `unavailable`, не ошибка.",
@@ -47276,6 +50172,34 @@
         ],
         "title": "SourceType",
         "type": "string"
+      },
+      "StepParams": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "kind": {
+            "const": "step",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "StepParams",
+        "type": "object"
       },
       "SubjectKind": {
         "description": "Вид объекта, на который ссылается контракт. Только понятия ядра, без дисциплины.",
@@ -50878,7 +53802,9 @@
               "construction",
               "door",
               "finish",
-              "roof"
+              "roof",
+              "waterproofing",
+              "underground"
             ],
             "title": "Kind",
             "type": "string"
@@ -50896,7 +53822,7 @@
         "type": "object"
       },
       "VorObjectRead": {
-        "description": "Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП или слой кровли.",
+        "description": "Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП, слой кровли,\nгидроизоляция мокрых помещений или вида подземных частей одного состава и основания.",
         "properties": {
           "group_key": {
             "title": "Group Key",
@@ -50911,7 +53837,9 @@
               "construction",
               "door",
               "finish",
-              "roof"
+              "roof",
+              "waterproofing",
+              "underground"
             ],
             "title": "Kind",
             "type": "string"
@@ -50958,12 +53886,19 @@
         "type": "object"
       },
       "VorObjectSourceRead": {
-        "description": "Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).",
+        "description": "Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).\n\nПодземную часть человек проводит на листе документа: задания CAD и вида у неё нет.",
         "properties": {
           "job_id": {
-            "format": "uuid",
-            "title": "Job Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           },
           "label": {
             "title": "Label",
@@ -50990,8 +53925,15 @@
             "type": "string"
           },
           "view": {
-            "title": "View",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
           }
         },
         "required": [
@@ -51027,6 +53969,67 @@
           "value"
         ],
         "title": "VorQuantityRead",
+        "type": "object"
+      },
+      "WallParams": {
+        "additionalProperties": false,
+        "description": "Стена от верха фундаментной плиты: у фасада - до земли с заведением, в остальных местах - до\nзаданного верха (плита двора, въезд, полоса ковра).",
+        "properties": {
+          "bottom_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Низ стены от нуля; пусто - верх фундаментной плиты объекта",
+            "title": "Bottom Mm"
+          },
+          "ground": {
+            "default": [],
+            "description": "Абсолютные отметки земли; только у фасада",
+            "items": {
+              "$ref": "#/components/schemas/ElevationMark"
+            },
+            "maxItems": 100,
+            "title": "Ground",
+            "type": "array"
+          },
+          "kind": {
+            "const": "wall",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location": {
+            "enum": [
+              "facade",
+              "yard",
+              "ramp",
+              "roof_strip"
+            ],
+            "title": "Location",
+            "type": "string"
+          },
+          "top": {
+            "default": [],
+            "description": "Верх стены от нуля; везде, кроме фасада",
+            "items": {
+              "$ref": "#/components/schemas/ElevationMark"
+            },
+            "maxItems": 100,
+            "title": "Top",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "location"
+        ],
+        "title": "WallParams",
         "type": "object"
       },
       "WallsHintEvidence": {
@@ -51091,6 +54094,125 @@
           "holes"
         ],
         "title": "WallsPolygon",
+        "type": "object"
+      },
+      "WallsRoomOpenEdge": {
+        "description": "Граница без стены: ниша, кухонная зона. Завода на ней нет.",
+        "properties": {
+          "length_mm": {
+            "minimum": 0.0,
+            "title": "Length Mm",
+            "type": "number"
+          },
+          "line": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              }
+            ],
+            "title": "Line",
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "length_mm"
+        ],
+        "title": "WallsRoomOpenEdge",
+        "type": "object"
+      },
+      "WallsRoomOpening": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "door",
+              "gap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              }
+            ],
+            "title": "Line",
+            "type": "array"
+          },
+          "opening_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Id"
+          },
+          "width_mm": {
+            "minimum": 0.0,
+            "title": "Width Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "width_mm",
+          "line"
+        ],
+        "title": "WallsRoomOpening",
         "type": "object"
       },
       "WorkerRead": {
@@ -51161,6 +54283,51 @@
         "title": "WorkspaceStatus",
         "type": "string"
       },
+      "YardWallParams": {
+        "additionalProperties": false,
+        "description": "Стена секции от верха плиты двора до земли с заведением; у двери заведения нет.",
+        "properties": {
+          "deck": {
+            "default": [],
+            "description": "Верх плиты покрытия у стены, от нуля",
+            "items": {
+              "$ref": "#/components/schemas/ElevationMark"
+            },
+            "maxItems": 100,
+            "title": "Deck",
+            "type": "array"
+          },
+          "doors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DoorRow"
+            },
+            "maxItems": 50,
+            "title": "Doors",
+            "type": "array"
+          },
+          "ground": {
+            "default": [],
+            "description": "Абсолютные отметки земли",
+            "items": {
+              "$ref": "#/components/schemas/ElevationMark"
+            },
+            "maxItems": 100,
+            "title": "Ground",
+            "type": "array"
+          },
+          "kind": {
+            "const": "yard_wall",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "YardWallParams",
+        "type": "object"
+      },
       "_Coordinate": {
         "minimum": 0.0,
         "type": "number"
@@ -51203,6 +54370,100 @@
         "maxItems": 2049,
         "minItems": 4,
         "type": "array"
+      },
+      "app__contracts__cad_underground__SheetRef": {
+        "additionalProperties": false,
+        "properties": {
+          "page_index": {
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "page_index"
+        ],
+        "title": "SheetRef",
+        "type": "object"
+      },
+      "app__contracts__mep__common__SheetRef": {
+        "additionalProperties": false,
+        "description": "Лист, на котором лежит геометрия, и основание для метрики.",
+        "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Geometry Fingerprint",
+            "type": "string"
+          },
+          "level_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Id"
+          },
+          "page_index": {
+            "minimum": 0.0,
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "scale_calibration_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Calibration Id"
+          },
+          "scale_status": {
+            "$ref": "#/components/schemas/ScaleStatus",
+            "default": "uncalibrated"
+          },
+          "sheet_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-]+$",
+            "title": "Sheet Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sheet_id",
+          "page_index",
+          "geometry_fingerprint"
+        ],
+        "title": "SheetRef",
+        "type": "object"
       }
     }
   },
@@ -60474,6 +63735,340 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/cad/underground": {
+      "get": {
+        "operationId": "read_cad_underground",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Подземная гидроизоляция объекта: части, итоги, предупреждения",
+        "tags": [
+          "cad-underground"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/underground/parts": {
+      "post": {
+        "description": "422 `GEOMETRY_INVALID` - контур плиты пересекает сам себя; 409 `CAD_UNDERGROUND_OUTDATED` -\nведомость изменили после показа. Без калибровки или отметки часть сохраняется, но площади у неё\nнет - причина в `reasons`.",
+        "operationId": "create_cad_underground_part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadUndergroundPartWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Добавить часть",
+        "tags": [
+          "cad-underground"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/underground/parts/decisions": {
+      "put": {
+        "description": "Подтверждает и действующую калибровку листа (`calibration_changed`).",
+        "operationId": "put_cad_underground_decisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadUndergroundDecisionsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Принять, не считать или вернуть на проверку несколько частей (целиком или никак)",
+        "tags": [
+          "cad-underground"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/underground/parts/{part_id}": {
+      "delete": {
+        "description": "409 `CAD_UNDERGROUND_OUTDATED` - ведомость изменили после показа.",
+        "operationId": "delete_cad_underground_part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Отпечаток ведомости, которую видел человек",
+            "in": "query",
+            "name": "seen_sha256",
+            "required": true,
+            "schema": {
+              "description": "Отпечаток ведомости, которую видел человек",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Seen Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Удалить часть",
+        "tags": [
+          "cad-underground"
+        ]
+      },
+      "put": {
+        "description": "Отказы - как у создания.",
+        "operationId": "replace_cad_underground_part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadUndergroundPartWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Заменить часть целиком",
+        "tags": [
+          "cad-underground"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/underground/settings": {
+      "put": {
+        "description": "409 `CAD_UNDERGROUND_OUTDATED` - ведомость изменили после показа; 404 - лист стыка чужой.",
+        "operationId": "put_cad_underground_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadUndergroundSettingsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadUndergroundRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Настройки объекта: отметка нуля, заведение, верх плиты, стыки листов (целиком)",
+        "tags": [
+          "cad-underground"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/cad/vor": {
       "get": {
         "operationId": "list_cad_vor_documents",
@@ -60693,7 +64288,7 @@
             "name": "group_key",
             "required": true,
             "schema": {
-              "pattern": "^(?:(?:masonry|monolith_wall|monolith_pylon|monolith_column|frame_partition|floor_slab)\\|\\d{1,4}(?:\\.\\d{1,3})?\\|[a-z_]{0,40}(?:\\|lintel)?|door\\|[0-9a-f]{0,10}\\|\\d{1,5}x(?:\\d{1,5}|n)|finish\\|(?:floor|walls|ceiling)\\|[0-9a-f]{10}|roof\\|[0-9a-f]{10})$",
+              "pattern": "^(?:(?:masonry|monolith_wall|monolith_pylon|monolith_column|frame_partition|floor_slab)\\|\\d{1,4}(?:\\.\\d{1,3})?\\|[a-z_]{0,40}(?:\\|lintel)?|door\\|[0-9a-f]{0,10}\\|\\d{1,5}x(?:\\d{1,5}|n)|finish\\|(?:floor|walls|ceiling)\\|[0-9a-f]{10}|(?:roof|wet)\\|[0-9a-f]{10}|underground\\|(?:slab|slope|step|edge|shelf|wall|yard_wall|deck_step)\\|[0-9a-f]{10})$",
               "title": "Group Key",
               "type": "string"
             }
@@ -60761,7 +64356,7 @@
             "name": "group_key",
             "required": true,
             "schema": {
-              "pattern": "^(?:(?:masonry|monolith_wall|monolith_pylon|monolith_column|frame_partition|floor_slab)\\|\\d{1,4}(?:\\.\\d{1,3})?\\|[a-z_]{0,40}(?:\\|lintel)?|door\\|[0-9a-f]{0,10}\\|\\d{1,5}x(?:\\d{1,5}|n)|finish\\|(?:floor|walls|ceiling)\\|[0-9a-f]{10}|roof\\|[0-9a-f]{10})$",
+              "pattern": "^(?:(?:masonry|monolith_wall|monolith_pylon|monolith_column|frame_partition|floor_slab)\\|\\d{1,4}(?:\\.\\d{1,3})?\\|[a-z_]{0,40}(?:\\|lintel)?|door\\|[0-9a-f]{0,10}\\|\\d{1,5}x(?:\\d{1,5}|n)|finish\\|(?:floor|walls|ceiling)\\|[0-9a-f]{10}|(?:roof|wet)\\|[0-9a-f]{10}|underground\\|(?:slab|slope|step|edge|shelf|wall|yard_wall|deck_step)\\|[0-9a-f]{10})$",
               "title": "Group Key",
               "type": "string"
             }
@@ -60996,6 +64591,212 @@
         "summary": "Строки документа ВОР: поиск по наименованию, фильтры по виду и толщине",
         "tags": [
           "cad-vor"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/waterproofing-templates": {
+      "get": {
+        "operationId": "list_cad_waterproofing_templates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CadWaterproofingTemplateRead"
+                  },
+                  "title": "Response List Cad Waterproofing Templates",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Составы гидроизоляции проекта",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      },
+      "post": {
+        "description": "409 `CAD_WATERPROOFING_TEMPLATE_NAME_TAKEN` - название занято.",
+        "operationId": "create_cad_waterproofing_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadWaterproofingTemplateWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWaterproofingTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Создать состав гидроизоляции проекта",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/waterproofing-templates/{template_id}": {
+      "delete": {
+        "operationId": "delete_cad_waterproofing_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Удалить состав гидроизоляции (у принятых помещений состав снимается)",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      },
+      "patch": {
+        "operationId": "update_cad_waterproofing_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadWaterproofingTemplatePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWaterproofingTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Изменить состав гидроизоляции",
+        "tags": [
+          "cad-waterproofing"
         ]
       }
     },
@@ -62429,6 +66230,422 @@
         "summary": "Перестроить конструкции вида по открытым замечаниям: поставить задание cad_walls",
         "tags": [
           "cad-constructions"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms": {
+      "get": {
+        "operationId": "read_cad_wet_rooms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "title": "Page Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "title": "View",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWetSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Мокрые помещения вида листа: решения, суммы, предупреждения",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/decisions": {
+      "put": {
+        "description": "409 `CAD_WET_OUTDATED` - лист пересчитан после показа ведомости; `CAD_CALIBRATION_REQUIRED` -\nкадр не подтверждён. 422 `VALIDATION_FAILED` - в пачке есть помещение с замечаниями.",
+        "operationId": "put_cad_wet_room_decisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "title": "Page Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "title": "View",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadWetRoomDecisionsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWetSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Принять или исключить помещения, не считать марки без грани (целиком или никак)",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/decisions/lost": {
+      "delete": {
+        "description": "422 `VALIDATION_FAILED` - помещения не посчитаны; 409 - нет кадра или расчёт обновился.",
+        "operationId": "delete_cad_wet_room_lost_decisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "title": "Page Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "title": "View",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Отпечаток расчёта, который видел человек",
+            "in": "query",
+            "name": "walls_sha256",
+            "required": true,
+            "schema": {
+              "description": "Отпечаток расчёта, который видел человек",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Walls Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWetSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Удалить решения, не нашедшие помещения",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/manual": {
+      "post": {
+        "description": "422 `GEOMETRY_INVALID` - контур пересекает сам себя, `VALIDATION_FAILED` - контур выходит за\nграницы вида (у другого вида страницы свой масштаб); 409 `CAD_CALIBRATION_REQUIRED` - кадр\nлиста не подтверждён, `CAD_WET_OUTDATED` - лист пересчитан после показа ведомости.",
+        "operationId": "create_cad_wet_manual_room",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "title": "Page Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "title": "View",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadWetManualRoomWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWetSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Обвести помещение без грани",
+        "tags": [
+          "cad-waterproofing"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/{job_id}/views/{page_index}/{view}/wet-rooms/{room_id}": {
+      "delete": {
+        "description": "409 `CAD_WET_OUTDATED` - лист пересчитан после показа ведомости.",
+        "operationId": "delete_cad_wet_room",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_index",
+            "required": true,
+            "schema": {
+              "title": "Page Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "title": "View",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Отпечаток расчёта, который видел человек",
+            "in": "query",
+            "name": "walls_sha256",
+            "required": true,
+            "schema": {
+              "description": "Отпечаток расчёта, который видел человек",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Walls Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadWetSheetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Снять решение по помещению или марке либо удалить ручной контур",
+        "tags": [
+          "cad-waterproofing"
         ]
       }
     },

@@ -142,6 +142,11 @@ vi.mock('@/lib/cad/roof-queries', () => ({
   useCadRoofSheet: () => ({ data: undefined }),
   useCadRoofRefresh: () => undefined,
 }));
+// Мокрые помещения - тоже; их состояние проверяет useWorkspaceCadWet.test.tsx.
+vi.mock('@/lib/cad/wet-queries', () => ({
+  useCadWetSheet: () => ({ data: undefined, isError: false, error: null, refetch: vi.fn() }),
+  useCadWetRefresh: () => undefined,
+}));
 vi.mock('@/lib/cad/finishes-queries', () => ({
   useCadFinishTemplates: () => ({ data: undefined }),
   useAssignCadFinishTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),

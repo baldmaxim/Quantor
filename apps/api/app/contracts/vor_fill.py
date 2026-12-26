@@ -1,8 +1,8 @@
 """Контракты заполнения ВОР Заказчика (ADR-0055, п. 7): сравнение и выгрузка копии формы.
 
-Количества Quantor - только от движка (конструкции, проёмы, отделка зон МОП, кровля), с
-происхождением: лист, вид, задание. Количества Заказчика ни во что не подставляются: они стоят
-рядом. Цен нет. Не определено - `None`, а не 0.
+Количества Quantor - только от движка (конструкции, проёмы, отделка зон МОП, кровля,
+гидроизоляция мокрых помещений и подземной части), с происхождением: лист, вид, задание. Количества
+Заказчика ни во что не подставляются: они стоят рядом. Цен нет. Не определено - `None`, а не 0.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from app.contracts.cad_vor import CadVorItemRead
 # Допуск совпадения количества с ВОР, доля от количества Заказчика.
 MATCH_TOLERANCE: Final = 0.02
 
-VorObjectKind = Literal["construction", "door", "finish", "roof"]
+VorObjectKind = Literal["construction", "door", "finish", "roof", "waterproofing", "underground"]
 # Единица количества объекта: м3, м2, м, шт.
 VorQuantityUnit = Literal["m3", "m2", "m", "pcs"]
 VorFillStatus = Literal["match", "differs", "no_quantor", "unit_mismatch", "no_customer"]
@@ -30,18 +30,22 @@ class VorQuantityRead(BaseModel):
 
 
 class VorObjectSourceRead(BaseModel):
-    """Откуда количество: лист (вид), его задание и примечание (типовые этажи листа)."""
+    """Откуда количество: лист (вид), его задание и примечание (типовые этажи листа).
+
+    Подземную часть человек проводит на листе документа: задания CAD и вида у неё нет.
+    """
 
     label: str
     revision_id: UUID
-    job_id: UUID
+    job_id: UUID | None
     page_index: int
-    view: int
+    view: int | None
     note: str | None
 
 
 class VorObjectRead(BaseModel):
-    """Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП или слой кровли."""
+    """Объект сверки Quantor: группа конструкций, тип двери, слой отделки МОП, слой кровли,
+    гидроизоляция мокрых помещений или вида подземных частей одного состава и основания."""
 
     group_key: str
     kind: VorObjectKind
@@ -50,7 +54,8 @@ class VorObjectRead(BaseModel):
     # Часть листов дала неопределённую величину: сумма неполная.
     incomplete: bool
     sources: list[VorObjectSourceRead]
-    # Допущения в количестве: завод ковра на стены, толщина, заданная по участку.
+    # Допущения в количестве: завод ковра на стены, толщина, заданная по участку; у
+    # гидроизоляции - основание с площадью.
     note: str | None = None
 
 

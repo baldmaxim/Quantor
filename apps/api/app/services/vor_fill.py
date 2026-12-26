@@ -7,6 +7,7 @@
 - кровля и рампы - слои принятых участков (ADR-0064), группа «работа x материал x толщина».
 
 Количества Заказчика ни во что не подставляются: они стоят рядом с количеством Quantor. Цен нет.
+Мокрые помещения складывает `vor_fill_waterproofing`, подземную часть - `vor_fill_underground`.
 Модуль чистый: листы читает вызывающий (API), сюда приходят готовые результаты.
 """
 
@@ -47,6 +48,7 @@ from app.contracts.vor_fill import (
 )
 from app.models import CadVorItem
 from app.services import cad_vor as vor_service
+from app.services import vor_suggest_rules
 from app.services.cad_roof import rise_assumed
 
 if TYPE_CHECKING:
@@ -93,7 +95,6 @@ _UNITS: Final[Mapping[str, VorQuantityUnit]] = {
 _UNIT_NOISE: Final = re.compile(r"[\s.,/]")
 
 DOOR_WORDS: Final = ("двер",)
-ROOF_WORDS: Final = ("кровл", "гидроизол", "утеплител", "пароизол", "мембран")
 SURFACE_WORDS: Final[Mapping[str, tuple[str, ...]]] = {
     "floor": ("пол", "стяжк", "плитк", "линолеум", "ламинат"),
     "walls": ("стен", "штукатур", "окраск", "покраск", "обои", "шпатл"),
@@ -665,7 +666,7 @@ def _status(customer: float | None, quantor: float) -> VorFillStatus:
 
 def _unique_sources(objects: Sequence[VorObjectRead]) -> list[VorObjectSourceRead]:
     """Листы объектов без повторов: лист - ревизия, страница и вид."""
-    found: dict[tuple[uuid.UUID, int, int], VorObjectSourceRead] = {}
+    found: dict[tuple[uuid.UUID, int, int | None], VorObjectSourceRead] = {}
     for obj in objects:
         for source in obj.sources:
             found.setdefault((source.revision_id, source.page_index, source.view), source)
@@ -739,24 +740,26 @@ def compare(
 
 _DOOR_KEY: Final = re.compile(r"^door\|")
 _FINISH_KEY: Final = re.compile(r"^finish\|(?P<surface>floor|walls|ceiling)\|")
-_ROOF_KEY: Final = re.compile(r"^roof\|")
 
 
 def is_fill_key(key: str) -> bool:
-    return any(pattern.match(key) for pattern in (_DOOR_KEY, _FINISH_KEY, _ROOF_KEY))
+    if vor_suggest_rules.rule_for(key) is not None:
+        return True
+    return any(pattern.match(key) for pattern in (_DOOR_KEY, _FINISH_KEY))
 
 
 async def suggest(
     session: AsyncSession, *, document_id: uuid.UUID, key: str
 ) -> list[CadVorSuggestionRead]:
-    """Подсказка строк ВОР для двери, отделки или кровли по словам и единице; без моделей."""
+    """Подсказка строк ВОР для двери, отделки, кровли и гидроизоляции по словам и единице."""
     found = _FINISH_KEY.match(key)
+    rule = vor_suggest_rules.rule_for(key)
     words: tuple[str, ...]
     want: tuple[VorQuantityUnit, ...]
     if found is not None:
         words, want = SURFACE_WORDS[found.group("surface")], ("m2",)
-    elif _ROOF_KEY.match(key) is not None:
-        words, want = ROOF_WORDS, ("m2", "m3")
+    elif rule is not None:
+        words, want = rule.any, rule.units
     else:
         words, want = DOOR_WORDS, ("pcs",)
     rows = await session.scalars(
@@ -770,6 +773,8 @@ async def suggest(
         score = SCORE_WORD
         if normalize_unit(item.unit) in want:
             score += SCORE_UNIT
+        if rule is not None:
+            score += rule.adjustment(item.name_norm)
         ranked.append(
             (
                 score,
