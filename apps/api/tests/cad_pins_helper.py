@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from app.services import cad as cad_service
+
+REPO_PINS: Final = Path(__file__).resolve().parents[3] / "tools" / "cad_engine" / "pins.json"
+# Старый пин: ключа `style_profile_optional_fields` в разделе engine нет.
+NO_KEY: Final = object()
 
 
 def _entry(params: Path, version: str) -> dict[str, Any]:
@@ -45,4 +49,18 @@ def write_pins(
         json.dumps({"schema": "quantor.cad_engine.pins.v1", "generators": generators}),
         encoding="utf-8",
     )
+    return str(target)
+
+
+def write_style_pins(directory: Path, optional_fields: object) -> str:
+    """Копия pins.json репозитория со своим списком необязательных полей профиля; путь строкой.
+
+    Повторный вызов с тем же каталогом - смена или откат пина на ходу.
+    """
+    pins = json.loads(REPO_PINS.read_text(encoding="utf-8"))
+    pins["engine"].pop("style_profile_optional_fields", None)
+    if optional_fields is not NO_KEY:
+        pins["engine"]["style_profile_optional_fields"] = optional_fields
+    target = directory / "pins.json"
+    target.write_text(json.dumps(pins, ensure_ascii=False), encoding="utf-8")
     return str(target)

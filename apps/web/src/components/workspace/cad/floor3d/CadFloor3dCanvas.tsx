@@ -28,6 +28,7 @@ import {
 import { buildFloor3dScene, readFloor3dColors, type IFloor3dPick } from '@/lib/cad/floor3d-scene';
 import { EXTRA_CATEGORIES, type CadLayerCategory } from '@/lib/cad/layer-categories';
 import { isMepLayerHidden } from '@/lib/cad/mep-layers';
+import { prefersReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
 import { CadFloor3dMeasureLabel } from './CadFloor3dMeasureLabel';
@@ -146,7 +147,7 @@ export const CadFloor3dCanvas: FC<ICadFloor3dCanvasProps> = ({
     if (element === null) return undefined;
     try {
       engine.current = createFloor3dEngine(element, {
-        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedMotion: prefersReducedMotion(),
         onPick: (pick, anchor) => handlers.current.onPick(pick, anchor),
         onPickMep: (pick, anchor) => handlers.current.onPickMep?.(pick, anchor),
         onMove: () => handlers.current.onMove(),

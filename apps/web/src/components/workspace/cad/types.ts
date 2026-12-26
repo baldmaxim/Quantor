@@ -289,6 +289,14 @@ export interface IWorkspaceSheetApproval {
   readonly onNext: () => void;
   readonly onBack: () => void;
   readonly onOpenRemarks: () => void;
+  /** Решают по контурам КР: видимость DXF и число видов к приёмке не относятся. */
+  readonly byMask?: boolean;
+  /** Открытые замечания, которые приёмка закроет (лист КР). */
+  readonly closes?: readonly string[];
+  /** Что изменится после приёмки; нет - подсказки нет. */
+  readonly hint?: string | null;
+  /** Лист ждёт исправлений: перейти дальше можно и без приёмки. */
+  readonly canSkip?: boolean;
   /** Роль может одобрять; `false` - кнопки «Одобрить вид» нет, состояние вида видно. */
   readonly canApprove?: boolean;
 }
@@ -575,19 +583,20 @@ export interface IWorkspaceCadMonolith {
   readonly updating: boolean;
   /** Ошибка сохранения статуса проверки; `null` - нет. */
   readonly updateError: string | null;
-  readonly onSetStatus: (status: 'approved' | 'needs_review') => void;
+  /** `after` - после ответа сервера, если человек остался на этой публикации листа. */
+  readonly onSetStatus: (status: 'approved' | 'needs_review', after?: () => void) => void;
   /** Снять отметки человека с листа без масок: пока они есть, лист не уходит из тома. */
   readonly onClearMarks?: () => void;
   readonly review?: {
     readonly href: string;
     readonly snapshotId?: string;
     readonly stairsHref?: string;
-    readonly next?: number;
     readonly accepted: number;
     readonly total: number;
     readonly step: number | null;
     readonly show: (index: number | null) => void;
-    readonly accept: () => void;
+    /** Принять лист; до конца сверки ничего не делает. */
+    readonly accept: (after?: () => void) => void;
     readonly drawing: boolean;
     readonly draft: NormalizedRect | null;
     readonly frameIssue?: IFrameIssue;
@@ -601,7 +610,6 @@ export interface IWorkspaceCadMonolith {
     /** Приближена область замечания, включая закрытые записи из истории. */
     readonly frameArea?: boolean;
     readonly locateFrame: (index: number) => void;
-    readonly nextPage: () => void;
   };
   readonly focusId?: string;
   /** `onSheet` - выбор щелчком по плану или в 3D: остальные маски остаются на плане. */

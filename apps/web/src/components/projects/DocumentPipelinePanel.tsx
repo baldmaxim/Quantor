@@ -4,6 +4,7 @@ import type { DocumentRead, DocumentRevisionRead, ProjectJobSummary } from '@qua
 import type { FC, ReactNode } from 'react';
 
 import { Button, ButtonLink, Skeleton, StatusBadge } from '@/components/ui';
+import { documentSection } from '@/lib/documentSections';
 import { errorMessage } from '@/lib/errors';
 import { documentRecognitionStatus, geometryStatus } from '@/lib/format';
 import { jobTypeLabel } from '@/lib/jobs/job-labels';
@@ -165,7 +166,11 @@ export const DocumentPipelinePanel: FC<IDocumentPipelinePanelProps> = ({
 
         {showCad && openable && (
           <Section title="CAD">
-            <DocumentCadPipeline projectId={projectId} revisionId={openable.id} />
+            <DocumentCadPipeline
+              projectId={projectId}
+              revisionId={openable.id}
+              section={documentSection(document.display_name, document.document_kind).section}
+            />
           </Section>
         )}
 

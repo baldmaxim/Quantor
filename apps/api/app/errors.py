@@ -83,6 +83,8 @@ class ErrorCode(StrEnum):
     # Совмещение планов: задание совмещения не удалось выполнить.
     PLAN_ALIGN_FAILED = "PLAN_ALIGN_FAILED"
     PROJECT_VOLUMES_FAILED = "PROJECT_VOLUMES_FAILED"
+    CAD_MODEL_IFC_FAILED = "CAD_MODEL_IFC_FAILED"
+    CAD_MODEL_IFC_EMPTY = "CAD_MODEL_IFC_EMPTY"
 
     # --- калибровка масштаба (ADR-0018) ---
     SCALE_GEOMETRY_REQUIRED = "SCALE_GEOMETRY_REQUIRED"
@@ -220,6 +222,8 @@ class ErrorCode(StrEnum):
     CAD_STYLE_PROFILE_VERSION_CONFLICT = "CAD_STYLE_PROFILE_VERSION_CONFLICT"
     # Принятие предпросмотра, у которого нет профиля: задание не выполнено или подпись не снята.
     CAD_STYLE_PREVIEW_NOT_READY = "CAD_STYLE_PREVIEW_NOT_READY"
+    # В профиле есть поля, которых не понимает закреплённый движок (pins.json): к движку не идёт.
+    CAD_STYLE_PROFILE_UNSUPPORTED = "CAD_STYLE_PROFILE_UNSUPPORTED"
 
     # --- поставщики моделей ---
     MODEL_PROVIDER_NOT_CONFIGURED = "MODEL_PROVIDER_NOT_CONFIGURED"
@@ -318,6 +322,10 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SHEET_REGISTER_EXTRACT_FAILED: "Разобрать ведомости листов не удалось",
     ErrorCode.PLAN_ALIGN_FAILED: "Совместить планы с уровнями не удалось",
     ErrorCode.PROJECT_VOLUMES_FAILED: "Посчитать объёмы проекта не удалось",
+    ErrorCode.CAD_MODEL_IFC_FAILED: "Выгрузить модель в IFC не удалось",
+    ErrorCode.CAD_MODEL_IFC_EMPTY: (
+        "Выгружать нечего: нет одобренных видов с отметкой и совмещением по осям"
+    ),
     ErrorCode.SCALE_GEOMETRY_REQUIRED: "Масштаб нельзя задать до извлечения геометрии страницы",
     ErrorCode.SCALE_SEGMENT_TOO_SHORT: "Отрезок калибровки слишком короткий",
     ErrorCode.SHEET_PASSPORT_EXTRACT_FAILED: "Разобрать паспорта листов не удалось",
@@ -430,6 +438,9 @@ MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.CAD_STYLE_PREVIEW_NOT_READY: (
         "Предпросмотр профиля ещё не готов или не дал профиля: принимать нечего"
+    ),
+    ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED: (
+        "Закреплённая версия движка CAD не понимает профиль оформления"
     ),
     ErrorCode.CAD_FINISH_TEMPLATE_NAME_TAKEN: "Шаблон отделки с таким названием уже есть в проекте",
     ErrorCode.CAD_ROOF_TEMPLATE_NAME_TAKEN: "Состав кровли с таким названием уже есть в проекте",
@@ -558,6 +569,8 @@ STATUS_CODES: dict[ErrorCode, int] = {
     ErrorCode.SHEET_REGISTER_EXTRACT_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
     ErrorCode.PLAN_ALIGN_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
     ErrorCode.PROJECT_VOLUMES_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    ErrorCode.CAD_MODEL_IFC_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    ErrorCode.CAD_MODEL_IFC_EMPTY: status.HTTP_409_CONFLICT,
     ErrorCode.SCALE_GEOMETRY_REQUIRED: status.HTTP_409_CONFLICT,
     ErrorCode.SCALE_SEGMENT_TOO_SHORT: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ErrorCode.MEASUREMENT_VERSION_CONFLICT: status.HTTP_409_CONFLICT,
@@ -647,6 +660,7 @@ STATUS_CODES: dict[ErrorCode, int] = {
     ErrorCode.CAD_UNDERGROUND_OUTDATED: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_STYLE_PROFILE_VERSION_CONFLICT: status.HTTP_409_CONFLICT,
     ErrorCode.CAD_STYLE_PREVIEW_NOT_READY: status.HTTP_409_CONFLICT,
+    ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED: status.HTTP_409_CONFLICT,
     ErrorCode.JOB_NOT_RETRYABLE: status.HTTP_409_CONFLICT,
     ErrorCode.WORKER_UNAVAILABLE: status.HTTP_503_SERVICE_UNAVAILABLE,
     ErrorCode.MODEL_PROVIDER_NOT_CONFIGURED: status.HTTP_409_CONFLICT,

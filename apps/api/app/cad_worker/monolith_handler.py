@@ -25,6 +25,7 @@ import shutil
 import tempfile
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Final
@@ -58,7 +59,14 @@ from app.domain import JobStatus, JobType
 from app.errors import DomainError, ErrorCode
 from app.models import DocumentRevision, Job
 from app.services import cad as cad_service
-from app.services import cad_mask_site, cad_monolith, cad_pins, cad_progress, tender_base_auto
+from app.services import (
+    cad_mask_site,
+    cad_monolith,
+    cad_monolith_neighbours,
+    cad_pins,
+    cad_progress,
+    tender_base_auto,
+)
 from app.services import jobs as jobs_service
 from app.services.cad_monolith_regions import (
     VIEW_AXES_NOTE,
@@ -630,6 +638,36 @@ def _effective_pages(
         return pages
     plan_pages = sorted(p for p, ctx in region_contexts.items() if ctx.plan_regions_norm)
     return plan_pages or None
+
+
+def _divided_regions(
+    document: MonolithPagesFile, regions: Mapping[int, list[list[float]]]
+) -> dict[int, list[list[float]]]:
+    """Листы, где движок разделил общую рамку нескольких планов на колонки.
+
+    Замена рамки принимается, только если колонки закрывают её целиком и без наложений. Иначе
+    рамки остаются прежними, и несовпадение находит сверка осей.
+    """
+    result: dict[int, list[list[float]]] = {}
+    for page in document.pages:
+        whole = regions.get(page.page, [])
+        views = [view.bounds_norm for view in page.diagnostics.region_candidates]
+        if len(views) <= len(whole):
+            continue
+        rest = iter(views)
+        for left, top, right, bottom in whole:
+            edge = left
+            while edge < right:
+                part = next(rest, None)
+                if part is None or part[:2] != [edge, top] or part[2] <= edge or part[3] != bottom:
+                    break
+                edge = part[2]
+            if edge != right:
+                break
+        else:
+            if next(rest, None) is None:
+                result[page.page] = views
+    return result
 
 
 def _check_region_axes(
@@ -1727,6 +1765,12 @@ async def execute_cad_monolith(
                 roi_files, roi_document = _verified_output(
                     roi_out, roi_pages, job.payload.get("generator_version")
                 )
+                divided = _divided_regions(roi_document, region_pages)
+                region_pages |= divided
+                region_contexts |= {
+                    n: replace(region_contexts[n], plan_regions_norm=views)
+                    for n, views in divided.items()
+                }
                 supported_pages = _check_region_axes(roi_document, region_pages)
                 multi_grid_pages = [
                     p.page
@@ -1741,6 +1785,7 @@ async def execute_cad_monolith(
                 if not await _still_owned(session, job, owner, attempt):
                     return job
 
+        neighbours: list[cad_monolith_neighbours.NeighbourMasks] = []
         if stage_mode == "auto_masks":
             if not document.pages:
                 raise CadError(ErrorCode.CAD_ENGINE_FAILED, "В PDF не найдены планы конструкций КР")
@@ -1764,6 +1809,9 @@ async def execute_cad_monolith(
                     await _protected_masks_input(
                         session, storage, job, revision, legacy, protected_path
                     )
+                neighbours = await cad_monolith_neighbours.fetch(
+                    session, storage, job, revision, view_dir
+                )
                 outcome = await _run_while_owned(
                     session,
                     job,
@@ -1802,6 +1850,14 @@ async def execute_cad_monolith(
                         str(excluded),
                         "--out",
                         str(target),
+                        # Решение владельца: край, подтверждённый соседними листами, принят;
+                        # основание и замечание supported_perimeter инженер видит в диагностике.
+                        "--accept-supported-edges",
+                        *(
+                            arg
+                            for item in neighbours
+                            for arg in ("--neighbour-masks", str(item.path))
+                        ),
                         *(
                             [
                                 "--protected-masks",
@@ -1987,6 +2043,8 @@ async def execute_cad_monolith(
     if stage_mode == "auto_masks":
         result["model_pages"] = sorted(model_pages)
         result["auto_notes"] = auto_notes
+        # Сосед пересчитан — его публикация уже с другим хешем: край стоит проверить заново.
+        result["neighbour_masks"] = [item.source() for item in neighbours]
         if protected_masks and protected_masks.bindings:
             result["binding_sha256"] = protected_masks.bindings
         if protected_masks and protected_masks.openings:

@@ -135,7 +135,8 @@ def test_wall_under_two_levels_is_counted_by_its_parts() -> None:
         {"share": 0.75, "reason": "missing_floor", "above": "9"},
     ]
     view = {"uprights": {"v1": parts}, "title": "Схема вертикальных конструкций"}
-    result = _count(_page(6, [_element("v1", "wall", 10)], view))
+    page = _page(6, [_element("v1", "wall", 10)], view) | {"sheet": {"kind": "vertical"}}
+    result = _count(page)
     assert result.total_m3 == pytest.approx(0.25 * 2.8)
     (gap,) = result.not_counted
     assert (gap.elements, gap.area_m2) == (["v1"], pytest.approx(0.75))
@@ -171,9 +172,12 @@ def test_disputed_edge_stairs_and_other_reviews_are_named() -> None:
     # План с вертикалями, но без плиты: пропуск плиты назван, хотя контура нет совсем.
     (gap,) = _gaps(_count(_page(7, [_element("v1", "wall", 10)])), "slab")
     assert (gap.elements, gap.reason) == ([], "Плита на листе не построена")
-    # Схема вертикалей плиты и не обещает.
-    scheme = {"title": "Схема расположения вертикальных несущих конструкций"}
-    assert _gaps(_count(_page(7, [_element("v1", "wall", 10)], scheme)), "slab") == []
+    # Схема вертикалей плиты и не обещает; заголовок с плитой и совмещённый лист — обещают.
+    scheme, plan = "Схема вертикальных элементов", "План платы и схема вертикальных элементов"
+    cases = [("vertical", scheme, 0), (None, scheme, 0), ("combined", scheme, 1), (None, plan, 1)]
+    for kind, title, count in [*cases, ("vertical", plan, 1)]:
+        page = _page(7, [_element("v1", "wall", 10)], {"title": title}) | {"sheet": {"kind": kind}}
+        assert len(_gaps(_count(page), "slab")) == count
 
 
 def test_repeated_place_is_counted_on_the_first_sheet_only() -> None:
@@ -194,11 +198,7 @@ def test_repeated_part_of_a_zone_gives_no_correction() -> None:
     # Из плиты вычтено 40 м² повтора, 12 из них — под участком 16 м²: поправка остаётся на 4 м².
     view = {
         "plates": {"s1": {"mm": 200, "zones": [1, 2]}},
-        "repeats": {
-            "s1": [_repeat(40.0)],
-            "z1": [_repeat(12.0)],
-            "z2": [_repeat(4.0)],
-        },
+        "repeats": {"s1": [_repeat(40.0)], "z1": [_repeat(12.0)], "z2": [_repeat(4.0)]},
     }
     elements = [
         _element("s1", "slab", 100),
@@ -339,8 +339,11 @@ def test_views_without_scale_or_masks_are_named() -> None:
     section = {"page": 7, "status": "sheet_kind_unknown", "sheet": {}}
     failed = {"page": 8, "status": "scale_unconfirmed", "sheet": {}}
     hidden = _page(9, [_element("s1", "slab", 100)], plate)
-    result = _count(loose, skipped, section, failed, hidden, masked={5, 6})
+    twice = _page(4, [_element("1-s1", "slab", 100, view="4.1")]) | {"scale": None}
+    twice["diagnostics"]["plan_views"] = {"views": [], "unscaled": {"1": "План плиты"}}
+    result = _count(twice, loose, skipped, section, failed, hidden, masked={4, 5, 6})
     assert {(g.page, g.reason) for g in result.not_counted} == {
+        (4, "Масштаб вида неоднозначен: План плиты"),
         (5, "Масштаб вида не подтверждён"),
         (6, "Схема без масок: Схема плиты покрытия"),
         (6, "Вид не построен: край плиты не замкнут"),
@@ -485,3 +488,11 @@ def test_excel_repeats_the_rows_gaps_and_total_of_the_sheets() -> None:
     bare = load_workbook(BytesIO(cad_slab_export.workbook([("Том.pdf", estimate(None))])))
     assert "Черновик по маскам КР" not in bare.sheetnames
     assert bare["Предварительно"]["S2"].value is None
+
+
+def test_walls_at_openings_are_counted_as_uprights() -> None:
+    wall, edge = _element("c1", "core_candidate", 10), _element("p1", "perimeter_review", 5)
+    view = {"uprights": {"c1": [{"height_mm": 3000, "above": "6"}]}, "source": "table"}
+    result = _count(_page(5, [wall, edge], view))
+    assert [(r.kind, r.elements, r.volume_m3) for r in result.rows] == [("upright", ["c1"], 3.0)]
+    assert [g.elements for g in _gaps(result, "review")] == [["p1"]]

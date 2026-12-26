@@ -43,6 +43,11 @@ def model_part_key(project_id: uuid.UUID, version_id: uuid.UUID, path: str) -> s
     return f"models/{project_id}/{version_id}/{path}"
 
 
+def model_ifc_key(project_id: uuid.UUID, job_id: uuid.UUID, attempt: int) -> str:
+    """Ключ выгрузки модели «Здания» в IFC (ADR-0071): файл на попытку задания, прежние целы."""
+    return f"models/{project_id}/ifc-export/{job_id}/attempt-{attempt}/model.ifc"
+
+
 def display_filename(filename: str) -> str:
     """Имя для показа и для заголовка скачивания.
 

@@ -17,6 +17,8 @@ import { MonolithVolumes } from '@/components/projects/building3d/MonolithVolume
 import { cadAccess } from '@/lib/cad/access';
 import { resolveSheetPosition, useCadBuilding3dWalls } from '@/lib/cad/building3d-queries';
 import { workspaceCadHref } from '@/lib/cad/workspace-url';
+import { needsSheetBuilding, sheetSources } from '@/lib/cad/sheet-building';
+import { sheetBuildingKey } from '@/lib/cad/sheet-building-queries';
 import { useBuildingMasks } from '@/lib/cad/useBuildingMasks';
 import { volumeAssembly } from '@/lib/cad/volume-assembly';
 import { useFeatures, useMeta, useProject } from '@/lib/queries';
@@ -27,6 +29,10 @@ const SlabPreview = dynamic(
 );
 const MaskSite = dynamic(
   () => import('@/components/projects/building3d/MaskSite').then((m) => m.MaskSite),
+  { ssr: false, loading: () => <SkeletonRows rows={6} /> },
+);
+const SheetBuilding = dynamic(
+  () => import('@/components/projects/building3d/SheetBuilding').then((m) => m.SheetBuilding),
   { ssr: false, loading: () => <SkeletonRows rows={6} /> },
 );
 
@@ -78,7 +84,13 @@ const Building3dPage = ({ params }: IPageProps) => {
   const hasSources = Boolean(masks.data?.sources.length);
   const showMasks =
     source === 'masks' || (!quantities && source !== 'sheets' && !sheetLink && hasSources);
-  const showList = searchParams.get('list') === '1' || !(preview || site);
+  // Прежней сборки нет - черновик по листам: тома на общей сетке, каждый своим запросом.
+  const volumes = useMemo(
+    () => (masks.data && needsSheetBuilding(masks.data) ? sheetSources(masks.data.sources) : []),
+    [masks.data],
+  );
+  const hasModel = Boolean(preview || site || volumes.length);
+  const showList = searchParams.get('list') === '1' || !hasModel;
   const choosing = masks.isPending && source !== 'sheets' && !sheetLink;
   useCadBuilding3dWalls(projectId, access === 'open' && !quantities && !showMasks && !choosing);
 
@@ -163,7 +175,7 @@ const Building3dPage = ({ params }: IPageProps) => {
                       ? 'floors'
                       : 'model'
             }
-            canShowModel={!!preview || !!site || quantities}
+            canShowModel={hasModel || quantities}
             grid={site && preview ? (preview.floors[0]?.grid ?? '') : undefined}
             fetching={masks.isFetching}
             onChange={(query) => {
@@ -178,7 +190,10 @@ const Building3dPage = ({ params }: IPageProps) => {
               }
               router.replace(`${pathname}?${params}`, { scroll: false });
             }}
-            onRefresh={() => void masks.refetch()}
+            onRefresh={() => {
+              void masks.refetch();
+              void queryClient.invalidateQueries({ queryKey: sheetBuildingKey(projectId) });
+            }}
           />
           {!quantities && masks.isError && (
             <p role="alert" className="p-3 text-sm text-danger">
@@ -343,6 +358,19 @@ const Building3dPage = ({ params }: IPageProps) => {
                     }),
                   );
                 }}
+              />
+            ) : volumes.length > 0 ? (
+              <SheetBuilding
+                projectId={projectId}
+                sources={volumes}
+                solo={searchParams.get('volume')}
+                onSolo={(revision) =>
+                  router.replace(
+                    `${pathname}?source=masks${revision ? `&volume=${revision}` : ''}`,
+                    { scroll: false },
+                  )
+                }
+                onOpen={(page, revision) => void openMaskPage(page, revision)}
               />
             ) : (
               <EmptyState title="Для проекта нет проверенного среза масок КР" />

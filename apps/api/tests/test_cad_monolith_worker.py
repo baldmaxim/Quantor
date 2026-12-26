@@ -212,6 +212,11 @@ if args.plan_regions:
     inputs = json.loads(pathlib.Path(args.plan_regions).read_bytes())
     assert inputs["schema"] == "cad_monolith.plan_regions.v1"
     assert sorted(inputs["pages"]) == sorted(args.pages)
+    if mode in ("divided", "divided_gap"):
+        # Движок делит общую рамку двух планов; со щелью между колонками ответ не принимается.
+        inputs["pages"] = {n: [part for l,t,r,b in views for part in (
+            [l,t,(l+r)/2,b], [(l+r)/2+(0.01 if mode == "divided_gap" else 0),t,r,b])]
+            for n,views in inputs["pages"].items()}
     for page in pages:
         page["sheet"]["mode"] = "axes_only"
         page["status"] = "scale_unconfirmed"
@@ -1080,6 +1085,9 @@ def path(flag):
     return pathlib.Path(sys.argv[sys.argv.index(flag)+1])
 assert '--axes' not in sys.argv and str(path('--line-pages')) == '1'
 assert path('--line-scales').name == 'axis_scales'
+masks = [b for a, b in zip(sys.argv, sys.argv[1:]) if a == '--neighbour-masks']
+seen = [hashlib.sha256(pathlib.Path(m).read_bytes()).hexdigest() for m in masks]
+pathlib.Path(__file__).with_name('neighbours.json').write_text(json.dumps(seen))
 data = json.loads(path('--masks').read_bytes())
 data['pages'][0] = page
 data['source'] = {'pdf_sha256': hashlib.sha256(path('--pdf').read_bytes()).hexdigest()}
@@ -1263,6 +1271,13 @@ path('--out').write_text(json.dumps(data))
         )
         other = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
         assert other.status is JobStatus.SUCCEEDED, other.error_message
+        # Второй том получил опубликованные маски первого; первому соседей ещё не было.
+        assert result["neighbour_masks"] == []
+        first_sha = result["monolith_pages_sha256"]
+        assert json.loads((tmp_path / "neighbours.json").read_bytes()) == [first_sha]
+        assert cad_service.result_of(other)["neighbour_masks"] == [
+            {"revision_id": revision, "job_id": str(job.id), "sha256": first_sha}
+        ]
         response = (await api.get(url)).json()
         assert not response["assembly_holds"]
         (assembly,) = response["assemblies"]
@@ -1335,6 +1350,7 @@ import hashlib, json, pathlib, sys
 def path(flag):
     return pathlib.Path(sys.argv[sys.argv.index(flag)+1])
 assert sys.flags.isolated
+assert "--accept-supported-edges" in sys.argv
 data = json.loads(path("--masks").read_bytes())
 data["source"] = {"pdf_sha256": hashlib.sha256(path("--pdf").read_bytes()).hexdigest()}
 params = json.loads(path("--params").read_bytes())
@@ -1555,6 +1571,57 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
         assert all(row["has_mask_3d"] for row in new_source["sheets"])
         assert "Проверить узел" in new_source["sheets"][0]["qa_notes"]
         assert (await api.post(f"{base}/jobs", json=refresh)).status_code == 409
+
+
+@pytest.mark.parametrize("mode", ["divided", "divided_gap"])
+async def test_frame_with_two_plans_is_published_as_two_views(
+    mode: str,
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    monolith_tools: Path,
+    tmp_path: Path,
+) -> None:
+    settings = monolith_settings(monolith_tools, tmp_path)
+    _write_pins(
+        tmp_path,
+        monolith_tools / "params" / "v1.json",
+        supports_axes_only=True,
+        supports_plan_regions=True,
+    )
+    _set_mode(monolith_tools, mode)
+    async with build_api(make_context(), settings=settings) as api:
+        project_id, revision_id = await _upload(api, BROKEN_PDF)
+        base = _base_url(project_id, revision_id)
+        sheet = Sheet(revision_id=uuid.UUID(revision_id), page_index=0)
+        db_session.add(sheet)
+        await db_session.flush()
+        db_session.add(
+            Region(
+                sheet_id=sheet.id,
+                external_block_id="plan",
+                ordinal=1,
+                block_type="image",
+                shape_type=RegionShape.RECTANGLE,
+                coords_norm=[0.0, 0.0, 0.8, 0.8],
+                raw_content_md="Планы фундамента и стен",
+                legacy_metadata={"type": "план"},
+            )
+        )
+        await db_session.commit()
+        queued = await api.post(f"{base}/jobs", json={"stage_mode": "axes_only"})
+        assert queued.status_code == 202, queued.text
+        job = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
+        if mode == "divided_gap":
+            assert job.status is JobStatus.FAILED
+            assert "осей не соответствует видам" in (job.error_message or "")
+            return
+        assert job.status is JobStatus.SUCCEEDED, job.error_message
+        result = cad_service.result_of(job)
+        assert result["region_views"] == 2 and result["region_supported_pages"] == [1]
+        masks = (await api.get(f"{base}/sheets/1/masks")).json()
+        assert masks["plan_regions_norm"] == [[0.0, 0.0, 0.4, 0.8], [0.4, 0.0, 0.8, 0.8]]
+        assert [grid["roi"] for grid in masks["region_grids"]] == [1, 2]
 
 
 @pytest.mark.parametrize("native_regions", [False, True])

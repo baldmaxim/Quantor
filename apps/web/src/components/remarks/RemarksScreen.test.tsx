@@ -228,7 +228,7 @@ describe('страница «Замечания»', () => {
     await user.click(button);
     await waitFor(() =>
       expect(state.pushed).toEqual([
-        '/projects/p1/workspace?revision=r1&page=1&tab=cad&side=remarks',
+        '/projects/p1/workspace?revision=r1&page=1&tab=cad&side=remarks&new=remark',
       ]),
     );
   });

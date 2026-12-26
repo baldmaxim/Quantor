@@ -48,6 +48,8 @@ RETRYABLE_ERROR_CODES: frozenset[str] = frozenset(
         ErrorCode.TENDERHUB_RATE_LIMITED.value,
         ErrorCode.JOB_LEASE_LOST.value,
         ErrorCode.JOB_TIMEOUT.value,
+        # Пин движка CAD откатили после постановки: вернут пин - то же задание выполнимо.
+        ErrorCode.CAD_STYLE_PROFILE_UNSUPPORTED.value,
     }
 )
 

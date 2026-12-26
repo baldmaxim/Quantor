@@ -35,7 +35,7 @@ from app.services import cad_monolith_regions, cad_slab_preview
 
 _PARTS = TypeAdapter(list[cad_slab_preview.Part])
 _PLATES = frozenset({"slab", "foundation"})
-_UPRIGHTS = frozenset({"vertical", "wall", "column", "pillar"})
+_UPRIGHTS = frozenset({"vertical", "wall", "column", "pillar", "core_candidate"})
 _PARTS_OF_PLATE: dict[str, SheetVolumeKind] = {
     "zone": "zone",
     "unresolved_zone": "zone",
@@ -44,6 +44,7 @@ _PARTS_OF_PLATE: dict[str, SheetVolumeKind] = {
 }
 # Площадь повтора движок округляет до 0,001 м²: остаток меньше — тот же повтор.
 _ROUNDING_M2 = 0.001
+_PLATE_TITLE = re.compile(r"\bпл[иа]т", re.IGNORECASE)
 _ZONE_NUMBER = re.compile(r"^(?:\d+-)?(u?z)(\d+)$")
 
 _BASIS = {"region": "подпись и контуры участков", "label": "подпись внутри плиты"}
@@ -84,6 +85,8 @@ _REASONS = {
     "no_plate_above": "Над вертикалью нет плиты на листах тома",
     "missing_floor": "Между листами пропущен этаж",
     "sheet_without_masks": "Между листами есть схема без масок: её плита могла быть ближе",
+    "sheet_unscaled": "Между листами есть вид с неоднозначным масштабом: "
+    "его плита могла быть ближе",
     "sheet_unread": "Между листами есть непрочитанный лист: его плита могла быть ближе",
 }
 # Рамка капители найдена, но движок её не принял.
@@ -106,6 +109,7 @@ _SHEET_STATUS = {
 _NO_MASKS = "На плане не построено ни одной маски"
 _OLD_ENGINE = "Маски построены без сведений об отметках и толщинах: запустите разбор тома заново"
 _FAILED = "Сведения листа для счёта не прочитаны: повторный разбор той же версией не поможет"
+_UNSCALED = "Масштаб вида неоднозначен"
 _UNKNOWN = "Нет сведений движка об этом элементе"
 
 
@@ -479,7 +483,11 @@ def _uprights(sheet: _Sheet, elements: list[MonolithElementFile]) -> None:
 def _aside(sheet: _Sheet, elements: list[MonolithElementFile], *, plate_expected: bool) -> None:
     """Чего в объёме вида нет совсем: спорные контуры, лестницы, непостроенная плита."""
     disputed = [e.id for e in elements if e.details.get("reason") == "slab_unconfirmed"]
-    others = [e.id for e in elements if e.element_class == "review" and e.id not in disputed]
+    others = [
+        e.id
+        for e in elements
+        if e.element_class in ("review", "perimeter_review") and e.id not in disputed
+    ]
     stairs = [e for e in elements if e.element_class == "stairs"]
     built = any(e.element_class in _PLATES for e in elements)
     lines: list[tuple[SheetVolumeKind | str, list[str], str]] = []
@@ -538,8 +546,11 @@ def _count(
         _slabs(sheet, [e for e in own if e.element_class in _PLATES])
         _plate_parts(sheet, [e for e in own if e.element_class in _PARTS_OF_PLATE])
         _uprights(sheet, [e for e in own if e.element_class in _UPRIGHTS])
-        upright_only = page.sheet.kind == "vertical" or "вертикальных" in (view.title or "").lower()
-        _aside(sheet, own, plate_expected=not upright_only)
+        title = view.title or ""
+        # Совмещённый лист и заголовок с плитой её обещают: без маски это пропуск.
+        plate_named = page.sheet.kind == "combined" or _PLATE_TITLE.search(title) is not None
+        upright_only = page.sheet.kind == "vertical" or "вертикальных" in title.lower()
+        _aside(sheet, own, plate_expected=plate_named or not upright_only)
     except ValueError:
         # Одна испорченная маска — не повод выдать неполный вид за посчитанный.
         return _hold(page.page, name, "Проверьте кольца масок вида", [e.id for e in own])
@@ -602,7 +613,15 @@ def calculate(
                     sheets.append(counted)
                 else:
                     gaps.append(counted)
-            rois = {str(v.roi) for v in plan.views}
+            for roi, title in plan.unscaled.items():
+                reason = f"{_UNSCALED}: {title}" if title else _UNSCALED
+                own = [
+                    e.id
+                    for e in page.elements
+                    if e.element_class != "review" and _view_of(e) == roi
+                ]
+                gaps.append(_hold(page.page, f"{page.page}.{roi}", reason, own))
+            rois = {str(v.roi) for v in plan.views} | plan.unscaled.keys()
             lost = [
                 e.id
                 for e in page.elements

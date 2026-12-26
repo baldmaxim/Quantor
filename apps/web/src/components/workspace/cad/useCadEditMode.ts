@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { JOBS_READ_PERMISSION } from '@/lib/jobs/permissions';
@@ -12,6 +13,7 @@ import { runUnguarded, useCadDraftGuard, type ICadDraftGuard } from './cad-draft
 import {
   canEditSheet,
   closeMaskReview,
+  dropLinked,
   enterBlock,
   enterEdit,
   initialMode,
@@ -59,15 +61,23 @@ export interface ICadSideMode {
 /**
  * Режим листа CAD и открытый раздел правой панели - одно состояние страницы. Живёт до ухода со
  * страницы и переход между листами переживает; новый заход - всегда проверка, `?side=zones|mep` -
- * сразу правка.
+ * сразу правка, а вместе с `?group=` - тот же раздел в проверке, пока не ушли с него или с листа.
  */
 export const useCadSideMode = (sideParam: string | null): ICadSideMode => {
-  const [state, setState] = useState(() => initialMode(sideParam));
+  const params = useSearchParams();
+  const toGroup = params.get('group') !== null;
+  const [state, setState] = useState(() => initialMode(sideParam, toGroup));
+  const sheet = `${params.get('revision') ?? ''}:${params.get('page') ?? '1'}`;
+  const [seenSheet, setSeenSheet] = useState(sheet);
+  if (seenSheet !== sheet) {
+    setSeenSheet(sheet);
+    setState(dropLinked);
+  }
   // Ссылка с другим `side` на уже открытом листе действует как новый заход.
   const [seenParam, setSeenParam] = useState(sideParam);
   if (seenParam !== sideParam) {
     setSeenParam(sideParam);
-    if (sideParam !== null) setState((current) => initialMode(sideParam, current.session));
+    if (sideParam !== null) setState((current) => initialMode(sideParam, toGroup, current.session));
   }
   const allowed = useHasPermission(CAD_EDIT_PERMISSION);
   // Правка - работа для широкого экрана (ADR-0069): на узком в неё не входят ни кнопкой, ни ссылкой
@@ -149,7 +159,7 @@ export const useCadEditControls = ({
     setState((current) =>
       canEdit
         ? openTab(current, id, editing ? 'edit' : 'review')
-        : { ...current, tabs: { ...current.tabs, review: id } },
+        : { ...dropLinked(current), tabs: { ...current.tabs, review: id } },
     );
 
   return {
@@ -172,6 +182,7 @@ export const useCadEditControls = ({
       viewing: !canEdit,
       blocked: block !== null,
       formFor: state.formFor,
+      linked: state.linked,
       session: state.session,
       drafts: draftGuard.drafts,
       onEditConstruction: (id) => enter('constructions', id),

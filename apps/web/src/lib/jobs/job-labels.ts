@@ -17,7 +17,7 @@ export const JOB_TYPE_LABELS: Readonly<Record<JobType, string>> = {
   cad_zones: 'CAD: зоны',
   cad_sections: 'CAD: разрезы',
   cad_facades: 'CAD: фасады',
-  cad_monolith: 'CAD: монолит КР',
+  cad_monolith: 'CAD: конструкции КР',
   cad_eom_route: 'CAD: ЭОМ и СС',
   cad_style_preview: 'CAD: профиль оформления',
   model_ifc_import: 'Модель из IFC',
@@ -27,6 +27,7 @@ export const JOB_TYPE_LABELS: Readonly<Record<JobType, string>> = {
   plan_align: 'Совмещение планов',
   tender_base_release: 'Выпуск базы для TENDER',
   project_volumes: 'Объёмы проекта',
+  cad_model_ifc: 'Выгрузка модели в IFC',
 };
 
 export const jobTypeLabel = (jobType: JobType): string => JOB_TYPE_LABELS[jobType] ?? jobType;

@@ -2169,13 +2169,17 @@ export type CadBuilding3dServiceSheetRead = {
 /**
  * CadBuilding3dWallRead
  *
- * Конструкция этажа для общего вида: внешнее кольцо в целых мм системы DXF, без отверстий.
+ * Конструкция этажа для общего вида: кольца в целых мм системы DXF.
  */
 export type CadBuilding3dWallRead = {
     /**
      * Height Pending
      */
     height_pending?: boolean;
+    /**
+     * Holes
+     */
+    holes?: Array<Array<Array<number>>>;
     /**
      * Id
      */
@@ -5820,6 +5824,111 @@ export type CadMepRoutesCreate = {
 };
 
 /**
+ * CadModelIfcFileRead
+ *
+ * Готовый файл: задание, которое его записало, и отчёт.
+ */
+export type CadModelIfcFileRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    report: CadModelIfcReport;
+};
+
+/**
+ * CadModelIfcRead
+ *
+ * Последняя выгрузка проекта и последний готовый файл (он может быть от прежней выгрузки).
+ */
+export type CadModelIfcRead = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    file: CadModelIfcFileRead | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    status: JobStatus;
+};
+
+/**
+ * CadModelIfcReport
+ *
+ * Отчёт выгрузки: по нему видно, насколько файл полон.
+ */
+export type CadModelIfcReport = {
+    /**
+     * Elements
+     */
+    elements: {
+        [key: string]: number;
+    };
+    /**
+     * Floors Exported
+     */
+    floors_exported: number;
+    /**
+     * Floors Total
+     */
+    floors_total: number;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Skipped
+     */
+    skipped?: Array<CadModelIfcSkippedRead>;
+    /**
+     * Unmapped Kinds
+     */
+    unmapped_kinds?: Array<string>;
+};
+
+/**
+ * CadModelIfcSkippedRead
+ *
+ * Что не вошло в файл: этаж целиком или часть его конструкций, с причиной.
+ */
+export type CadModelIfcSkippedRead = {
+    /**
+     * Building
+     */
+    building: string;
+    /**
+     * Count
+     */
+    count?: number;
+    /**
+     * Floor
+     */
+    floor: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * CadMonolithAxesRead
  *
  * Координатная сетка осей листа для наложения на Canvas2D.
@@ -9024,6 +9133,169 @@ export type CadSectionCheckRead = {
 };
 
 /**
+ * CadSheetBuildingRead
+ *
+ * Черновая 3D-модель одного тома по маскам КР. Корпус не назначается.
+ */
+export type CadSheetBuildingRead = {
+    /**
+     * Accepted
+     */
+    accepted?: false;
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Excluded
+     */
+    excluded: {
+        [key: string]: Array<string>;
+    };
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Floors
+     */
+    floors: Array<CadSheetFloorRead>;
+    /**
+     * Generator Version
+     */
+    generator_version: string;
+    /**
+     * Grid Release Id
+     *
+     * Выпуск базы, чья сетка — система `building`. Тома с разным выпуском вместе не показывать; null — сетки нет, все виды `volume`
+     */
+    grid_release_id: string | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Masks Sha256
+     */
+    masks_sha256: string;
+    /**
+     * Note
+     */
+    note: string;
+    omitted_beams: CadSheetOmittedRead;
+    omitted_capitals: CadSheetOmittedRead;
+    /**
+     * Участки плит другой толщины
+     */
+    omitted_zones: CadSheetOmittedRead;
+    /**
+     * Reference
+     *
+     * Опорный вид системы `volume`; без отметки его нет в `views`. null — все посаженные виды на сетке здания
+     */
+    reference: string | null;
+    /**
+     * Residual Mm
+     *
+     * Худшая невязка осей посаженных видов
+     */
+    residual_mm: number | null;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Shapes M
+     */
+    shapes_m: {
+        [key: string]: Array<Array<Array<[
+            number,
+            number
+        ]>>>;
+    };
+    /**
+     * Slabs M3
+     */
+    slabs_m3: number;
+    /**
+     * Source Sha256
+     */
+    source_sha256: string;
+    /**
+     * Verticals M
+     */
+    verticals_m: {
+        [key: string]: Array<CadSheetVerticalRead>;
+    };
+    /**
+     * Verticals M3
+     */
+    verticals_m3: number;
+    /**
+     * Views
+     */
+    views: Array<CadSheetViewRead>;
+    /**
+     * Views Seated
+     */
+    views_seated: number;
+    /**
+     * Views Total
+     *
+     * Все схемы тома: посаженные, непосаженные и без масок. Схема без масок и непостроенная рамка одного листа движком не связаны и могут считаться дважды
+     */
+    views_total: number;
+    /**
+     * Volume Gap M3
+     *
+     * Сумма известных `vertical_gaps` этажей
+     */
+    volume_gap_m3: number;
+};
+
+/**
+ * CadSheetFloorRead
+ *
+ * Один этаж вида: плиты и вертикали, идущие от отметки `top_mm` вверх.
+ */
+export type CadSheetFloorRead = {
+    /**
+     * Floor
+     *
+     * Номер из заголовка; нет однозначного — null
+     */
+    floor: number | null;
+    /**
+     * Frame
+     *
+     * Система координат тел этажа, как у его вида
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Slabs
+     */
+    slabs: Array<CadSheetSlabRead>;
+    /**
+     * Top Mm
+     */
+    top_mm: number;
+    /**
+     * Vertical Gaps
+     */
+    vertical_gaps: Array<CadSheetVerticalGapRead>;
+    /**
+     * Verticals
+     *
+     * Ключ `verticals_m`
+     */
+    verticals: string | null;
+    /**
+     * View
+     */
+    view: string;
+};
+
+/**
  * CadSheetFloorTitle
  *
  * Заголовок плана листа из текста PDF: корпус, секция, этажи (cad_walls v1.5).
@@ -9134,6 +9406,30 @@ export type CadSheetLevelsWrite = {
 };
 
 /**
+ * CadSheetOmittedRead
+ *
+ * Что есть на листах, а телами не нарисовано.
+ */
+export type CadSheetOmittedRead = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Volume M3
+     *
+     * Без повторов; у участка — разница с его плитой, бывает < 0
+     */
+    volume_m3: number;
+    /**
+     * Without Volume
+     *
+     * Сколько из `count` без объёма: движок его не определил
+     */
+    without_volume: number;
+};
+
+/**
  * CadSheetRisersOut
  */
 export type CadSheetRisersOut = {
@@ -9169,6 +9465,136 @@ export type CadSheetRisersPut = {
      * Risers
      */
     risers: Array<CadRiserEntry>;
+};
+
+/**
+ * CadSheetSlabRead
+ */
+export type CadSheetSlabRead = {
+    /**
+     * Area M2
+     */
+    area_m2: number;
+    /**
+     * Holes
+     */
+    holes: number;
+    /**
+     * Kind
+     */
+    kind: 'slab' | 'foundation';
+    /**
+     * Repeated M2
+     *
+     * Посчитано на более раннем листе: в `volume_m3` не входит, контур целый
+     */
+    repeated_m2?: number | null;
+    /**
+     * Shape
+     *
+     * Ключ `shapes_m`
+     */
+    shape: string;
+    /**
+     * Thickness Mm
+     */
+    thickness_mm: number;
+    /**
+     * Top Mm
+     */
+    top_mm: number;
+    /**
+     * Volume M3
+     */
+    volume_m3: number;
+};
+
+/**
+ * CadSheetVerticalGapRead
+ *
+ * Вертикали этажа, поставленные ниже, чем на чертеже.
+ */
+export type CadSheetVerticalGapRead = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Volume Gap M3
+     *
+     * Подтверждённый, но не поставленный объём; null — высоты нет, объём неизвестен
+     */
+    volume_gap_m3: number | null;
+};
+
+/**
+ * CadSheetVerticalRead
+ */
+export type CadSheetVerticalRead = {
+    /**
+     * Height Mm
+     */
+    height_mm: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Polygons M
+     */
+    polygons_m: Array<Array<Array<[
+        number,
+        number
+    ]>>>;
+};
+
+/**
+ * CadSheetViewRead
+ *
+ * Вид, посаженный на общие оси.
+ */
+export type CadSheetViewRead = {
+    /**
+     * Common Axes
+     *
+     * Согласные марки осей по X и по Y
+     */
+    common_axes: [
+        number,
+        number
+    ];
+    /**
+     * Frame
+     *
+     * `building` — на сетке здания, `volume` — на опорном виде тома: координаты разных систем, вместе не показывать
+     */
+    frame: 'building' | 'volume';
+    /**
+     * Frame Note
+     *
+     * Почему вид не на сетке здания, через какие виды посажен, какие марки спорят
+     */
+    frame_note: string | null;
+    /**
+     * Residual Mm
+     */
+    residual_mm: number;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * View
+     */
+    view: string;
 };
 
 /**
@@ -10059,6 +10485,43 @@ export type CadStairRead = {
 };
 
 /**
+ * CadStyleHatchSample
+ *
+ * Рисунок штриховки образца: краска, доли длины по направлениям 0, 15, … 165° и плотность.
+ */
+export type CadStyleHatchSample = {
+    /**
+     * Density Per Pt
+     */
+    density_per_pt: number;
+    /**
+     * Directions
+     */
+    directions: [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number
+    ];
+    /**
+     * Gray
+     */
+    gray: number;
+    /**
+     * Negative
+     */
+    negative?: boolean | null;
+};
+
+/**
  * CadStyleHatchSignature
  *
  * Подпись штриховки монолита: цвет RGB (0..1), перо, угол и шаг в pt.
@@ -10241,6 +10704,10 @@ export type CadStyleProfileBody = {
      */
     concrete_hatch_gray: Array<number>;
     /**
+     * Concrete Hatch Pattern Marks
+     */
+    concrete_hatch_pattern_marks?: boolean | null;
+    /**
      * Concrete Hatch Signatures
      */
     concrete_hatch_signatures?: Array<CadStyleHatchSignature>;
@@ -10258,9 +10725,21 @@ export type CadStyleProfileBody = {
     door_stitch_segments: boolean;
     masonry_acceptance: CadStyleMasonryAcceptance;
     /**
+     * Masonry Face Min Pen Pt
+     */
+    masonry_face_min_pen_pt?: number | null;
+    /**
      * Masonry Hatch Gray
      */
     masonry_hatch_gray: Array<number>;
+    /**
+     * Masonry Hatch Samples
+     */
+    masonry_hatch_samples?: Array<CadStyleHatchSample> | null;
+    /**
+     * Masonry Speckle Signatures
+     */
+    masonry_speckle_signatures?: Array<CadStyleSpeckleSignature> | null;
     /**
      * Monolith Fill Gray
      */
@@ -10368,6 +10847,30 @@ export type CadStyleSamplesSource = {
      * Samples
      */
     samples: Array<CadStyleSample>;
+};
+
+/**
+ * CadStyleSpeckleSignature
+ *
+ * Подпись точечного крапа кладки: цвет RGB (0..1), перо в pt и число точек на кв. pt.
+ */
+export type CadStyleSpeckleSignature = {
+    /**
+     * Color
+     */
+    color: [
+        number,
+        number,
+        number
+    ];
+    /**
+     * Dots Per Pt2
+     */
+    dots_per_pt2: number;
+    /**
+     * Pen
+     */
+    pen: number;
 };
 
 /**
@@ -20472,7 +20975,7 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
  * Реальны legacy_import и pdf_geometry_extract. Остальные объявлены как контракт и
  * не исполняются.
  */
-export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes';
+export type JobType = 'legacy_import' | 'pdf_geometry_extract' | 'cad_pdf_convert' | 'cad_mep_route' | 'cad_walls' | 'cad_outline_review' | 'cad_ai_review' | 'cad_ai_vor_map' | 'cad_floor3d_dxf' | 'cad_zones' | 'cad_sections' | 'cad_facades' | 'cad_monolith' | 'cad_style_preview' | 'cad_eom_route' | 'model_ifc_import' | 'sheet_passport_extract' | 'doc_questions_search' | 'sheet_register_extract' | 'plan_align' | 'tender_base_release' | 'project_volumes' | 'cad_model_ifc';
 
 /**
  * JointSide
@@ -31880,6 +32383,102 @@ export type StartAxisCoordinationResponses = {
 
 export type StartAxisCoordinationResponse = StartAxisCoordinationResponses[keyof StartAxisCoordinationResponses];
 
+export type ReadCadModelIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/ifc';
+};
+
+export type ReadCadModelIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadModelIfcError = ReadCadModelIfcErrors[keyof ReadCadModelIfcErrors];
+
+export type ReadCadModelIfcResponses = {
+    /**
+     * Response Read Cad Model Ifc
+     *
+     * Successful Response
+     */
+    200: CadModelIfcRead | null;
+};
+
+export type ReadCadModelIfcResponse = ReadCadModelIfcResponses[keyof ReadCadModelIfcResponses];
+
+export type CreateCadModelIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/ifc';
+};
+
+export type CreateCadModelIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCadModelIfcError = CreateCadModelIfcErrors[keyof CreateCadModelIfcErrors];
+
+export type CreateCadModelIfcResponses = {
+    /**
+     * Successful Response
+     */
+    202: CadModelIfcRead;
+};
+
+export type CreateCadModelIfcResponse = CreateCadModelIfcResponses[keyof CreateCadModelIfcResponses];
+
+export type DownloadCadModelIfcData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/building3d/ifc/{job_id}/file';
+};
+
+export type DownloadCadModelIfcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadCadModelIfcError = DownloadCadModelIfcErrors[keyof DownloadCadModelIfcErrors];
+
+export type DownloadCadModelIfcResponses = {
+    /**
+     * IFC4
+     */
+    200: Blob | File;
+};
+
+export type DownloadCadModelIfcResponse = DownloadCadModelIfcResponses[keyof DownloadCadModelIfcResponses];
+
 export type ReadCadBuildingMasksData = {
     body?: never;
     path: {
@@ -32028,6 +32627,41 @@ export type EditCadDraftHeightsResponses = {
 };
 
 export type EditCadDraftHeightsResponse = EditCadDraftHeightsResponses[keyof EditCadDraftHeightsResponses];
+
+export type ReadCadSheetBuildingData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query: {
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+    };
+    url: '/api/v1/projects/{project_id}/cad/building3d/masks/sheets';
+};
+
+export type ReadCadSheetBuildingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadCadSheetBuildingError = ReadCadSheetBuildingErrors[keyof ReadCadSheetBuildingErrors];
+
+export type ReadCadSheetBuildingResponses = {
+    /**
+     * Successful Response
+     */
+    200: CadSheetBuildingRead;
+};
+
+export type ReadCadSheetBuildingResponse = ReadCadSheetBuildingResponses[keyof ReadCadSheetBuildingResponses];
 
 export type ListCadMonolithVolumesData = {
     body?: never;

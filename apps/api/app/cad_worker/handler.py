@@ -30,9 +30,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.domain import JobStatus
-from app.errors import MESSAGES, ErrorCode
+from app.errors import MESSAGES, DomainError, ErrorCode
 from app.models import DocumentRevision, Job
-from app.services import ai_loop, cad_decisions_carry, cad_progress, cad_walls, cad_zones_auto
+from app.services import (
+    ai_loop,
+    cad_decisions_carry,
+    cad_progress,
+    cad_style_profiles,
+    cad_walls,
+    cad_zones_auto,
+)
 from app.services import cad as cad_service
 from app.services import jobs as jobs_service
 from app.services.cad_geometry_fingerprint import dxf_geometry_sha256
@@ -494,6 +501,14 @@ async def _run_while_owned(
                 await running
 
 
+def _ensure_style_supported(style: object, settings: Settings) -> None:
+    """Последний рубеж: пин мог смениться или откатиться после постановки задания."""
+    try:
+        cad_style_profiles.ensure_style_supported(style, settings)
+    except DomainError as error:
+        raise CadError(error.code, error.detail) from error
+
+
 async def execute_cad_pdf_convert(
     session: AsyncSession, job: Job, storage: ObjectStorage, settings: Settings
 ) -> Job:
@@ -514,6 +529,7 @@ async def execute_cad_pdf_convert(
 
     attempt_dir: Path | None = None
     try:
+        _ensure_style_supported(params.get("style_profile"), settings)
         command = EngineCommand.from_settings(settings)
         work_root = Path(settings.cad_work_root or Path(tempfile.gettempdir()) / "quantor-cad")
         await asyncio.to_thread(work_root.mkdir, parents=True, exist_ok=True, mode=0o700)

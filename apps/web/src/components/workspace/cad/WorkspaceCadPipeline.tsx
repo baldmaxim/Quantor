@@ -60,7 +60,7 @@ const TONE_TEXT: Readonly<Record<string, string>> = {
 };
 
 const HINT =
-  'Конструкции и зоны считаются сами после преобразования. Зоны и трассы — кандидаты: проверьте и одобрите вид.';
+  'Конструкции и зоны считаются сами после преобразования. Зоны и трассы — кандидаты: проверьте и примите вид.';
 
 const ACTIONABLE = new Set(['todo', 'failed', 'review']);
 
@@ -218,7 +218,7 @@ export const WorkspaceCadPipeline: FC<IWorkspaceCadPipelineProps> = ({
           onClick={() => onOpenPanel(PIPELINE_PANEL_MEP)}
           className={BUTTON}
         >
-          Перейти к одобрению
+          Перейти к приёмке
         </Button>
       );
     }

@@ -1,16 +1,22 @@
 import * as client from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as React from 'react';
 import { Suspense, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { cadSummaryKey } from '@/lib/cad/queue-queries';
 import * as queries from '@/lib/queries';
 
 import ProjectPage from './page';
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  meta: { isPending: false },
+  sheets: 6,
+}));
 
 // `ViewTransition` есть только в React, который подставляет Next; в тестах - обычный.
 vi.mock('react', async (importOriginal) => ({
@@ -34,7 +40,11 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
 vi.mock('@/lib/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof queries>()),
   useFeatures: vi.fn(),
-  useProject: () => ({ data: { name: 'ЖК Пример', last_job: null } }),
+  useMeta: () => mocks.meta,
+  useProject: () => ({
+    isPending: false,
+    data: { name: 'ЖК Пример', last_job: null, sheet_count: mocks.sheets },
+  }),
   useUpdateDocumentCalc: () => ({ isPending: false, isError: false, mutate: vi.fn() }),
 }));
 vi.mock('@/lib/session', () => ({ useHasPermission: () => true }));
@@ -74,21 +84,23 @@ const summary = (patch: Record<string, unknown> = {}) => ({
 });
 
 const mount = async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={queryClient}>
         <Suspense fallback={<p>ждём</p>}>
           <ProjectPage params={Promise.resolve({ projectId: 'p1' })} />
         </Suspense>
       </QueryClientProvider>,
     );
   });
+  return queryClient;
 };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.meta = { isPending: false };
+  mocks.sheets = 6;
   vi.mocked(queries.useFeatures).mockReturnValue({
     'cad.export': true,
     'project.consistency': true,
@@ -148,6 +160,34 @@ describe('главная проекта', () => {
     const documents = screen.getByRole('heading', { name: /^Документы/ });
     expect(progress.compareDocumentPosition(volumes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(volumes.compareDocumentPosition(documents)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('сводка ещё считается - место под ход проверки занято', async () => {
+    vi.mocked(client.readCadSummary).mockReturnValue(new Promise(() => undefined) as never);
+    await mount();
+    expect(screen.getByRole('status', { name: /ход проверки листов/ })).toBeInTheDocument();
+  });
+
+  it('сводка не посчиталась - при повторе запроса заготовка не мигает', async () => {
+    vi.mocked(client.readCadSummary).mockRejectedValueOnce(new Error('сеть'));
+    const queryClient = await mount();
+    vi.mocked(client.readCadSummary).mockReturnValue(new Promise(() => undefined) as never);
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: cadSummaryKey('p1') });
+    });
+    expect(client.readCadSummary).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('status', { name: /ход проверки листов/ })).toBeNull();
+  });
+
+  it('возможности портала ещё не пришли - место занято; листов нет - пустого места нет', async () => {
+    vi.mocked(queries.useFeatures).mockReturnValue({});
+    mocks.meta = { isPending: true };
+    await mount();
+    expect(screen.getByRole('status', { name: /ход проверки листов/ })).toBeInTheDocument();
+    cleanup();
+    mocks.sheets = 0;
+    await mount();
+    expect(screen.queryByRole('status', { name: /ход проверки листов/ })).toBeNull();
   });
 
   it('«Проверить следующий лист» ведёт на неодобренный лист', async () => {

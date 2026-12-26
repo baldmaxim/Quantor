@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -14,16 +15,30 @@ from typing import Any, Final
 
 import pymupdf
 from cad_monolith.elements import El
-from cad_monolith.plan_evidence import Line
+from cad_monolith.plan_evidence import Line, Tag, slab_tags
 from monolith_line_sheets import depth_labels, slab_labels
 from monolith_sheet_places import DISPUTED, centre_line, page_views
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 type Record = dict[str, Any]
 type Box = tuple[float, float, float, float]
 
-_HEAD: Final = re.compile(
+# С этих слов начинается новая схема, даже если строка стоит сразу под другой.
+_SCHEME: Final = re.compile(
     r"\bсхема\s+расположения\b|\bплан\s+несущих\s+конструкций\b", re.IGNORECASE
+)
+_HEAD: Final = re.compile(
+    # «План платы» — опечатка в напечатанных заголовках, лист при этом обычный.
+    _SCHEME.pattern
+    + r"|\bплан\s+(?:фундаментной\s+)?пл[иа]ты\b|\bсхема\s+вертикальных\s+элементов\b",
+    re.IGNORECASE,
+)
+# Повтор `_CONTENTS_TITLE` из cad_monolith.pipeline: открытой функции у движка нет.
+_CONTINUED: Final = r"(?:\s*\((?:начало|продолжение|окончание)\))"
+_CONTENTS: Final = re.compile(
+    r"^Содержание(?:\s+(?:тома|раздела|подраздела|части|книги|альбома|комплекта)"
+    rf"(?:\s+№?\s*[\w.-]{{1,12}}){{0,2}}{_CONTINUED}?|{_CONTINUED})$",
+    re.IGNORECASE,
 )
 # Стальные конструкции монолитом не являются.
 _STEEL: Final = re.compile(r"стальн|металлич", re.IGNORECASE)
@@ -33,10 +48,17 @@ _FLOORS: Final = re.compile(
     r"(?<![\d.,+])([−–-]?\d{1,3}(?:\s*(?:,|и|[−–-])\s*\d{1,3})*)(?:\s*[−–-]\s*[а-я]{1,3})?\s+этаж",
     re.IGNORECASE,
 )
+# Номер этажа со знаком: «+4-го». Отметки «+13.050» и «+13 050» номером не являются.
+_NUMBER: Final = r"[+−–-]?\d{1,3}(?![.,]?\d|\s\d{3})(?:\s*[−–-]\s*[а-я]{1,3}\b)?"
+_SIGNED: Final = re.compile(
+    rf"(?<![\d.,])({_NUMBER}(?:\s*(?:,|\bи\b|\bпо\b|[−–-])\s*{_NUMBER})*)\s+этаж",
+    re.IGNORECASE,
+)
+_ORDINAL: Final = re.compile(r"[+−–-]\d{1,3}[−–-][а-я]{1,3}\b", re.IGNORECASE)
 # Под этими словами стоит несколько плит, даже если их число в записи не прочитано.
 _PACK: Final = re.compile(
     r"\bэтаж(?:ей|и|ам|ах)\b|\bтипов[а-я]*\s+(?:[а-я]+\s+)?этаж"
-    r"|\bс\s+[−–-]?\d+\S*\s+по\s+[−–-]?\d",
+    r"|\bс\s+[+−–-]?\d+\S*\s+по\s+[+−–-]?\d",
     re.IGNORECASE,
 )
 # Заголовок вида крупнее строки штампа вдвое.
@@ -59,7 +81,8 @@ def headings(lines: Sequence[Line]) -> list[Heading]:
     if not heads:
         return []
     size = max(s.bounds[3] - s.bounds[1] for s in heads)
-    result: list[Heading] = []
+    found: list[tuple[Line, Heading]] = []
+    tails: list[Line] = []
     for head in heads:
         x, y, u, v = head.bounds
         high = v - y
@@ -76,16 +99,48 @@ def headings(lines: Sequence[Line]) -> list[Heading]:
                 and s.bounds[0] < u
                 and s.bounds[2] > x
             ]
-            if len(below) != 1 or _HEAD.search(below[0].text):
+            if len(below) != 1 or _SCHEME.search(below[0].text):
                 break
+            tails += below
             text = f"{text} {below[0].text}"
             _, y, _, v = below[0].bounds
-        result.append(Heading(" ".join(text.split()), (x, head.bounds[1], u, v)))
-    return result
+        found.append((head, Heading(" ".join(text.split()), (x, head.bounds[1], u, v))))
+    # Строка, продолжившая заголовок выше, своего заголовка не даёт.
+    return [heading for head, heading in found if head not in tails]
+
+
+def _signed(text: str) -> list[str]:
+    """Записи этажей, где номера напечатаны со знаком «+»."""
+    records = [m[1] for m in _SIGNED.finditer(text)]
+    return records if any("+" in r for r in records) else []
+
+
+def _signed_floors(text: str, record: str) -> list[int]:
+    """«+5-го и +6-го», «с +9-го по +11-й». Прочитаны не все номера или есть подземный — отказ."""
+    before, _, after = text.partition(record)
+    marks = re.findall(r"([+−–-]?)(\d{1,3})(?:\s*[−–-]\s*[а-я]{1,3}\b)?", record, re.IGNORECASE)
+    if (
+        any(sign != "+" for sign, _ in marks)
+        or _ORDINAL.search(before)
+        or _ORDINAL.search(after)
+        # «с пятого по +7-й»: начало записи словами.
+        or re.search(r"\b(?:по|и)\s*$", before, re.IGNORECASE)
+    ):
+        return []
+    numbers = [int(n) for _, n in marks]
+    if len(numbers) == 2 and re.search(r"\bпо\b|[−–-]\s*\+", record, re.IGNORECASE):
+        low, high = numbers
+        return list(range(low, high + 1)) if 0 < low < high < low + 64 else []
+    if re.search(r"\bпо\b", record, re.IGNORECASE) or (len(numbers) == 1 and _PACK.search(text)):
+        return []
+    steady = all(b == a + 1 for a, b in pairwise(numbers))
+    return numbers if steady and 0 not in numbers else []
 
 
 def title_floors(text: str) -> list[int]:
     """«6-12 этажей», «13 и 14 этажей», «-2-го этажа». Две записи этажей — это не ответ."""
+    if signed := _signed(text):
+        return _signed_floors(text, signed[0]) if len(signed) == 1 else []
     found = list(_FLOORS.finditer(text))
     if len(found) != 1:
         return []
@@ -137,6 +192,70 @@ def level_column(lines: Sequence[Line], label: Line) -> list[int]:
     return values[::-1] if all(a > b for a, b in pairwise(values)) else []
 
 
+def _printed(
+    page: pymupdf.Page, lines: Sequence[Line], elements: Sequence[Record]
+) -> dict[str, Record]:
+    """Подписи «тщ. плиты 220 мм» внутри плиты: одна толщина — ответ, разные — причина."""
+    w, h = page.rect.width, page.rect.height
+    tags = slab_tags(lines, (0, 0, w, h), [])
+    if not tags:
+        return {}
+    # Подпись в отверстии относится к другой плите.
+    shapes = {
+        str(e["id"]): [Polygon(r[0], r[1:]) for r in e["polygons_pt"]]
+        for e in elements
+        if e["class"] in PLATES
+    }
+    inside: dict[str, list[Tag]] = {key: [] for key in shapes}
+    for tag in tags:
+        x, y, u, v = tag.label.bounds
+        center = pymupdf.Point((x + u) / 2, (y + v) / 2) * page.derotation_matrix
+        spot = Point(center.x, center.y)
+        owners = [key for key, parts in shapes.items() if any(g.contains(spot) for g in parts)]
+        # Плиты перекрылись: чья подпись, не видно.
+        if len(owners) == 1:
+            inside[owners[0]].append(tag)
+    found: dict[str, Record] = {}
+    for key, own in inside.items():
+        depths = sorted({t.thickness_mm for t in own})
+        tops = {t.top.z_mm if t.top else None for t in own}
+        row: Record = {"mm": None, "top_mm": None, "labels_mm": depths}
+        if len(depths) == 1:
+            place = pymupdf.Rect(own[0].label.bounds) * page.derotation_matrix
+            row |= {
+                "mm": depths[0],
+                "top_mm": next(iter(tops)) if len(tops) == 1 else None,
+                "source": "label",
+                "label_pt": [round(c, 1) for c in place],
+                **(
+                    {"tops_seen": sorted(z for z in tops if z is not None)} if len(tops) > 1 else {}
+                ),
+            }
+        else:
+            row["reason"] = "labels_conflict" if depths else "no_label"
+        found[key] = row
+    return found
+
+
+def _proved(record: Record, roi: int | None, floors: Sequence[int]) -> dict[str, Any] | None:
+    """Отметки этажей, которые движок сверил с таблицей листа или разрезом.
+
+    Источник plan не берётся: это та же подпись, которую читает `_printed`.
+    """
+    proof = record["diagnostics"].get("plan_evidence") or {}
+    tops = proof.get("tops_mm") or {}
+    if (
+        not floors
+        or proof.get("conflict")
+        or proof.get("source") not in ("table", "section")
+        or proof.get("floors") != list(floors)
+        or (roi is not None and proof.get("roi") != roi)
+        or set(tops) != {str(f) for f in floors}
+    ):
+        return None
+    return {"tops_mm": [tops[str(f)] for f in floors], "source": proof["source"]}
+
+
 def _tops(
     text: str, main_top: int | None, columns: Sequence[list[int]]
 ) -> tuple[dict[str, Any], str | None]:
@@ -148,7 +267,7 @@ def _tops(
     several = len(floors) > 1 or (
         bool(floors) and bool(re.search(r"\bи\s+тех", text, re.IGNORECASE))
     )
-    unread = not floors and bool(_FLOORS.search(text) or _PACK.search(text))
+    unread = not floors and bool(_FLOORS.search(text) or _PACK.search(text) or _signed(text))
     if several or unread:
         if len(levels) == len(floors) > 1 and not short and sorted(levels) == levels:
             return {"tops_mm": levels, "source": "title"}, None
@@ -228,7 +347,7 @@ def _view(
     heads: Sequence[Heading],
 ) -> Record:
     contours = _contours(elements)
-    evidence = _evidence(record, roi, elements)
+    evidence = _evidence(record, roi, elements) or _printed(page, lines, elements)
     labels = slab_labels(page, lines, contours)
     plates: dict[str, Record] = {}
     for contour in contours:
@@ -265,6 +384,20 @@ def _view(
         return {**view, "floors": [], "tops_mm": [], "source": None, "reason": reason}
     levels, why = _tops(text, plates[main]["top_mm"] if main else None, columns)
     floors = title_floors(text)
+    own_top = {plates[main]["top_mm"]} - {None} if main else set()
+    seen = {key: row.pop("tops_seen", None) for key, row in plates.items()}.get(main)
+    proved = _proved(record, roi, floors)
+    # Подпись своей плиты с отметкой, которой нет в таблице, — спор двух записей листа.
+    clash = proved is not None and any(
+        all(abs(z - top) > _SAME_MM for top in proved["tops_mm"]) for z in seen or own_top
+    )
+    if proved is not None and not clash:
+        levels, why = proved, None
+    elif main and (clash or (seen is not None and why != "pack_levels_unread")):
+        # Подписи одной плиты называют разные отметки: заголовок их не примирит.
+        levels, why = {"tops_mm": [], "source": None}, "ambiguous_levels"
+        plates[main]["top_mm"] = None
+        view["tops_disputed"] = True
     view |= {"floors": floors, "title_mm": title_levels(text)[0], **levels}
     if why:
         view["reason"] = why
@@ -297,8 +430,32 @@ def _view(
     return view
 
 
+def _titles(held: dict[int, list[Heading]]) -> dict[str, str]:
+    return {str(roi): "; ".join(h.text for h in own) for roi, own in held.items()}
+
+
+def _unscaled(record: Record) -> dict[int, list[Record]]:
+    """Рамки с масками, у которых записано несколько масштабов: `page_views` их не отдаёт."""
+    diag = record["diagnostics"]
+    count = Counter(str(key).partition(".")[0] for key in diag.get("view_scales") or {})
+    found: dict[int, list[Record]] = {}
+    for region in diag.get("region_candidates") or []:
+        name = str(region["roi"])
+        rows = [
+            e
+            for e in record["elements"]
+            if str(e["details"].get("roi", "")).rpartition(".")[2] == name
+        ]
+        if count[name] > 1 and any(e["class"] != "review" for e in rows):
+            found[int(name)] = rows
+    return found
+
+
 def plan_views(page: pymupdf.Page, lines: Sequence[Line], record: Record) -> Record:
-    """Виды листа с масками и заголовки схем, у которых масок нет."""
+    """Виды листа с масками, виды без однозначного масштаба и схемы, у которых масок нет."""
+    if not record["elements"] and any(_CONTENTS.match(s.text.strip()) for s in lines):
+        # Перечень тома называет чужие листы: схемами без масок они не являются.
+        return {"views": []}
     heads = headings(lines)
     title = str(record["sheet"].get("title") or "")
     if not heads and _HEAD.search(title):
@@ -310,18 +467,31 @@ def plan_views(page: pymupdf.Page, lines: Sequence[Line], record: Record) -> Rec
     }
     views: list[Record] = []
     used: list[Heading] = []
-    for roi, _, _, elements in page_views(record, framed=True):
-        rows = [dict(e) for e in elements]
+
+    def owned(roi: int | None, rows: Sequence[Record]) -> list[Heading]:
         if roi is None or len(regions) < 2:
-            own = _owned(heads, _visual(page, rows), framed=False)
-        else:
-            b = regions[roi]
-            area = (b[0] * w, b[1] * h, b[2] * w, b[3] * h)
-            own = _owned(heads, area, framed=True)
+            return _owned(heads, _visual(page, rows), framed=False)
+        b = regions[roi]
+        return _owned(heads, (b[0] * w, b[1] * h, b[2] * w, b[3] * h), framed=True)
+
+    placed = page_views(record, framed=True)
+    for roi, _, _, elements in placed:
+        rows = [dict(e) for e in elements]
+        own = owned(roi, rows)
         used += own
         if any(e["class"] != "review" for e in rows) or _contours(rows):
             views.append(_view(page, lines, record, roi, rows, own))
-    rest = [h.text for h in heads if h not in used and not _STEEL.search(h.text)]
+    # Маски есть, но масштабов у рамки несколько: это не «схема без масок».
+    unscaled = {} if any(roi is None for roi, *_ in placed) else _unscaled(record)
+    # Заголовок без места взят из штампа: он один на весь лист.
+    stamp = [h for h in heads if not any(h.bounds)]
+    held = {roi: owned(roi, rows) or stamp for roi, rows in unscaled.items()}
+    apart = [*used, *(h for own in held.values() for h in own)]
+    rest = [h.text for h in heads if h not in apart and not _STEEL.search(h.text)]
     skipped = [h.text for h in used if h.text not in {v["title"] for v in views}]
     missing = list(dict.fromkeys([*rest, *(t for t in skipped if not _STEEL.search(t))]))
-    return {"views": views, **({"without_masks": missing} if missing else {})}
+    return {
+        "views": views,
+        **({"without_masks": missing} if missing else {}),
+        **({"unscaled": _titles(held)} if held else {}),
+    }

@@ -9,7 +9,7 @@ import { CadQueuePopover } from '@/components/projects/CadQueuePopover';
 import { DocumentPipelinePanel } from '@/components/projects/DocumentPipelinePanel';
 import { DocumentSections } from '@/components/projects/DocumentSections';
 import { ProjectBaseStatus } from '@/components/projects/ProjectBaseStatus';
-import { ProjectProgress } from '@/components/projects/ProjectProgress';
+import { ProjectProgress, ProjectProgressSkeleton } from '@/components/projects/ProjectProgress';
 import { ProjectSections } from '@/components/projects/ProjectSections';
 import { ProjectVolumes } from '@/components/projects/ProjectVolumes';
 import { UploadFilesDialog } from '@/components/projects/UploadFilesDialog';
@@ -31,6 +31,7 @@ import { useCadQueue, useCadSummary } from '@/lib/cad/queue-queries';
 import { splitDocumentGroups, type DocumentScope } from '@/lib/documentSections';
 import { errorMessage, extractCode } from '@/lib/errors';
 import { projectStatus } from '@/lib/format';
+import { prefersReducedMotion } from '@/lib/motion';
 import {
   documentOpenState,
   latestOpenableRevision,
@@ -41,6 +42,7 @@ import { projectOpenTarget, revisionWorkspaceHref } from '@/lib/project-open-tar
 import { projectExtraLinks } from '@/lib/project-sections';
 import {
   useFeatures,
+  useMeta,
   useProject,
   useProjectDocuments,
   useProjectRevisions,
@@ -73,6 +75,7 @@ const ProjectPage = ({ params }: IPageProps) => {
   const project = useProject(projectId);
   const documents = useProjectDocuments(projectId);
   const features = useFeatures();
+  const meta = useMeta();
   const canEdit = useHasPermission('project.update');
   const updateCalc = useUpdateDocumentCalc(projectId);
 
@@ -124,6 +127,11 @@ const ProjectPage = ({ params }: IPageProps) => {
   // Ход проверки есть, только когда CAD включён и в проекте есть листы.
   const progress =
     cadOn && cadSummary.data && cadSummary.data.sheets_total > 0 ? cadSummary.data : null;
+  // Сводка приходит последней: место под неё держим, если листы в проекте есть. После отказа запрос
+  // повторяется каждую минуту и снова «ждёт»: заготовка мигала бы, поэтому её больше нет.
+  const progressPending =
+    (project.data === undefined ? project.isPending : project.data.sheet_count > 0) &&
+    (cadOn ? cadSummary.isPending && cadSummary.errorUpdatedAt === 0 : meta.isPending);
 
   // Разделы, которых нет в полосе: каркас здания и версии тендера.
   const extras = projectExtraLinks(projectId, features);
@@ -139,7 +147,7 @@ const ProjectPage = ({ params }: IPageProps) => {
     const top = panelRef.current?.getBoundingClientRect().top ?? 0;
     const wide = window.matchMedia('(min-width: 1024px)').matches;
     if (!wide || top < 0 || top > window.innerHeight * 0.75) {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduced = prefersReducedMotion();
       requestAnimationFrame(() =>
         panelRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }),
       );
@@ -178,6 +186,7 @@ const ProjectPage = ({ params }: IPageProps) => {
 
       <main className="min-w-0 px-[var(--s-5)] py-[var(--s-6)] md:px-[var(--s-7)]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-[var(--s-6)]">
+          {progressPending && <ProjectProgressSkeleton />}
           {progress && (
             <ProjectProgress
               projectId={projectId}

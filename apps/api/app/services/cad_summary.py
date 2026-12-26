@@ -2,39 +2,29 @@
 
 Источник истины - общий вид конвейера (`cad_pipeline.build_pipelines`): те же листы, что видит
 страница ревизии, и то же их состояние (`CadPipelineSheetRead.state`, правило - в
-`cad_sheet_state`), одним набором запросов на весь проект. Листы КР с масками монолита считаются
-по статусу маски.
+`cad_sheet_state`), одним набором запросов на весь проект. Со строкой маски КР состояние CAD сводит
+`cad_sheet_state.merged_state`.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Final
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.contracts.cad_summary import CadDocumentSummaryRead, CadProjectSummaryRead
-from app.domain import DocumentKind, GeometryStatus
-from app.models import Document, DocumentRevision, Sheet
+from app.domain import DocumentKind, GeometryStatus, JobStatus, JobType
+from app.models import Document, DocumentRevision, Job, Sheet
 from app.models.cad_monolith import CadMonolithSheet
-from app.services import cad_pipeline
-from app.services.cad_sheet_state import SheetState
+from app.services import cad_monolith, cad_pipeline
+from app.services.cad_sheet_state import SheetState, merged_state
 from app.services.document_sections import effective_include_in_calc
 
 _NOT_READY: Final = (GeometryStatus.PENDING, GeometryStatus.EXTRACTING, GeometryStatus.FAILED)
-
-
-def _monolith_sheet_state(mask_status: str) -> SheetState:
-    if mask_status in ("ready", "approved"):
-        return "done"
-    if mask_status == "needs_review":
-        return "review"
-    if mask_status == "pending":
-        return "running"
-    if mask_status == "failed":
-        return "failed"
-    return "idle"
 
 
 async def _latest_openable_by_document(
@@ -84,6 +74,64 @@ async def latest_openable_revisions(
     return list((await _latest_openable_by_document(session, project_id=project_id)).values())
 
 
+async def _monolith_rows(
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, list[CadMonolithSheet]]:
+    """Строки КР по ревизиям: только поля правила `has_masks`, контуры лежат в хранилище."""
+    by_revision: dict[uuid.UUID, list[CadMonolithSheet]] = {}
+    if not revision_ids:
+        return by_revision
+    rows = await session.scalars(
+        select(CadMonolithSheet)
+        .where(
+            CadMonolithSheet.workspace_id == workspace_id,
+            CadMonolithSheet.project_id == project_id,
+            CadMonolithSheet.revision_id.in_(revision_ids),
+        )
+        .options(
+            load_only(
+                CadMonolithSheet.revision_id,
+                CadMonolithSheet.page_index,
+                CadMonolithSheet.mask_status,
+                CadMonolithSheet.polygons_storage_key,
+                CadMonolithSheet.counts,
+                CadMonolithSheet.areas_m2,
+            )
+        )
+    )
+    for row in rows:
+        by_revision.setdefault(row.revision_id, []).append(row)
+    return by_revision
+
+
+async def _running_volumes(
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    revision_ids: Sequence[uuid.UUID],
+) -> set[str]:
+    """Ревизии, у которых задание тома КР в очереди или идёт."""
+    if not revision_ids:
+        return set()
+    revision = Job.payload["revision_id"].astext
+    return set(
+        await session.scalars(
+            select(revision).where(
+                Job.job_type == JobType.CAD_MONOLITH,
+                Job.workspace_id == workspace_id,
+                Job.project_id == project_id,
+                Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+                revision.in_([str(item) for item in revision_ids]),
+            )
+        )
+    )
+
+
 async def build_summary(
     session: AsyncSession, *, workspace_id: uuid.UUID, project_id: uuid.UUID
 ) -> CadProjectSummaryRead:
@@ -92,21 +140,15 @@ async def build_summary(
     pipelines = await cad_pipeline.build_pipelines(
         session, workspace_id=workspace_id, project_id=project_id, revision_ids=revision_ids
     )
-    monolith_by_rev: dict[uuid.UUID, list[tuple[int, str]]] = {}
-    if revision_ids:
-        monolith_rows = await session.execute(
-            select(
-                CadMonolithSheet.revision_id,
-                CadMonolithSheet.page_index,
-                CadMonolithSheet.mask_status,
-            ).where(
-                CadMonolithSheet.workspace_id == workspace_id,
-                CadMonolithSheet.project_id == project_id,
-                CadMonolithSheet.revision_id.in_(revision_ids),
-            )
-        )
-        for rev_id, page_index_1based, mask_status in monolith_rows.tuples().all():
-            monolith_by_rev.setdefault(rev_id, []).append((page_index_1based, mask_status))
+    monolith_by_rev = await _monolith_rows(
+        session, workspace_id=workspace_id, project_id=project_id, revision_ids=revision_ids
+    )
+    running_volumes = await _running_volumes(
+        session,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        revision_ids=list(monolith_by_rev),
+    )
 
     counts: dict[SheetState, int] = {"done": 0, "review": 0, "running": 0, "failed": 0, "idle": 0}
     documents: list[CadDocumentSummaryRead] = []
@@ -117,8 +159,15 @@ async def build_summary(
             if pipeline is not None
             else {}
         )
-        for page_index_1based, mask_status in monolith_by_rev.get(rev_id, ()):
-            page_states[page_index_1based - 1] = _monolith_sheet_state(mask_status)
+        volume_running = str(rev_id) in running_volumes
+        for row in monolith_by_rev.get(rev_id, ()):
+            page_index = row.page_index - 1  # КР нумерует страницы с 1, CAD - с 0
+            page_states[page_index] = merged_state(
+                cad=page_states.get(page_index),
+                mask_status=row.mask_status,
+                has_masks=cad_monolith._row_has_masks(row),
+                volume_running=volume_running,
+            )
 
         doc_counts: dict[SheetState, int] = {
             "done": 0,

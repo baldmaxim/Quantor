@@ -53,6 +53,23 @@ def _stack(x: float, bottom: float, marks: Sequence[str], depth: str = "t=200") 
         ("6, 9 этажей", []),
         ("5 этажа и 7 этажа", []),
         ("плиты покрытия", []),
+        ("+4-го этажа", [4]),
+        ("с +9-го по +11-й этаж", [9, 10, 11]),
+        ("+5-го и +6-го этажей", [5, 6]),
+        ("с +17-го по +20-й этаж", [17, 18, 19, 20]),
+        ("+3-го этажа на отм. +9.450", [3]),
+        # Подземный этаж в паре, разрыв и номер, прочитанный не весь.
+        ("−1-го и +1-го этажей", []),
+        ("+5-го и +9-го этажей", []),
+        ("с -2-го по +1-й этаж", []),
+        ("с +9-го по 11-й этаж", []),
+        ("с пятого по +7-й этаж", []),
+        ("от плиты +4-го до плиты +5-го этажа", []),
+        ("+5-го этажа и +7-го этажа", []),
+        ("типовых этажей с +9-го", []),
+        ("+5-го этажей", []),
+        # Число у отметки — не этаж.
+        ("технического этажа на отм. +13 050", []),
     ],
 )
 def test_floors_come_from_one_unbroken_record(text: str, floors: list[int]) -> None:
@@ -109,6 +126,9 @@ def test_pack_needs_every_level(page: pymupdf.Page) -> None:
         "3-го и 4-го этажей на отм. +25,400, +29,000",
         "с 3 по 5 этаж на отм. +25,400",
         "5 этажа и 7 этажа на отм. +25,400",
+        "−1-го и +1-го этажа на отм. +25,400",
+        "с -2-го по +1-й этаж на отм. +25,400",
+        "+5-го этажа и +7-го этажа на отм. +25,400",
     ],
 )
 def test_pack_with_an_unread_record_of_floors_is_not_one_plate(
@@ -209,3 +229,140 @@ def test_scheme_without_masks_is_named(page: pymupdf.Page) -> None:
     found = levels.plan_views(page, lines, _record())
     assert [v["title"] for v in found["views"]] == [lines[0].text]
     assert found["without_masks"] == [lines[1].text]
+
+
+def _printed(*rows: tuple[float, str, str]) -> list[Line]:
+    """Подпись «тщ. плиты N мм» с отметкой над ней."""
+    lines: list[Line] = []
+    for x, top, depth in rows:
+        lines += [Line(top, (x + 20, 190, x + 50, 200)), Line(depth, (x, 202, x + 70, 212))]
+    return lines
+
+
+@pytest.mark.parametrize(
+    ("text", "floors"),
+    [
+        ("План платы и схема вертикальных элементов +4-го этажа - Корпус 1", [4]),
+        ("План плиты и схема вертикальных элементов с +9-го по +11-й этаж", [9, 10, 11]),
+        ("План плиты и схема вертикальных элементов +5-го и +6-го этажей", [5, 6]),
+    ],
+)
+def test_printed_thickness_and_signed_floors_give_a_counted_plate(
+    page: pymupdf.Page, text: str, floors: list[int]
+) -> None:
+    tops = {str(f): 13050 + 3600 * i for i, f in enumerate(floors)}
+    record = _record()
+    record["diagnostics"] = {
+        "plan_evidence": {
+            "roi": 1,
+            "floors": floors,
+            "thickness_mm": [220],
+            "tops_mm": tops,
+            "source": "table" if len(floors) > 1 else "plan",
+            "conflict": False,
+        }
+    }
+    lines = [Line(text, (100, 20, 480, 44)), *_printed((200, "+13.050", "тщ. плиты 220 мм"))]
+    # Образец в легенде и строка штампа к плите не относятся.
+    lines += [Line("тщ. плиты 1600 мм", (420, 350, 490, 360)), Line(text, (400, 380, 490, 389))]
+    (view,) = levels.plan_views(page, lines, record)["views"]
+    assert (view["title"], view["floors"], view["tops_mm"]) == (text, floors, list(tops.values()))
+    plate = view["plates"]["s1"]
+    assert (plate["mm"], plate["top_mm"], plate["source"]) == (220, 13050, "label")
+
+
+def test_different_printed_thicknesses_or_levels_are_not_chosen(page: pymupdf.Page) -> None:
+    record = _record()
+    record["diagnostics"] = {}
+    head = Line("План плиты и схема вертикальных элементов +21-го этажа", (100, 20, 480, 44))
+    two = _printed((120, "+74.380", "тщ. плиты 350 мм"), (260, "+74.280", "тщ. плиты 250 мм"))
+    (view,) = levels.plan_views(page, [head, *two], record)["views"]
+    plate = view["plates"]["s1"]
+    assert (plate["mm"], plate["reason"], view["tops_mm"]) == (None, "labels_conflict", [])
+
+    title = Line("План плиты и вертикальных элементов на отм. +4.950", (100, 20, 480, 44))
+    two = _printed((120, "+4.850", "тщ. плиты 200 мм"), (260, "+4.700", "тщ. плиты 200 мм"))
+    (view,) = levels.plan_views(page, [title, *two], record)["views"]
+    assert (view["plates"]["s1"]["mm"], view["tops_mm"]) == (200, [])
+    assert view["reason"] == "ambiguous_levels"
+    assert view["tops_disputed"] is True
+
+    # Таблица листа отметки подписи не знает: спор, а не выбор таблицы.
+    head = Line(
+        "План плиты и схема вертикальных элементов +5-го и +6-го этажей", (100, 20, 480, 44)
+    )
+    proof = {"floors": [5, 6], "tops_mm": {"5": 16650, "6": 20250}, "source": "table"}
+    record["diagnostics"] = {"plan_evidence": proof}
+    for mark, tops in (("+20.250", [16650, 20250]), ("+17.000", [])):
+        lines = [head, *_printed((120, mark, "тщ. плиты 220 мм"))]
+        (view,) = levels.plan_views(page, lines, record)["views"]
+        assert (view["tops_mm"], view.get("reason")) == (tops, None if tops else "ambiguous_levels")
+        assert view["plates"]["s1"]["mm"] == 220
+
+
+def test_label_inside_two_overlapping_plates_belongs_to_none(page: pymupdf.Page) -> None:
+    second = {"id": "s2", "class": "slab", "polygons_pt": _box(250, 100, 450, 300), "details": {}}
+    record = _record(None, second)
+    record["diagnostics"] = {}
+    head = Line("План плиты +4-го этажа", (100, 20, 480, 44))
+    labels = _printed((260, "+13.050", "тщ. плиты 220 мм"), (410, "+13.050", "тщ. плиты 250 мм"))
+    labels[-2:] = [Line(s.text, (s.bounds[0] - 5, *s.bounds[1:])) for s in labels[-2:]]
+    (view,) = levels.plan_views(page, [head, *labels], record)["views"]
+    plates = view["plates"]
+    assert (plates["s1"]["mm"], plates["s1"]["reason"]) == (None, "no_label")
+    assert plates["s2"]["mm"] == 250
+
+
+def test_line_below_continues_the_heading_unless_it_starts_another_scheme() -> None:
+    def rows(*texts: str) -> list[str]:
+        lines = [Line(t, (100, 20 + 28 * i, 480, 44 + 28 * i)) for i, t in enumerate(texts)]
+        found = [h.text for h in levels.headings(lines)]
+        # Порядок строк в файле листа заголовков не меняет.
+        assert sorted(h.text for h in levels.headings(lines[::-1])) == sorted(found)
+        return found
+
+    two = ("План плиты и", "схема вертикальных элементов +4-го этажа")
+    assert rows(*two) == [" ".join(two)]
+    old = ("Схема расположения плиты", "План плиты 5 этажа")
+    assert rows(*old) == [" ".join(old)]
+    apart = ("Схема расположения плиты 5 этажа", "Схема расположения плиты 6 этажа")
+    assert rows(*apart) == list(apart)
+
+
+def test_contents_of_the_volume_do_not_name_schemes_without_masks(page: pymupdf.Page) -> None:
+    record = _record()
+    record |= {"elements": [], "scale": None, "axes": None}
+    listed = Line("План плиты +4-го этажа", (100, 60, 380, 72))
+    for text in ("Содержание тома 4.1", "СОДЕРЖАНИЕ ТОМА (продолжение)"):
+        head = Line(text, (100, 20, 380, 40))
+        assert levels.plan_views(page, [head, listed], record) == {"views": []}
+    # Графа таблицы изменений листа содержанием тома не делает.
+    for other in ([], [Line("Содержание", (100, 380, 140, 388))]):
+        found = levels.plan_views(page, [listed, *other], record)
+        assert found == {"views": [], "without_masks": [listed.text]}
+
+
+def test_masks_with_two_scales_are_not_called_a_scheme_without_masks(page: pymupdf.Page) -> None:
+    record = _record()
+    regions = [
+        {"roi": 1, "bounds_norm": [0, 0, 0.5, 1], "axes": record["axes"]},
+        {"roi": 2, "bounds_norm": [0.5, 0, 1, 1], "axes": record["axes"]},
+    ]
+    record["elements"][0]["details"] = {"roi": 1}
+    record |= {"scale": None, "axes": None}
+    scales = {"1.1": {"mm_per_pt": 100.0}, "1.2": {"mm_per_pt": 101.0}}
+    record["diagnostics"] = {"region_candidates": regions, "view_scales": scales}
+    lines = [
+        Line("План плиты антресольного этажа", (20, 20, 230, 32)),
+        Line("Схема расположения трансферных балок", (260, 20, 480, 32)),
+    ]
+    found = levels.plan_views(page, lines, record)
+    assert found == {
+        "views": [],
+        "without_masks": [lines[1].text],
+        "unscaled": {"1": lines[0].text},
+    }
+    # Масштаб один — вид построен, особой причины нет.
+    record["diagnostics"]["view_scales"] = {"1.1": {"mm_per_pt": 100.0}}
+    found = levels.plan_views(page, lines, record)
+    assert [v["title"] for v in found["views"]] == [lines[0].text] and "unscaled" not in found

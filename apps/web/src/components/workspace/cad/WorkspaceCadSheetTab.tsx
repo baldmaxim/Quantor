@@ -65,7 +65,7 @@ export const WorkspaceCadSheetTab: FC<IWorkspaceCadSheetTabProps> = ({
 }) => {
   const volumeLaunch =
     !monolith && monolithVolume ? (
-      <MonolithLaunch {...monolithVolume} title="Маски КР" canEdit={canEdit} />
+      <MonolithLaunch {...monolithVolume} title="CAD всего тома" canEdit={canEdit} />
     ) : null;
   const monolithSpec = monolith ? (
     <>

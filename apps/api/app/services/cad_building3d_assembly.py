@@ -325,6 +325,7 @@ def _lifted(floor: CadBuilding3dFloorRead, dz: int) -> CadBuilding3dFloorRead:
                 id=wall.id,
                 kind=wall.kind,
                 shell=wall.shell,
+                holes=wall.holes,
                 top_mm=wall.top_mm + dz,
                 height_pending=wall.height_pending,
             )

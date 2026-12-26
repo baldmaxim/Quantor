@@ -1,0 +1,99 @@
+import * as client from '@quantor/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen } from '@testing-library/react';
+import { Suspense, type ComponentType } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import type * as queries from '@/lib/queries';
+
+import Building3dPage from './page';
+
+const url = vi.hoisted(() => ({ query: '' }));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/projects/p1/building3d',
+  useSearchParams: () => new URLSearchParams(url.query),
+}));
+// Тяжёлые экраны грузятся динамически: здесь важно лишь, какой из них выбран.
+vi.mock('next/dynamic', async () => {
+  const { lazy } = await import('react');
+  return {
+    default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })),
+  };
+});
+vi.mock('@/components/projects/building3d/SheetBuilding', () => ({
+  SheetBuilding: ({ sources, solo }: { sources: { name: string }[]; solo: string | null }) => (
+    <p>
+      Черновик по листам: {sources.map((item) => item.name).join()} / {solo ?? 'все'}
+    </p>
+  ),
+}));
+vi.mock('@/components/projects/building3d/SlabPreview', () => ({
+  SlabPreview: () => <p>Прежняя сборка</p>,
+}));
+vi.mock('@/components/projects/building3d/MaskSite', () => ({ MaskSite: () => <p>Площадка</p> }));
+vi.mock('@/components/projects/building3d/MaskSheets', () => ({
+  MaskSheets: () => <p>Список листов</p>,
+}));
+vi.mock('@/components/projects/building3d/BuildingViewerLazy', () => ({
+  BuildingViewerLazy: () => <p>Конструкции по листам АР</p>,
+}));
+vi.mock('@/components/projects/building3d/MonolithVolumes', () => ({
+  MonolithVolumes: () => null,
+}));
+vi.mock('@/components/projects/ProjectSections', () => ({ ProjectSections: () => null }));
+vi.mock('@/components/shell/TopBar', () => ({ TopBar: () => null }));
+vi.mock('@/lib/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof queries>()),
+  useMeta: () => ({ isSuccess: true }),
+  useFeatures: () => ({ 'cad.export': true }),
+  useProject: () => ({ data: { name: 'ЖК Пример' } }),
+}));
+vi.mock('@quantor/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof client>()),
+  readCadBuildingMasks: vi.fn(),
+}));
+
+const source = (id: string) => ({
+  filename: `КР ${id}.pdf`,
+  revision_id: id,
+  sha256: 'a',
+  job_id: `j${id}`,
+  sheets: [],
+});
+
+const open = async (query: string, masks: Partial<client.CadBuildingMasksRead>) => {
+  url.query = query;
+  vi.mocked(client.readCadBuildingMasks).mockResolvedValue({
+    data: { project_id: 'p1', sources: [source('б'), source('а')], preview: null, ...masks },
+  } as never);
+  await act(async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Suspense>
+          <Building3dPage params={Promise.resolve({ projectId: 'p1' })} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+  });
+};
+
+beforeEach(() => vi.clearAllMocks());
+
+it('сборки нет - черновик по листам со всеми томами; том из адреса открыт отдельно', async () => {
+  await open('source=masks&volume=б', {});
+  expect(await screen.findByText('Черновик по листам: а,б / б')).toBeVisible();
+});
+
+it('список листов остаётся на своей вкладке', async () => {
+  await open('source=masks&list=1', {});
+  expect(await screen.findByText('Список листов')).toBeVisible();
+  expect(screen.queryByText(/Черновик по листам/)).toBeNull();
+});
+
+it('прежняя сборка есть - остаётся она', async () => {
+  await open('', { preview: { floors: [], revision_id: 'а' } as never });
+  expect(await screen.findByText('Прежняя сборка')).toBeVisible();
+  expect(screen.queryByText(/Черновик по листам/)).toBeNull();
+});

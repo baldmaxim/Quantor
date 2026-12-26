@@ -16,13 +16,13 @@ const CAD_MESSAGES: Readonly<Record<string, string>> = {
   CAD_RESULT_NOT_READY: 'Результат преобразования ещё не готов.',
   CAD_OPEN_REMARKS: 'Есть открытые замечания: закройте их или отметьте проверенными.',
   CAD_ALREADY_DECIDED: 'Решение по этому виду уже принято.',
-  CAD_VIEW_NOT_APPROVED: 'Вид не одобрен: сначала одобрите его.',
+  CAD_VIEW_NOT_APPROVED: 'Вид не принят: сначала примите его.',
   CAD_SHEET_IS_SECTION: 'Лист — разрез: 3D не строится. Разрез даёт отметки и высоты этажей.',
   CAD_ROUTES_NOT_ACCEPTED: 'Трассы не приняты: 3D DXF доступен после принятия.',
   CAD_MEP_NOT_BUILT: 'Трассы для этого вида не построены: генератор не нашёл решения.',
   CAD_ALREADY_REVOKED: 'Это решение уже отозвано.',
-  CAD_ROUTES_ACCEPTED: 'По этому одобрению приняты трассы: сначала отзовите принятие.',
-  CAD_VIEW_APPROVAL_REVOKED: 'Одобрение вида отозвано: одобрите вид заново.',
+  CAD_ROUTES_ACCEPTED: 'По этой приёмке вида приняты трассы: сначала отзовите принятие трасс.',
+  CAD_VIEW_APPROVAL_REVOKED: 'Приёмка вида отозвана: примите вид заново.',
   CAD_ELEVATION_NOT_FOUND:
     'Отметка пола не найдена в документации: задайте отметку и высоту вручную.',
   CAD_FLOOR_HEIGHT_NOT_FOUND:
@@ -44,6 +44,8 @@ const CAD_MESSAGES: Readonly<Record<string, string>> = {
   CAD_STYLE_PROFILE_VERSION_CONFLICT:
     'Профиль изменился, пока вы смотрели предпросмотр — сделайте предпросмотр заново.',
   CAD_STYLE_PREVIEW_NOT_READY: 'Предпросмотр ещё не готов или не дал профиля: принять нечего.',
+  CAD_STYLE_PROFILE_UNSUPPORTED:
+    'Движок этой версии не понимает профиль оформления тома: дождитесь обновления движка.',
   CAD_RECOMPUTE_SAME_PARAMS: 'Те же отметка, высота и версия генератора: результат не изменится.',
 };
 
@@ -74,6 +76,8 @@ export const cadErrorText = (error: unknown): string => {
   if (code === 'CAD_CALIBRATION_REQUIRED') {
     return calibrationRequiredText(calibrationPagesOf(error));
   }
+  // Сервер называет версию движка и поля профиля: его текст подробнее словаря.
+  if (code === 'CAD_STYLE_PROFILE_UNSUPPORTED') return extractMessage(error) ?? cadCodeText(code);
   return CAD_MESSAGES[code] ?? errorMessage(code, extractMessage(error));
 };
 

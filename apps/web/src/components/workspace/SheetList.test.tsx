@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SheetList, reviewProgress, sheetGroupOf, type ISheetListPage } from './SheetList';
 
-/** Список листов: состояние листа говорит заголовок секции, у строки - только «Распознан» и КР. */
+/** Список листов: состояние листа говорит заголовок секции, у строки - только «Распознан» и раздел. */
 
 const page = (overrides: Partial<ISheetListPage> = {}): ISheetListPage => ({
   id: 'sheet-1',
@@ -55,6 +55,16 @@ describe('sheetGroupOf и reviewProgress', () => {
     [
       'маска без разметки: решает состояние сервера',
       page({ state: 'failed', monolith: { status: 'approved', hasMasks: false } }),
+      'failed',
+    ],
+    [
+      'задание тома КР идёт, контуров и работы CAD нет',
+      page({ monolith: { status: 'pending', hasMasks: false, volumeRunning: true } }),
+      'running',
+    ],
+    [
+      'отказ КР без контуров, CAD не запускался',
+      page({ state: 'idle', monolith: { status: 'failed', hasMasks: false } }),
       'failed',
     ],
   ] as const)('%s', (_name, sheet, group) => {
@@ -244,7 +254,7 @@ describe('SheetList', () => {
     expect(screen.queryByText(/План 14 этажа/)).not.toBeInTheDocument();
   });
 
-  it('лист с маской КР показывает бейдж статуса монолита вместо «Распознан»', () => {
+  it('состояние листа с маской КР говорит секция: своего ярлыка и «Распознан» у строки нет', () => {
     render(
       <SheetList
         pages={[
@@ -277,10 +287,26 @@ describe('SheetList', () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByText('Размечен КР')).toBeInTheDocument();
-    expect(screen.getByText('Принят КР')).toBeInTheDocument();
-    expect(screen.getByText('Проверка КР')).toBeInTheDocument();
+    // `ready` - движок построил маски, человек их не принимал.
+    expect(rowsOf('Не проверены')).toEqual(['1Лист 14', '3Лист 3']);
+    expect(rowsOf('Приняты')).toEqual(['2Лист 22']);
+    expect(screen.queryByText(/КР/)).toBeNull();
     // Только лист без маски (hasMasks: false) остаётся с нейтральным «Распознан».
     expect(screen.getAllByText('Распознан')).toHaveLength(1);
+  });
+
+  it('раздел документа - пометкой у каждой строки; не определился - пометки нет', () => {
+    const pages = [
+      page({ id: 'a', index: 0, monolith: approvedMask }),
+      page({ id: 'b', index: 1, state: 'review' }),
+    ];
+    const { rerender } = render(
+      <SheetList pages={pages} activeIndex={0} section="ar" onSelect={vi.fn()} />,
+    );
+    expect(screen.getAllByText('АР')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Лист 2.*Раздел АР/ })).toBeInTheDocument();
+    // По наличию маски раздел не угадывается.
+    rerender(<SheetList pages={pages} activeIndex={0} section={null} onSelect={vi.fn()} />);
+    expect(screen.queryByText(/Раздел/)).toBeNull();
   });
 });

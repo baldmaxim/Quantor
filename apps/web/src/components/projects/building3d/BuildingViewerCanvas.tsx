@@ -8,6 +8,7 @@ import { buildViewerPlan } from '@/lib/cad/building-viewer-geometry';
 import { readBuildingViewerColors } from '@/lib/cad/building-viewer-colors';
 import { buildAllGroupsPlan } from '@/lib/cad/building-viewer-layout';
 import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-viewer-scene';
+import { prefersReducedMotion } from '@/lib/motion';
 import { buildBuildingCalcGroups, type IBuildingCalcItem } from '@/lib/tender/building-calc-layer';
 import { useTheme } from '@/lib/theme';
 
@@ -31,8 +32,7 @@ interface IBuildingViewerCanvasProps {
   readonly onError: (message: string) => void;
 }
 
-const reducedMotion = (): boolean =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = (): boolean => prefersReducedMotion();
 
 /**
  * Холст просмотрщика объекта: владеет renderer'ом и освобождает его при размонтировании. Модель

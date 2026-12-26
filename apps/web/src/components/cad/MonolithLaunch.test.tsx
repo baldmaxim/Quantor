@@ -81,7 +81,7 @@ describe('MonolithLaunch', () => {
 
   it('новый том: кнопка запускает построение сразу, рядом версия движка', async () => {
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Построить маски КР' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Построить CAD' }));
     expect(screen.getByText('Движок v0.20')).toBeInTheDocument();
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
@@ -96,13 +96,13 @@ describe('MonolithLaunch', () => {
   it('снимок: версия неизвестна, пересчёт только после предупреждения о ручных правках', async () => {
     show(snapshot);
     expect(
-      await screen.findByText('Версия неизвестна · маски от 16.12.2026, сейчас v0.20'),
+      await screen.findByText('Версия неизвестна · контуры от 16.12.2026, сейчас v0.20'),
     ).toBeInTheDocument();
     expect(screen.getByText('Готово')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Построить заново' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Построить CAD заново' }));
     const dialog = await screen.findByRole('dialog');
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(within(dialog).getByText(/Прежние маски видны/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Прежние контуры видны/)).toBeInTheDocument();
     expect(within(dialog).getByText(/исправленные в нём вручную, не переносятся/)).toBeVisible();
     expect(within(dialog).getByText(/расчёт плит из снимка/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/отметками проверки/)).toBeNull();
@@ -122,7 +122,7 @@ describe('MonolithLaunch', () => {
   ])('%s: кнопка недоступна, видны ход и причина', async (status, text) => {
     show({ ...snapshot, latest_job: job({ job_id: 'next', status }) });
     expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Построить заново' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Построить CAD заново' })).toBeDisabled();
     expect(screen.getByText('Дождитесь окончания текущей обработки')).toBeInTheDocument();
   });
 
@@ -135,10 +135,10 @@ describe('MonolithLaunch', () => {
       latest_job: job({ job_id: 'broken', status: 'failed', error_message: 'Нет масштаба' }),
     });
     expect(
-      await screen.findByText('Ошибка: Нет масштаба. Показаны прежние маски'),
+      await screen.findByText('Ошибка: Нет масштаба. Показаны прежние контуры'),
     ).toBeInTheDocument();
     expect(screen.getByText('Движок v0.19 · устарело, сейчас v0.20')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Построить заново' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Построить CAD заново' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Все контуры тома заменятся новыми/)).toBeInTheDocument();
     expect(within(dialog).getByText(/отметками проверки: 3\. Замечания и рамки/)).toBeVisible();
@@ -156,21 +156,21 @@ describe('MonolithLaunch', () => {
       approved_count: 2,
     });
     expect(await screen.findByText('Движок v0.20 · актуально')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Построить заново' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Построить CAD заново' })).toBeDisabled();
     expect(screen.getByText(/Принято листов: 2/)).toBeInTheDocument();
   });
 
   it('без прав и без движка кнопка не исчезает', async () => {
     mocks.allowed = false;
     show();
-    expect(await screen.findByRole('button', { name: 'Построить маски КР' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeDisabled();
     expect(screen.getByText('Нет права запускать обработку документов')).toBeInTheDocument();
   });
 
   it('движок не настроен: причина видна', async () => {
     show({ current_generator_version: null });
-    expect(await screen.findByRole('button', { name: 'Построить маски КР' })).toBeDisabled();
-    expect(screen.getByText('Движок масок КР на сервере не настроен')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Построить CAD' })).toBeDisabled();
+    expect(screen.getByText('Движок CAD для схем КР на сервере не настроен')).toBeInTheDocument();
   });
 
   it('отказ сервера показан рядом с кнопкой', async () => {
@@ -178,7 +178,7 @@ describe('MonolithLaunch', () => {
       detail: { code: 'CAD_RESULT_NOT_READY', message: 'Срез КР изменился. Обновите страницу' },
     });
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Построить маски КР' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Построить CAD' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Не удалось запустить: Срез КР изменился. Обновите страницу',
     );

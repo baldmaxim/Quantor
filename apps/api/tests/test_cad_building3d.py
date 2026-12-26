@@ -14,6 +14,7 @@ from app.contracts.cad_building3d import CadBuilding3dFloorRead
 from app.contracts.cad_constructions import CadConstructionProps, CadSheetLevelsRead, WallsDocument
 from app.contracts.cad_floor3d import WallsFloorExtras
 from app.services import cad_building3d as b3d
+from app.services import cad_building3d_assembly as assembly
 from app.services import cad_site_cores
 from app.services.cad_constructions import ProjectSlab
 from tests.test_cad_floor3d import (
@@ -790,6 +791,20 @@ def test_floor_slab_and_degenerate_rings_are_not_walls() -> None:
     walls = floor_with_walls(raw).walls
     assert walls is not None
     assert [w.kind for w in walls] == ["masonry", "monolith_pylon"]
+
+
+def test_wall_hole_follows_shift_turn_and_lift() -> None:
+    raw = raw_document()
+    hole = [[10.0, 10.0], [20.0, 10.0], [20.0, 20.0], [10.0, 10.0]]
+    raw["constructions"][0]["polygon"]["holes"] = [hole]
+    floor = floor_with_walls(raw)
+    shifted = b3d._shifted(floor, 100.0, -50.0)
+    turned = b3d._rotated(floor, 90.0, 0.0, 0.0)
+    lifted = assembly._lifted(floor, 3000)
+    assert floor.walls and shifted.walls and turned.walls and lifted.walls
+    assert floor.walls[0].holes == lifted.walls[0].holes == [[[10, 10], [20, 10], [20, 20]]]
+    assert shifted.walls[0].holes == [[[110, -40], [120, -40], [120, -30]]]
+    assert turned.walls[0].holes == [[[-10, 10], [-10, 20], [-20, 20]]]
 
 
 def test_wall_with_many_points_is_simplified_to_the_limit() -> None:

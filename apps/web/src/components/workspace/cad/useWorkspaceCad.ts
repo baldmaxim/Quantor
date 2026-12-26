@@ -170,6 +170,10 @@ export interface IWorkspaceCad {
   floor3dPending: { readonly onExit: () => void } | null;
   /** Карта листов монолита КР ревизии по 0-based индексу страницы (`page_index - 1 -> sheet`). */
   monolithSheetsByPageIndex: ReadonlyMap<number, CadMonolithSheetRead>;
+  /** Задание тома КР в очереди или идёт. */
+  monolithJobActive: boolean;
+  /** Действующая публикация тома КР. */
+  monolithPublication?: string;
 }
 
 const EMPTY_MONOLITH_SHEETS: ReadonlyMap<number, CadMonolithSheetRead> = new Map();
@@ -901,8 +905,10 @@ export const useWorkspaceCad = ({
   const bothSources = Boolean(maskSheet && diagnostics && params);
   const source = bothSources ? (source3d ?? (jobParam ? 'dxf' : 'masks')) : undefined;
   const mask3d = active && view3d && source !== 'dxf' ? maskSheet : null;
+  // Лист с контурами КР принимают в этой строке и тогда, когда 3D у него нет.
+  const maskDecision = enabled && monolithState.side?.sheet.has_masks === true;
   const bar: IWorkspaceCadBarProps | null =
-    active && (diagnostics || maskSheet)
+    active && (diagnostics || maskDecision)
       ? {
           diagnostics,
           views: data.views,
@@ -916,19 +922,20 @@ export const useWorkspaceCad = ({
           loading: Boolean(
             diagnostics?.preview_available && preview === null && data.previewPending,
           ),
-          floor3d: sectionSheet
-            ? null
-            : {
-                mode: canvasMode,
-                onModeChange: (next) => {
-                  if (next === '3d' && review?.drawing) review.cancelFrame();
-                  // Сначала место, потом само 3D: промежуточного «3D во весь холст» не бывает.
-                  if (next !== 'plan') setBeside(next === 'split');
-                  setView3d(next !== 'plan');
+          floor3d:
+            sectionSheet || (!diagnostics && !maskSheet)
+              ? null
+              : {
+                  mode: canvasMode,
+                  onModeChange: (next) => {
+                    if (next === '3d' && review?.drawing) review.cancelFrame();
+                    // Сначала место, потом само 3D: промежуточного «3D во весь холст» не бывает.
+                    if (next !== 'plan') setBeside(next === 'split');
+                    setView3d(next !== 'plan');
+                  },
+                  source,
+                  onSourceChange: setSource3d,
                 },
-                source,
-                onSourceChange: setSource3d,
-              },
         }
       : null;
 
@@ -1162,5 +1169,7 @@ export const useWorkspaceCad = ({
     beside:
       canvasMode === 'split' && (mask3d !== null || floor3d !== null || floor3dPending !== null),
     monolithSheetsByPageIndex: enabled ? monolithState.sheetsByPageIndex : EMPTY_MONOLITH_SHEETS,
+    monolithJobActive: enabled && monolithState.jobActive,
+    monolithPublication: enabled ? monolithState.publication : undefined,
   };
 };

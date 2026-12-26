@@ -27,6 +27,7 @@ import {
 } from '@/lib/cad/mask-site';
 import type { MaskLayer } from '@/lib/cad/slab-preview';
 import { siteReviewGroups, type LevelSelection } from '@/lib/cad/site-review-groups';
+import { prefersReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
 import { ModelColors, planTones } from './ModelColors';
@@ -166,7 +167,7 @@ export const MaskSite = ({
     if (!el) return;
     try {
       viewer.current = createBuildingViewer(el, {
-        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedMotion: prefersReducedMotion(),
         onHover: (k) => viewer.current?.setStyle(selected.current, k),
         onSelect: (k) => {
           setKey(k);

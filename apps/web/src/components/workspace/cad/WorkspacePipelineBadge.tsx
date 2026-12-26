@@ -4,8 +4,15 @@ import type { CadMonolithSheetRead } from '@quantor/api-client';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 
-import { StatusBadge, type BadgeTone } from '@/components/ui';
-import { shortStateLabel } from '@/lib/cad/pipeline';
+import { StatusBadge } from '@/components/ui';
+import { awaitsApproval, hasRunningStep, shortStateLabel } from '@/lib/cad/pipeline';
+import {
+  isStateByMask,
+  isVolumeOnly,
+  mergedSheetState,
+  VOLUME_ONLY_HINT,
+} from '@/lib/cad/sheet-state';
+import { sheetStatusOf } from '@/lib/sheet-status';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
 
@@ -23,29 +30,18 @@ export interface IWorkspacePipelineBadgeProps {
   readonly openablePanels: readonly string[];
   /** Открывает раздел правой панели (режим CAD бейдж включает сам). */
   readonly onOpenPanel: (id: string) => void;
-  /** Разметка монолита КР открытого листа; показывается, когда CAD-преобразование не запускалось. */
+  /** Строка маски КР открытого листа; решает она - бейдж говорит то же, что список листов. */
   readonly monolith?: CadMonolithSheetRead | null;
+  /** Задание тома КР в очереди или идёт. */
+  readonly volumeRunning?: boolean;
   /** Роль может запускать обработку листа. */
   readonly canEdit?: boolean;
+  /** Над чертежом стоит кнопка «Принять лист»: бейдж не повторяет её подпись. */
+  readonly acceptShown?: boolean;
 }
 
 export const NOT_PROCESSED_LABEL = 'Лист не обрабатывался';
-
-const monolithBadgeOf = (
-  monolith: CadMonolithSheetRead | null | undefined,
-): { readonly label: string; readonly tone: BadgeTone } | null => {
-  if (!monolith?.has_masks) return null;
-  switch (monolith.mask_status) {
-    case 'approved':
-      return { label: 'Принят КР', tone: 'success' };
-    case 'needs_review':
-      return { label: 'На проверке КР', tone: 'warning' };
-    case 'ready':
-      return { label: 'Размечен КР', tone: 'accent' };
-    default:
-      return null;
-  }
-};
+const STEPS_LABEL = 'Этапы';
 
 /** Зазор между бейджем и окном, px. */
 const GAP_PX = 8;
@@ -64,6 +60,8 @@ interface IPipelinePopoverProps {
   readonly onClose: (restoreFocus: boolean) => void;
   readonly onOpenPanel: (id: string) => void;
   readonly canEdit: boolean;
+  /** Лист строит задание тома КР: шагов и запуска АР у него нет. */
+  readonly volumeOnly: boolean;
 }
 
 /**
@@ -80,6 +78,7 @@ const PipelinePopover: FC<IPipelinePopoverProps> = ({
   onClose,
   onOpenPanel,
   canEdit,
+  volumeOnly,
 }) => {
   const element = useRef<HTMLDivElement>(null);
 
@@ -156,13 +155,17 @@ const PipelinePopover: FC<IPipelinePopoverProps> = ({
           </svg>
         </button>
       </header>
-      <WorkspaceCadPipeline
-        pipeline={pipeline}
-        convert={convert}
-        openablePanels={openablePanels}
-        onOpenPanel={onOpenPanel}
-        canEdit={canEdit}
-      />
+      {volumeOnly ? (
+        <p className="m-0 text-sm text-muted">{VOLUME_ONLY_HINT}</p>
+      ) : (
+        <WorkspaceCadPipeline
+          pipeline={pipeline}
+          convert={convert}
+          openablePanels={openablePanels}
+          onOpenPanel={onOpenPanel}
+          canEdit={canEdit}
+        />
+      )}
     </div>,
     document.body,
   );
@@ -180,7 +183,9 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   openablePanels,
   onOpenPanel,
   monolith = null,
+  volumeRunning = false,
   canEdit = true,
+  acceptShown = false,
 }) => {
   const scaleTool = useWorkspaceStore((state) => state.tool === 'scale');
   const compact = useCompact();
@@ -204,10 +209,18 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
   }, [scaleTool, open]);
 
   if (!cadOn || pipeline.isPending || pipeline.isError) return null;
-  const hasCadConvert = pipeline.sheet !== null && pipeline.sheet.convert !== null;
-  const monolithBadge = !hasCadConvert ? monolithBadgeOf(monolith) : null;
-  const tone = monolithBadge?.tone ?? pipeline.summary?.tone ?? 'neutral';
-  const label = monolithBadge?.label ?? pipeline.summary?.label ?? NOT_PROCESSED_LABEL;
+  const cadState = pipeline.sheet?.state ?? null;
+  const byMask = isStateByMask(cadState, monolith, volumeRunning);
+  const repeatsAccept =
+    acceptShown && !byMask && pipeline.sheet !== null && awaitsApproval(pipeline.sheet);
+  const merged = mergedSheetState(cadState, monolith, volumeRunning);
+  const summary = byMask
+    ? sheetStatusOf(merged)
+    : repeatsAccept
+      ? { tone: 'neutral' as const, label: STEPS_LABEL }
+      : pipeline.summary;
+  const tone = summary?.tone ?? 'neutral';
+  const label = summary?.label ?? NOT_PROCESSED_LABEL;
   return (
     <>
       <button
@@ -220,7 +233,12 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
         className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center rounded-[var(--radius-xs)] px-[var(--s-3)] transition-colors duration-150 hover:bg-surface-muted aria-expanded:bg-surface-muted motion-reduce:transition-none lg:min-h-8"
       >
         {/* На узком экране место нужнее названию листа: этап виден в окне обработки. */}
-        <StatusBadge tone={tone}>{compact ? shortStateLabel(label) : label}</StatusBadge>
+        <StatusBadge
+          tone={tone}
+          busy={byMask ? merged === 'running' : hasRunningStep(pipeline.steps)}
+        >
+          {compact ? shortStateLabel(label) : label}
+        </StatusBadge>
       </button>
       {open && (
         <PipelinePopover
@@ -230,6 +248,7 @@ export const WorkspacePipelineBadge: FC<IWorkspacePipelineBadgeProps> = ({
           trigger={trigger}
           titleId={titleId}
           canEdit={canEdit}
+          volumeOnly={isVolumeOnly(pipeline.sheet, monolith)}
           onClose={close}
           onOpenPanel={(id) => {
             useWorkspaceStore.setState({ mode: 'cad' });

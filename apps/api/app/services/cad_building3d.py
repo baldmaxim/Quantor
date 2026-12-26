@@ -570,6 +570,11 @@ def build_floor(
                     id=construction.id,
                     kind=construction.kind,
                     shell=ring,
+                    holes=[
+                        hole
+                        for hole in map(wall_ring, construction.polygon.holes)
+                        if hole is not None
+                    ],
                     top_mm=None if height_pending else top,
                     height_pending=height_pending,
                 )
@@ -1210,6 +1215,7 @@ def _shifted(floor: CadBuilding3dFloorRead, dx: float, dy: float) -> CadBuilding
                 id=wall.id,
                 kind=wall.kind,
                 shell=[[x + ix, y + iy] for x, y in wall.shell],
+                holes=[[[x + ix, y + iy] for x, y in ring] for ring in wall.holes],
                 top_mm=wall.top_mm,
                 height_pending=wall.height_pending,
             )
@@ -3075,6 +3081,7 @@ def _rotated(
                 id=wall.id,
                 kind=wall.kind,
                 shell=ints(wall.shell),
+                holes=[ints(hole) for hole in wall.holes],
                 top_mm=wall.top_mm,
                 height_pending=wall.height_pending,
             )
@@ -3670,7 +3677,7 @@ def _sheet_floor(
         + sum(len(ring) for ring in cores)
         + len(floor.outline)
         + sum(len(ring) for ring in floor.outline_parts)
-        + sum(len(wall.shell) for wall in floor.walls or ())
+        + sum(len(wall.shell) + sum(map(len, wall.holes)) for wall in floor.walls or ())
         + sum(len(zone.shell) + sum(len(h) for h in zone.holes) for zone in floor.levels)
     )
     return _SheetFloor(

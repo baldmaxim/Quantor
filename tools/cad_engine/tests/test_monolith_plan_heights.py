@@ -132,6 +132,65 @@ def test_scheme_without_masks_between_the_levels_blocks_the_height() -> None:
     assert (row["reason"], row["candidate_mm"]) == ("sheet_without_masks", 5800)
 
 
+def test_plate_without_a_level_is_not_jumped_over() -> None:
+    # Плита есть только в заголовке соседнего листа, без отметки и корпуса.
+    pages = [_page(6, [0]), _page(8, [6000])]
+    empty = {"page": 7, "elements": [], "diagnostics": {"plan_views": {"views": []}}}
+    empty["diagnostics"]["plan_views"]["without_masks"] = ["План плиты перекрытия над +1-м этажом"]
+    pages[0]["diagnostics"]["plan_views"]["views"][0]["title"] = "Этаж. Корпус 1"
+    pages[1]["diagnostics"]["plan_views"]["views"][0]["title"] = "Этаж. Корпус 1"
+    heights.add_heights([pages[0], empty, pages[1]])
+    assert _upright(pages[0])["reason"] == "sheet_without_masks"
+
+    # Маска есть, отметка не прочитана.
+    pages = [_page(6, [0]), _page(7, []), _page(8, [6000])]
+    heights.add_heights(pages)
+    assert _upright(pages[0])["reason"] == "sheet_unread"
+
+
+@pytest.mark.parametrize(
+    ("title", "plate"),
+    [
+        ("План платы и схема вертикальных элементов +4-го этажа", True),
+        ("План фундаментной плиты", True),
+        ("Схема расположения несущих конструкций плиты покрытия", True),
+        ("Схема расположения нижней арматуры плиты перекрытия", False),
+        ("План плиты перекрытия. Нижнее армирование", False),
+        ("Схема расположения закладных деталей плиты", False),
+        ("Схема расположения трансферных балок плиты", False),
+        ("Узел 1. План плиты у колонны", False),
+        ("Разрез 1-1 по плите", False),
+    ],
+)
+def test_only_a_plan_of_the_plate_itself_stands_between_sheets(title: str, plate: bool) -> None:
+    empty = _page(7, [])
+    empty["elements"] = []
+    for key, reason in (
+        ("without_masks", "sheet_without_masks"),
+        ("unscaled", "sheet_unscaled"),
+    ):
+        named = [title] if key == "without_masks" else {"1": title}
+        empty["diagnostics"]["plan_views"] = {"views": [], key: named}
+        pages = [_page(6, [0]), empty, _page(8, [6000])]
+        heights.add_heights(pages)
+        row = _upright(pages[0])
+        assert (row.get("reason"), row.get("height_mm")) == (
+            (reason, None) if plate else (None, 5800)
+        )
+
+
+def test_disputed_level_gives_a_reference_only() -> None:
+    pages = [_page(6, []), _page(7, [3600])]
+    view = pages[0]["diagnostics"]["plan_views"]["views"][0]
+    view |= {"title_mm": [0], "reason": "ambiguous_levels", "tops_disputed": True}
+    heights.add_heights(pages)
+    assert _upright(pages[0]) == {"reason": "ambiguous_levels", "candidate_mm": 3400}
+    # У пачки одна отметка заголовка высоты всех этажей не даёт.
+    view["floors"] = [5, 6]
+    heights.add_heights(pages)
+    assert _upright(pages[0]) == {"reason": "ambiguous_levels"}
+
+
 def test_missing_plate_is_not_jumped_over() -> None:
     pages = [_page(6, [0]), _page(7, [3600], slab=None), _page(8, [7200])]
     heights.add_heights(pages)

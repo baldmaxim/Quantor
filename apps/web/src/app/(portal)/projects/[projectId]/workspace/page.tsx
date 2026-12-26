@@ -85,16 +85,20 @@ import { Button, EmptyState, ErrorState, InspectorSection, cx } from '@/componen
 import { IconCursor, IconEye, IconEyeOff } from '@/components/ui/icons';
 import { ToolButton, ToolDivider } from '@/components/workspace/Toolbar';
 import { CaptureHint, CompactBar, CompactHeader } from '@/components/workspace/CompactChrome';
+import { ScanBeam } from '@/components/workspace/ScanBeam';
 import { WorkspaceShell } from '@/components/workspace/WorkspaceShell';
 import { useCaptureOnPlan } from '@/components/workspace/useCaptureOnPlan';
+import { NEW_PARAM, useNewRemarkLink } from '@/components/workspace/useNewRemarkLink';
 import { useHasPermission } from '@/lib/session';
 import { env } from '@/lib/env';
 import { cadEnabled } from '@/lib/cad/access';
+import { hasRunningStep } from '@/lib/cad/pipeline';
 import { resolveSheetPosition } from '@/lib/cad/building3d-queries';
 import { formatFloorTitle, formatFloorTitleFull } from '@/lib/cad/floor-title';
 import { formatCadScale, formatScaleFromMmPerPt, NO_VALUE } from '@/lib/cad/view-format';
 import { isViewApproved } from '@/lib/cad/sheet-results';
 import { parseWorkspaceJob, sheetPosition } from '@/lib/cad/workspace-url';
+import { documentSection } from '@/lib/documentSections';
 import { errorMessage } from '@/lib/errors';
 import { useCompact } from '@/lib/use-compact';
 import { GEOMETRY_ISSUE_LABELS, geometryIssueOf } from '@/lib/geometry-issues';
@@ -524,8 +528,17 @@ const WorkspacePage = ({ params }: IPageProps) => {
   // Уход с листа (другая страница или ревизия) при несохранённом сначала спрашивает.
   const setQuery = useCallback(
     (changes: Record<string, string | null>) => {
-      if (!leavesSheet(searchParams, changes)) applyQuery(changes);
-      else guardDrafts(() => applyQuery(changes));
+      if (!leavesSheet(searchParams, changes)) {
+        applyQuery(changes);
+        return;
+      }
+      // Признак «Новое на листе», группа ВОР и раздел, открытый ради неё, относятся к своему листу:
+      // на другом обновление страницы открыло бы их снова.
+      const ownToSheet = {
+        [NEW_PARAM]: null,
+        ...(searchParams.get('group') !== null ? { group: null, side: null } : {}),
+      };
+      guardDrafts(() => applyQuery({ ...ownToSheet, ...changes }));
     },
     [searchParams, applyQuery, guardDrafts],
   );
@@ -687,14 +700,15 @@ const WorkspacePage = ({ params }: IPageProps) => {
     navigate: setQuery,
   });
 
-  // Решение по виду над чертежом. Листы КР в очередь не входят: их принимают по маскам.
+  // Приёмка листа над чертежом: одна очередь для АР и КР, лист с контурами КР решают по ним.
   const monolithPages = cad.monolithSheetsByPageIndex;
-  const approvalSheets = useMemo(
-    () => pipeline.sheets.filter((row) => !monolithPages.has(row.page_index)),
-    [pipeline.sheets, monolithPages],
-  );
   const approval = useSheetApproval({
-    sheets: approvalSheets,
+    sheets: pipeline.sheets,
+    masks: monolithPages,
+    mask: mode === 'cad' && !control ? cad.side.monolith : null,
+    volumeRunning: cad.monolithJobActive,
+    publication: cad.monolithPublication,
+    pages: sheets.data?.items,
     params: mode === 'cad' && !control ? cad.viewParams : null,
     onOpen: (target) =>
       goToPage(
@@ -713,6 +727,17 @@ const WorkspacePage = ({ params }: IPageProps) => {
   const remarks = cad.side.view?.remarks;
   const marking = mode === 'cad' && !control && (!!remarks?.marking || !!mask?.review?.drawing);
   useCaptureOnPlan(marking, !!remarks?.draft || !!mask?.review?.draft);
+  const cadState = cad.side.state;
+  useNewRemarkLink({
+    param: searchParams.get(NEW_PARAM),
+    ready:
+      mode === 'cad' &&
+      sheet !== null &&
+      cadState !== 'loading' &&
+      cadState !== 'no-sheet' &&
+      !cad.side.viewLoading,
+    onConsumed: useCallback(() => setQuery({ [NEW_PARAM]: null }), [setQuery]),
+  });
   const { sheet: pipelineSheet, startAutoZones, startingZones, zonesError } = pipeline;
   const autoZones = useMemo(
     () => autoZonesOf({ sheet: pipelineSheet, startAutoZones, startingZones, zonesError }),
@@ -733,6 +758,10 @@ const WorkspacePage = ({ params }: IPageProps) => {
       if (sideParam !== null) setQuery({ side: null });
     },
   });
+
+  // На листе с масками КР комментарии ставят в «Проверке»: раздела «Замечания» там нет.
+  const sideTab =
+    editControls.sideTab === 'remarks' && mask?.review ? 'review' : editControls.sideTab;
 
   // Черновик обмера виден, пока план не закрыт 3D: только тогда Esc относится сначала к нему.
   const planCovered =
@@ -788,6 +817,12 @@ const WorkspacePage = ({ params }: IPageProps) => {
   const modeSwitch = cadOn ? (
     <WorkspaceModeSwitch mode={mode} onChange={(next) => guardDrafts(() => setMode(next))} />
   ) : null;
+  // Строка листа CAD: по ней же бейдж узнаёт, стоит ли рядом кнопка «Принять лист». На узком экране
+  // строки нет, пока открыта панель или не открылся документ.
+  const shownBar = mode === 'cad' && !control ? cad.bar : null;
+  const barVisible =
+    shownBar !== null &&
+    (!compact || (compactPane !== 'right' && failure === null && !content.isError));
   const pipelineBadge = (
     <WorkspacePipelineBadge
       pipeline={pipeline}
@@ -796,14 +831,22 @@ const WorkspacePage = ({ params }: IPageProps) => {
       openablePanels={openablePanels(cad)}
       onOpenPanel={editControls.openPanel}
       canEdit={cadMode.canEdit}
-      monolith={cad.side.monolith?.sheet ?? null}
+      acceptShown={
+        barVisible &&
+        approval !== null &&
+        !approval.reviewed &&
+        cadMode.allowed &&
+        !editControls.editing
+      }
+      monolith={sheet ? (monolithPages.get(sheet.page_index) ?? null) : null}
+      volumeRunning={cad.monolithJobActive}
     />
   );
 
   // Список листов, счётчик «проверено N из M» и состояние открытого листа - из одного ответа.
   const stateByPage = new Map(pipeline.sheets.map((row) => [row.page_index, row.state] as const));
   const listPages: readonly ISheetListPage[] = pages.map((item) => {
-    const monolith = cad.monolithSheetsByPageIndex.get(item.page_index) ?? null;
+    const monolith = monolithPages.get(item.page_index) ?? null;
     return {
       id: item.id,
       index: item.page_index,
@@ -812,10 +855,19 @@ const WorkspacePage = ({ params }: IPageProps) => {
       title: item.title ?? null,
       regionCount: item.region_count,
       state: stateByPage.get(item.page_index) ?? null,
-      monolith: monolith ? { status: monolith.mask_status, hasMasks: monolith.has_masks } : null,
+      monolith: monolith
+        ? {
+            status: monolith.mask_status,
+            hasMasks: monolith.has_masks,
+            volumeRunning: cad.monolithJobActive,
+          }
+        : null,
     };
   });
   const openPage = listPages[pageIndex] ?? null;
+  const section = openedDocument.data
+    ? documentSection(openedDocument.data.display_name, openedDocument.data.document_kind).section
+    : null;
   const shownJob = mode === 'cad' ? (cad.bar?.diagnostics?.job_id ?? null) : null;
   const latestJob = pipeline.sheet?.convert?.job_id ?? null;
   const oldRun = shownJob !== null && latestJob !== null && shownJob !== latestJob;
@@ -824,6 +876,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
     <SheetLead
       place={`${documentTitle.replace(/\.pdf$/i, '')}, ${sheetCaption.toLowerCase()}`}
       caption={openPage ? formatFloorTitle(openPage.floorTitle, '') || (openPage.title ?? '') : ''}
+      section={section}
       revision={revision.data ? revisionTitle(revision.data) : null}
       status={
         // Конвейер не прочитан - состояние неизвестно, а не «Не обработан».
@@ -858,17 +911,20 @@ const WorkspacePage = ({ params }: IPageProps) => {
       {remarks.marking ? 'Отменить отметку' : 'Замечание'}
     </Button>
   );
-  const cadBar =
-    mode === 'cad' && !control && cad.bar ? (
-      <WorkspaceCadBar
-        {...cad.bar}
-        lead={compact ? null : sheetLead}
-        actions={compact ? null : remarkButton}
-        approval={approval && { ...approval, canApprove: cadMode.allowed }}
-        editMode={editControls.toggle}
-        approved={isViewApproved(pipeline.sheet, cad.bar.diagnostics?.job_id ?? null, cad.bar.view)}
-      />
-    ) : null;
+  const cadBar = shownBar ? (
+    <WorkspaceCadBar
+      {...shownBar}
+      lead={compact ? null : sheetLead}
+      actions={compact ? null : remarkButton}
+      approval={approval && { ...approval, canApprove: cadMode.allowed }}
+      editMode={editControls.toggle}
+      approved={
+        approval?.byMask
+          ? approval.reviewed
+          : isViewApproved(pipeline.sheet, shownBar.diagnostics?.job_id ?? null, shownBar.view)
+      }
+    />
+  ) : null;
   // У листа без вида CAD строки над чертежом нет, а зоны на нём править можно.
   const compactTop =
     cadBar ??
@@ -970,7 +1026,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <ToolButton
                     wide
                     label="3D листа"
-                    hint="Открыть маски КР в 3D"
+                    hint="Открыть контуры листа в 3D"
                     onClick={cad.openMask3d}
                   >
                     3D листа
@@ -1074,6 +1130,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   <SheetList
                     pages={listPages}
                     activeIndex={pageIndex}
+                    section={section}
                     onSelect={(index, newTab) => {
                       goToPage(index, sheetChangeReset(), newTab);
                       // Список лежит поверх чертежа: выбранный лист иначе не увидеть.
@@ -1202,6 +1259,10 @@ const WorkspacePage = ({ params }: IPageProps) => {
                   onViewChange={(state) => setZoomPercent(Math.round(state.scale * 100))}
                   onError={setRenderError}
                 />
+                {viewportSheet &&
+                  !control &&
+                  !editControls.editing &&
+                  hasRunningStep(pipeline.steps) && <ScanBeam />}
                 {viewportSheet && <DrawingScaleBadge scale={drawingScale} />}
                 {!control && cad.capture && <CadRemarkCapture {...cad.capture} />}
                 {compact && marking && (
@@ -1329,7 +1390,7 @@ const WorkspacePage = ({ params }: IPageProps) => {
                     {...cad.side}
                     zones={zonesWithAuto}
                     jobs={cad.left}
-                    sideTab={editControls.sideTab}
+                    sideTab={sideTab}
                     onSideTabChange={editControls.onSideTabChange}
                     edit={editControls.side}
                   />
