@@ -12104,6 +12104,58 @@ export type CadWaterproofingTemplateWrite = {
 };
 
 /**
+ * CadWetExplRead
+ *
+ * Помещение есть в экспликации, а на плане не подписано: обвести вручную или не считать.
+ */
+export type CadWetExplRead = {
+    /**
+     * Covered
+     */
+    covered: boolean;
+    /**
+     * Decision
+     */
+    decision: 'excluded' | null;
+    /**
+     * Expl Area M2
+     */
+    expl_area_m2: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Mark
+     */
+    mark: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owner
+     */
+    owner: 'apartment' | 'tenant' | 'mop' | null;
+    /**
+     * Room Class
+     */
+    room_class: 'bathroom' | 'laundry' | 'cleaning' | 'washing' | 'kitchen' | 'disputed' | 'other' | 'unknown';
+    /**
+     * Section Title
+     */
+    section_title: string;
+    /**
+     * Unresolved
+     */
+    unresolved: boolean;
+    /**
+     * Whole Kitchen
+     */
+    whole_kitchen: boolean;
+};
+
+/**
  * CadWetManualEdge
  *
  * Ребро ручного контура без завода: от вершины `index` к следующей (последнее замыкает).
@@ -12235,7 +12287,7 @@ export type CadWetRoomDecisionWrite = {
     /**
      * Room Id
      *
-     * Id помещения либо марки из `unplaced`: марку можно только исключить
+     * Id помещения, марки из `unplaced` или строки из `expl_unplaced`: марку и строку можно только исключить
      */
     room_id: string;
     /**
@@ -12423,6 +12475,10 @@ export type CadWetRoomRead = {
  */
 export type CadWetSheetRead = {
     /**
+     * Expl Unplaced
+     */
+    expl_unplaced: Array<CadWetExplRead>;
+    /**
      * Incomplete
      */
     incomplete: boolean;
@@ -12590,7 +12646,7 @@ export type CadWetWarningRead = {
     /**
      * Code
      */
-    code: 'rooms_not_computed' | 'frame_missing' | 'decision_lost' | 'decision_conflict' | 'rooms_overlap' | 'decision_outdated' | 'unreviewed' | 'class_unknown' | 'no_template' | 'template_mismatch' | 'marks_unplaced' | 'kitchen_zone_missing' | 'upstand_undefined';
+    code: 'rooms_not_computed' | 'frame_missing' | 'decision_lost' | 'decision_conflict' | 'rooms_overlap' | 'decision_outdated' | 'unreviewed' | 'class_unknown' | 'no_template' | 'template_mismatch' | 'marks_unplaced' | 'expl_unplaced' | 'kitchen_zone_missing' | 'upstand_undefined';
     /**
      * Room Ids
      */

@@ -24261,6 +24261,107 @@
         "title": "CadWaterproofingTemplateWrite",
         "type": "object"
       },
+      "CadWetExplRead": {
+        "description": "Помещение есть в экспликации, а на плане не подписано: обвести вручную или не считать.",
+        "properties": {
+          "covered": {
+            "title": "Covered",
+            "type": "boolean"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "const": "excluded",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "expl_area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expl Area M2"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mark": {
+            "title": "Mark",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "apartment",
+                  "tenant",
+                  "mop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "room_class": {
+            "enum": [
+              "bathroom",
+              "laundry",
+              "cleaning",
+              "washing",
+              "kitchen",
+              "disputed",
+              "other",
+              "unknown"
+            ],
+            "title": "Room Class",
+            "type": "string"
+          },
+          "section_title": {
+            "title": "Section Title",
+            "type": "string"
+          },
+          "unresolved": {
+            "title": "Unresolved",
+            "type": "boolean"
+          },
+          "whole_kitchen": {
+            "title": "Whole Kitchen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mark",
+          "name",
+          "section_title",
+          "expl_area_m2",
+          "room_class",
+          "owner",
+          "whole_kitchen",
+          "covered",
+          "decision",
+          "unresolved"
+        ],
+        "title": "CadWetExplRead",
+        "type": "object"
+      },
       "CadWetManualEdge": {
         "additionalProperties": false,
         "description": "Ребро ручного контура без завода: от вершины `index` к следующей (последнее замыкает).",
@@ -24538,7 +24639,7 @@
             "title": "Room Class"
           },
           "room_id": {
-            "description": "Id помещения либо марки из `unplaced`: марку можно только исключить",
+            "description": "Id помещения, марки из `unplaced` или строки из `expl_unplaced`: марку и строку можно только исключить",
             "maxLength": 64,
             "minLength": 1,
             "title": "Room Id",
@@ -25014,6 +25115,13 @@
       "CadWetSheetRead": {
         "description": "Мокрые помещения вида листа.",
         "properties": {
+          "expl_unplaced": {
+            "items": {
+              "$ref": "#/components/schemas/CadWetExplRead"
+            },
+            "title": "Expl Unplaced",
+            "type": "array"
+          },
           "incomplete": {
             "title": "Incomplete",
             "type": "boolean"
@@ -25123,6 +25231,7 @@
           "other_rooms",
           "unplaced",
           "other_unplaced",
+          "expl_unplaced",
           "totals",
           "lost_decisions",
           "incomplete",
@@ -25424,6 +25533,7 @@
               "no_template",
               "template_mismatch",
               "marks_unplaced",
+              "expl_unplaced",
               "kitchen_zone_missing",
               "upstand_undefined"
             ],

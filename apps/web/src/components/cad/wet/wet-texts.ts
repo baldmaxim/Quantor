@@ -5,6 +5,7 @@
 
 import type {
   CadWaterproofingTemplateRead,
+  CadWetExplRead,
   CadWetRoomRead,
   CadWetSheetRead,
   CadWetSumRead,
@@ -125,6 +126,19 @@ export const unplacedText = (
     : 'Контур не найден — обведите помещение.';
 };
 
+/** Что сделать с помещением экспликации, которого на плане не нашли. */
+export const explText = (
+  item: Pick<CadWetExplRead, 'mark' | 'room_class' | 'whole_kitchen'>,
+): string => {
+  const what = item.whole_kitchen ? 'на плане только кухонную зону' : 'помещение на плане';
+  if (item.mark.trim() === '') {
+    return `Обведите ${what}. После этого нажмите здесь «Не считать»: номера в экспликации нет.`;
+  }
+  // Вид зоны один, а нераспознанный называет человек: сервер сверяет его, только если он известен.
+  const kept = item.whole_kitchen || item.room_class === 'unknown' ? '' : ' и вид';
+  return `Обведите ${what}. Номер «${item.mark}»${kept} в форме оставьте как есть.`;
+};
+
 const reasonText = (code: string, room: CadWetRoomRead): string => {
   switch (code) {
     case 'area_mismatch':
@@ -239,6 +253,7 @@ const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set<WetWarning['code']>([
   'class_unknown',
   'no_template',
   'marks_unplaced',
+  'expl_unplaced',
   'kitchen_zone_missing',
   'upstand_undefined',
 ]);

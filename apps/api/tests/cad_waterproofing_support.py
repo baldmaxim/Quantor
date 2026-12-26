@@ -130,6 +130,33 @@ def skip(of: dict[str, Any], **extra: Any) -> CadWetRoomDecision:
     )
 
 
+def expl(
+    label: str, name: str, area: float | None = 3.25, section: str = "Квартира 1"
+) -> dict[str, Any]:
+    """Строка экспликации, для которой на плане нет подписи помещения."""
+    return {"mark": label, "name": name, "section_title": section, "expl_area_m2": area}
+
+
+def skip_expl(of: dict[str, Any], **extra: Any) -> CadWetRoomDecision:
+    """«Не считать» помещение экспликации: места на листе у решения нет."""
+    auto_class = classify(of["name"]).room_class
+    return CadWetRoomDecision(
+        **{
+            "id": uuid.uuid4(),
+            "source": "explication",
+            "room_kind": "explication",
+            "decision": "excluded",
+            "mark": of["mark"],
+            "name": of["name"],
+            "room_class": auto_class,
+            "auto_class": auto_class,
+            "expl_area_m2": of["expl_area_m2"],
+            "reasons": [],
+            **extra,
+        }
+    )
+
+
 def link(at: tuple[float, float]) -> dict[str, float]:
     """Привязка ручного контура к марке."""
     norm = mm_to_norm(at, FRAME)

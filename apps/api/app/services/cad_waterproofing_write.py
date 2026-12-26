@@ -1,7 +1,7 @@
 """Запись решений по мокрым помещениям: принять, исключить, снять марку, обвести (ADR-0072).
 
-Записи одного проекта идут по очереди под своей блокировкой, хранилище читается до неё. Чтение
-ведомости - `cad_waterproofing`.
+Снимают и помещение экспликации, которого на плане не нашли. Записи одного проекта идут по очереди
+под своей блокировкой, хранилище читается до неё. Чтение ведомости - `cad_waterproofing`.
 """
 
 from __future__ import annotations
@@ -32,6 +32,12 @@ from app.services import cad_waterproofing_rooms as rooms_service
 from app.services import cad_waterproofing_views as views_service
 from app.services.cad_finishes import FinishFrame
 from app.services.cad_roof_geometry import Point, Ring, mm_to_norm, representative_point
+from app.services.cad_waterproofing_expl import (
+    EXPL_PREFIX,
+    EXPL_SOURCE,
+    WetExplRow,
+    engine_expl,
+)
 from app.services.cad_waterproofing_marks import MARK_PREFIX, TEXT_MAX, WetMark, engine_marks
 from app.services.cad_waterproofing_rooms import WetRoom
 from app.services.cad_waterproofing_sheet import WetSheetKey, template_fits
@@ -52,10 +58,11 @@ def _label(room: WetRoom) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _State:
-    """Помещения, марки без грани и решения вида под блокировкой."""
+    """Помещения, марки без грани, строки без подписи и решения вида под блокировкой."""
 
     rooms: list[WetRoom]
     marks: list[WetMark]
+    expl: list[WetExplRow]
     match: rooms_service.DecisionMatch
     frame: FinishFrame
 
@@ -71,6 +78,12 @@ class _State:
             raise not_found("Марка помещения")
         return mark
 
+    def expl_row(self, row_id: str) -> WetExplRow:
+        row = next((item for item in self.expl if item.id == row_id), None)
+        if row is None:
+            raise not_found("Помещение экспликации")
+        return row
+
 
 async def _locked_state(
     session: AsyncSession, key: WetSheetKey, document: WallsDocument, frame: FinishFrame
@@ -82,8 +95,9 @@ async def _locked_state(
         *(rooms_service.manual_room(row, frame) for row in decisions if row.source == "manual"),
     ]
     marks = engine_marks(document.rooms)
-    match = rooms_service.match_decisions(rooms, marks, frame, decisions)
-    return _State(rooms, marks, match, frame)
+    expl = engine_expl(document.rooms)
+    match = rooms_service.match_decisions(rooms, marks, expl, frame, decisions)
+    return _State(rooms, marks, expl, match, frame)
 
 
 def _anchor(
@@ -239,6 +253,43 @@ async def _skip_mark(
     )
 
 
+async def _skip_expl(
+    session: AsyncSession,
+    *,
+    key: WetSheetKey,
+    state: _State,
+    row: WetExplRow,
+    body: CadWetRoomDecisionWrite,
+    user_id: uuid.UUID | None,
+) -> None:
+    """«Не считать» помещение экспликации, которого на плане не нашли. Точки у решения нет."""
+    source = row.source
+    if body.decision != "excluded":
+        label = " ".join(part for part in (source.mark, source.name) if part) or row.id
+        raise _invalid(f"{label}: на плане помещение не найдено - обведите его вручную")
+    if (previous := state.match.by_expl.get(row.id)) is not None:
+        await session.delete(previous)
+    session.add(
+        CadWetRoomDecision(
+            project_id=key.project_id,
+            revision_id=key.revision_id,
+            page_index=key.page_index,
+            view=key.view,
+            source=EXPL_SOURCE,
+            room_kind=EXPL_SOURCE,
+            decision="excluded",
+            mark=source.mark[:TEXT_MAX],
+            name=source.name[:TEXT_MAX],
+            room_class=row.room_class,
+            owner=row.owner,
+            auto_class=row.room_class,
+            auto_owner=row.owner,
+            expl_area_m2=source.expl_area_m2,
+            created_by=user_id,
+        )
+    )
+
+
 def _decide_manual(
     row: CadWetRoomDecision,
     room: WetRoom,
@@ -274,7 +325,12 @@ async def put_decisions(
         raise DomainError(ErrorCode.CAD_CALIBRATION_REQUIRED, MESSAGE_NO_FRAME)
     state = await _locked_state(session, key, document, frame)
     skips = [item for item in items if item.room_id.startswith(MARK_PREFIX)]
-    pairs = [(state.room(item.room_id), item) for item in items if item not in skips]
+    listed = [item for item in items if item.room_id.startswith(EXPL_PREFIX)]
+    pairs = [
+        (state.room(item.room_id), item)
+        for item in items
+        if item not in skips and item not in listed
+    ]
     doubtful = [
         _label(room)
         for room, item in pairs
@@ -289,6 +345,15 @@ async def put_decisions(
     for item in skips:
         await _skip_mark(
             session, key=key, state=state, mark=state.mark(item.room_id), body=item, user_id=user_id
+        )
+    for item in listed:
+        await _skip_expl(
+            session,
+            key=key,
+            state=state,
+            row=state.expl_row(item.room_id),
+            body=item,
+            user_id=user_id,
         )
     for room, item in pairs:
         if room.kind == "manual":
@@ -376,7 +441,10 @@ async def delete_room(
     frame: FinishFrame | None,
     room_id: str,
 ) -> None:
-    """Помещение и марка снова «не проверены», ручной контур удаляется (кадр ему не нужен)."""
+    """Помещение, марка и строка экспликации снова «не проверены», ручной контур удаляется.
+
+    Кадр ручному контуру не нужен.
+    """
     if room_id.startswith(rooms_service.MANUAL_PREFIX):
         await cad_waterproofing_templates.lock_waterproofing(session, key.project_id)
         rows = [
@@ -392,6 +460,9 @@ async def delete_room(
         state = await _locked_state(session, key, document, frame)
         if room_id.startswith(MARK_PREFIX):
             rows = state.match.by_mark.get(state.mark(room_id).id, [])
+        elif room_id.startswith(EXPL_PREFIX):
+            skipped = state.match.by_expl.get(state.expl_row(room_id).id)
+            rows = [] if skipped is None else [skipped]
         else:
             rows = state.match.by_room.get(state.room(room_id).id, [])
     for row in rows:

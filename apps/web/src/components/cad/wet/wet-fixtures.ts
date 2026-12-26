@@ -1,5 +1,6 @@
 import type {
   CadWaterproofingTemplateRead,
+  CadWetExplRead,
   CadWetRoomRead,
   CadWetSheetRead,
   CadWetSumRead,
@@ -113,6 +114,22 @@ export const wetMark = (patch: Partial<CadWetUnplacedRead> = {}): CadWetUnplaced
   ...patch,
 });
 
+/** Санузел из экспликации, которого на плане не нашли. */
+export const wetExpl = (patch: Partial<CadWetExplRead> = {}): CadWetExplRead => ({
+  id: 'expl-001',
+  mark: '1-2/3',
+  name: 'С/У',
+  section_title: '',
+  expl_area_m2: 3.25,
+  room_class: 'bathroom',
+  owner: 'apartment',
+  whole_kitchen: false,
+  covered: false,
+  decision: null,
+  unresolved: true,
+  ...patch,
+});
+
 export const wetSheet = (patch: Partial<CadWetSheetRead> = {}): CadWetSheetRead => ({
   revision_id: 'rev1',
   page_index: 0,
@@ -122,6 +139,7 @@ export const wetSheet = (patch: Partial<CadWetSheetRead> = {}): CadWetSheetRead 
   message: null,
   rooms: [wetRoom()],
   unplaced: [],
+  expl_unplaced: [],
   other_rooms: 0,
   other_unplaced: 0,
   marks_total: 1,

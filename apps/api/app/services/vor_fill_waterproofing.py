@@ -40,6 +40,9 @@ WARNING_TEXTS: Final[Mapping[WetWarningCode, str]] = {
     "unreviewed": "не проверены и в объёмы не входят",
     "class_unknown": "вид помещения не определён",
     "marks_unplaced": "есть марки без контура, обведите помещения вручную",
+    "expl_unplaced": (
+        "есть в экспликации, но на плане не найдены: обведите их или отметьте «Не считать»"
+    ),
     "kitchen_zone_missing": "у кухни не найдена кухонная зона",
     "no_template": "приняты без состава",
     "template_mismatch": "состав не подходит виду или владельцу помещения",
@@ -116,6 +119,7 @@ def in_project(
         sheet.sheet.lost_decisions
         or any(room.decision is not None for room in sheet.sheet.rooms)
         or any(mark.decision is not None for mark in sheet.sheet.unplaced)
+        or any(row.decision is not None for row in sheet.sheet.expl_unplaced)
         for sheet in sheets
     )
     return list(sheets) if started else []
@@ -221,7 +225,7 @@ def wet_unavailable(
     """Почему строк нет; гидроизоляцию в проекте не считают - пусто, как у кровли."""
     if not sheets or any(obj.kind == "waterproofing" for obj in objects):
         return []
-    if any(sheet.sheet.rooms or sheet.sheet.unplaced for sheet in sheets):
+    if any(s.sheet.rooms or s.sheet.unplaced or s.sheet.expl_unplaced for s in sheets):
         reason = "мокрые помещения не приняты или принятым не задан состав"
     elif any(sheet.incomplete for sheet in sheets):
         reason = "помещения посчитаны не на всех листах: пересчитайте конструкции"

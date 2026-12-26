@@ -23,7 +23,7 @@ import { WetGroup } from './WetGroup';
 import { WetManualForm } from './WetManualForm';
 import { WetTemplates, type WetTemplateEditing } from './WetTemplates';
 import { WetTotals } from './WetTotals';
-import { groupRooms, openMarks } from './wet-rooms';
+import { groupRooms, openItems } from './wet-rooms';
 import { STATUS_TEXTS, warningTexts } from './wet-texts';
 
 type ISheetProps = Omit<IWorkspaceCadWet, 'data' | 'loadError'> & {
@@ -110,7 +110,10 @@ const WetSheet: FC<ISheetProps> = ({ data, onReload, params, activeId, onSelect,
 
   const warnings = warningTexts(data);
   const nothing =
-    computed && settled && data.rooms.length === 0 && openMarks(data.unplaced).length === 0;
+    computed &&
+    settled &&
+    data.rooms.length === 0 &&
+    openItems(data.unplaced).length + openItems(data.expl_unplaced).length === 0;
 
   return (
     <div className="flex min-w-0 flex-col gap-[var(--s-5)]">

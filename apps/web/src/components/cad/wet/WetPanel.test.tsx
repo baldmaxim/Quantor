@@ -26,6 +26,7 @@ import { WetPanel } from './WetPanel';
 import type { IWorkspaceCadWet } from './types';
 import {
   WET_PARAMS,
+  wetExpl,
   wetManual,
   wetMark,
   wetRoom,
@@ -151,11 +152,20 @@ describe('мокрые помещения: показ', () => {
     mocks.canWrite.current = false;
     renderPanel({
       activeId: 'r1',
-      data: wetSheet({ unplaced: [wetMark()], lost_decisions: 2 }),
+      data: wetSheet({ unplaced: [wetMark()], expl_unplaced: [wetExpl()], lost_decisions: 2 }),
     });
     await templatesLoaded();
     expect(screen.queryByRole('combobox')).toBeNull();
-    for (const name of [/Принять/, /Исключить/, /Обвести/, /Удалить/, /Изменить/, /состав$/]) {
+    expect(screen.getByRole('listitem', { name: '1-2/3 · С/У' })).toBeInTheDocument();
+    for (const name of [
+      /Принять/,
+      /Исключить/,
+      /Обвести/,
+      /Не считать/,
+      /Удалить/,
+      /Изменить/,
+      /состав$/,
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(plain(screen.getByRole('listitem', { name: '101 · С/у' }))).toContain('двери 0,8 м');

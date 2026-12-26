@@ -6,10 +6,11 @@ import type { CadWetSheetRead } from '@quantor/api-client';
 
 import { Button, StatusBadge } from '@/components/ui';
 
+import { WetMissing } from './WetMissing';
 import type { IWetActions, IWetManual, IWetSeed } from './types';
 import { WetRoomCard } from './WetRoomCard';
 import { WetRoomRow, WetRow } from './WetRoomRow';
-import { disputedMarks, needsCheck, openMarks, skippedMarks } from './wet-rooms';
+import { disputedExpl, disputedMarks, needsCheck, openItems, skippedItems } from './wet-rooms';
 import { formatArea, isWetClass, roomLabel, roomProblems, unplacedText } from './wet-texts';
 
 interface IWetChecksProps {
@@ -32,15 +33,16 @@ const EMPTY_SEED: IWetSeed = {
 };
 const ACTION = 'max-md:h-[44px]';
 
-/** Что нельзя принять пачкой: помещения с замечаниями и марки, у которых контур не нашёлся. */
+/** Что нельзя принять пачкой: помещения с замечаниями и всё, у чего контур не нашёлся. */
 export const WetChecks: FC<IWetChecksProps> = ({ sheet, activeId, onSelect, actions, manual }) => {
   const [showSkipped, setShowSkipped] = useState(false);
   const rooms = sheet.rooms.filter(needsCheck);
-  const marks = openMarks(sheet.unplaced);
-  const skipped = skippedMarks(sheet.unplaced);
-  const disputed = disputedMarks(sheet.unplaced);
+  const marks = openItems(sheet.unplaced);
+  const missing = openItems(sheet.expl_unplaced);
+  const skipped = [...skippedItems(sheet.unplaced), ...skippedItems(sheet.expl_unplaced)];
+  const disputed = [...disputedMarks(sheet.unplaced), ...disputedExpl(sheet.expl_unplaced)];
   const { canWrite, canDecide, pending } = actions;
-  const total = rooms.length + marks.length;
+  const total = rooms.length + marks.length + missing.length;
   const zoneMissing = (roomId: string) =>
     sheet.warnings.some(
       ({ code, room_ids }) => code === 'kitchen_zone_missing' && room_ids.includes(roomId),
@@ -141,6 +143,10 @@ export const WetChecks: FC<IWetChecksProps> = ({ sheet, activeId, onSelect, acti
             );
           })}
         </ul>
+      )}
+
+      {missing.length > 0 && (
+        <WetMissing items={missing} actions={actions} manual={manual} cannotDraw={cannotDraw} />
       )}
 
       {skipped.length > 0 && (

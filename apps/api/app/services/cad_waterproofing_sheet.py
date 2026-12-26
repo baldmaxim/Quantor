@@ -32,6 +32,8 @@ from app.models import CadWetRoomDecision
 from app.services import cad_waterproofing_rooms as rooms_service
 from app.services.cad_finishes import FinishFrame
 from app.services.cad_roof_geometry import point_in_area
+from app.services.cad_waterproofing_expl import engine_expl
+from app.services.cad_waterproofing_expl_sheet import read_expl
 from app.services.cad_waterproofing_marks import WetMark, engine_marks, linked_mark
 from app.services.cad_waterproofing_rooms import WetRoom
 from app.services.cad_waterproofing_views import taken_on_other_views
@@ -348,12 +350,14 @@ def build_wet_sheet(
     other_views: Sequence[CadWetRoomDecision] = (),
     floor_plan: bool = False,
 ) -> CadWetSheetRead:
-    """`other_views` - принятое на других видах страницы; `floor_plan` - вид листа по заголовку."""
+    """`other_views` - решения по помещениям на других видах страницы, принятые и исключённые;
+    `floor_plan` - вид листа по заголовку."""
     computed = rooms_service.is_computed(rooms)
     manual = [rooms_service.manual_room(row, frame) for row in decisions if row.source == "manual"]
     everything = [*rooms_service.engine_rooms(rooms), *manual]
     marks = engine_marks(rooms)
-    match = rooms_service.match_decisions(everything, marks, frame, decisions)
+    expl = engine_expl(rooms)
+    match = rooms_service.match_decisions(everything, marks, expl, frame, decisions)
     links = {
         rooms_service.manual_id(row.id): linked_mark(row, marks, frame)
         for row in decisions
@@ -370,7 +374,8 @@ def build_wet_sheet(
     for room_id, others in shared.items():
         rows[room_id].conflict = True
         rows[room_id].overlaps_with = others
-    for room_id, views in taken_on_other_views(taken, frame, other_views).items():
+    away = [row for row in other_views if row.decision == "accepted"]
+    for room_id, views in taken_on_other_views(taken, frame, away).items():
         rows[room_id].conflict = True
         rows[room_id].overlaps_views = views
 
@@ -385,6 +390,16 @@ def build_wet_sheet(
     resolved = computed and not frame_missing
     groups = _group(shown)
     unplaced = _unplaced(marks, everything, links, rows, match.by_mark)
+    unsigned = read_expl(
+        expl,
+        everything=everything,
+        marks=marks,
+        reads=rows,
+        links=links,
+        unplaced=unplaced,
+        skipped=match.by_expl,
+        other_views=other_views,
+    )
     # Блок не построен или нет кадра - потерянные решения от живых не отличить.
     settled = rooms_service.is_settled(rooms, floor_plan=floor_plan)
     known = frame is not None and settled
@@ -415,7 +430,9 @@ def build_wet_sheet(
     warn("no_template", [row.id for row in groups.no_template if row.id not in mismatch])
     warn("template_mismatch", mismatch)
     warn("marks_unplaced", when=any(m.unresolved and not m.whole_kitchen for m in unplaced))
+    warn("expl_unplaced", when=any(r.unresolved and not r.whole_kitchen for r in unsigned))
     kitchens = [mark.id for mark in unplaced if mark.unresolved and mark.whole_kitchen]
+    kitchens += [row.id for row in unsigned if row.unresolved and row.whole_kitchen]
     warn("kitchen_zone_missing", [row.id for row in shown if row.id in no_zone] + kitchens)
     warn(
         "upstand_undefined",
@@ -445,6 +462,7 @@ def build_wet_sheet(
         other_rooms=len(rows) - len(shown),
         unplaced=listed,
         other_unplaced=len(unplaced) - len(listed),
+        expl_unplaced=unsigned,
         totals=_totals(groups, computed=resolved, has_manual=has_manual and not frame_missing),
         lost_decisions=lost,
         incomplete=bool(warnings),

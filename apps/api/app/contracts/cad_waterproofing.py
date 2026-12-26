@@ -68,7 +68,10 @@ WetWarningCode = Literal[
     "template_mismatch",
     # Марка мокрого или нераспознанного помещения без грани, без ручного контура и не снятая.
     "marks_unplaced",
-    # Кухонная зона не найдена: у кухни с гранью (id помещения) или у марки кухни (id марки).
+    # Мокрое или нераспознанное помещение экспликации не подписано на плане, не обведено и не снято.
+    "expl_unplaced",
+    # Кухонная зона не найдена: у кухни с гранью (id помещения), у марки кухни (id марки) или у
+    # кухни из экспликации, не подписанной на плане (id строки).
     "kitchen_zone_missing",
     # Проёмы и открытые границы длиннее периметра: длина завода не определена.
     "upstand_undefined",
@@ -132,6 +135,15 @@ class WallsUnplacedMark(_Engine):
     reason: str
 
 
+class WallsExplRow(_Engine):
+    """Строка экспликации, для которой на плане нет подписи помещения: места на листе у неё нет."""
+
+    mark: str = ""
+    name: str = ""
+    section_title: str = ""
+    expl_area_m2: float | None = None
+
+
 class WallsRooms(_Engine):
     version: Literal[1]
     status: RoomsStatus
@@ -139,6 +151,8 @@ class WallsRooms(_Engine):
     marks_total: int = Field(default=0, ge=0)
     items: list[WallsRoom] = []
     marks_unplaced: list[WallsUnplacedMark] = []
+    # В файлах первых сборок v1.38 ключа нет.
+    expl_unplaced: list[WallsExplRow] = []
 
     @model_validator(mode="after")
     def _unique_ids(self) -> WallsRooms:
@@ -258,7 +272,8 @@ class CadWetRoomDecisionWrite(BaseModel):
     room_id: str = Field(
         min_length=1,
         max_length=64,
-        description="Id помещения либо марки из `unplaced`: марку можно только исключить",
+        description="Id помещения, марки из `unplaced` или строки из `expl_unplaced`: марку и "
+        "строку можно только исключить",
     )
     decision: WetDecision
     room_class: WetRoomClass | None = Field(default=None, description=ROOM_CLASS_NOTE)
@@ -427,6 +442,29 @@ class CadWetUnplacedRead(BaseModel):
     unresolved: bool
 
 
+class CadWetExplRead(BaseModel):
+    """Помещение есть в экспликации, а на плане не подписано: обвести вручную или не считать."""
+
+    # Устойчив в пределах одного расчёта: им снимают строку.
+    id: str
+    mark: str
+    name: str
+    section_title: str
+    # Только подсказка: в величины не идёт.
+    expl_area_m2: float | None
+    room_class: RoomClass
+    owner: RoomOwner | None
+    # Кухня целиком: обводят не её, а кухонную зону.
+    whole_kitchen: bool
+    # На странице есть решённое помещение с этим номером и видом; одно помещение закрывает одну
+    # строку.
+    covered: bool
+    # «Не считать»: человек снял строку.
+    decision: Literal["excluded"] | None
+    # Из-за этой строки лист неполон.
+    unresolved: bool
+
+
 class CadWetSumRead(BaseModel):
     rooms: int
     floor_m2: float
@@ -453,7 +491,7 @@ class CadWetTotalsRead(BaseModel):
 
 class CadWetWarningRead(BaseModel):
     code: WetWarningCode
-    # Помещения; у `kitchen_zone_missing` - и марки кухонь без грани.
+    # Помещения; у `kitchen_zone_missing` - и марки кухонь без грани, и строки экспликации.
     room_ids: list[str]
 
 
@@ -474,6 +512,8 @@ class CadWetSheetRead(BaseModel):
     other_rooms: int
     unplaced: list[CadWetUnplacedRead]
     other_unplaced: int
+    # Мокрые и нераспознанные помещения экспликации, которые на плане не подписаны.
+    expl_unplaced: list[CadWetExplRead]
     totals: CadWetTotalsRead
     lost_decisions: int
     # Итог листа неполон: причины - в `warnings`.
