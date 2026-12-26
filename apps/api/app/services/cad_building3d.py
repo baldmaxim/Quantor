@@ -65,9 +65,9 @@ from app.contracts.cad_floor3d import (
 )
 from app.domain import JobStatus, JobType
 from app.models import Document, DocumentRevision, Job, Sheet, SheetPassport
+from app.services import axes_proof, cad_construction_store, cad_site_cores, cad_views, cad_walls
 from app.services import cad as cad_service
 from app.services import cad_building3d_heights as wall_heights
-from app.services import cad_construction_store, cad_site_cores, cad_views, cad_walls
 from app.services import cad_site_pins_math as pins_math
 from app.services import documents as documents_service
 from app.services.cad_constructions import EffectiveLevels, ProjectSlab, effective_levels
@@ -748,12 +748,15 @@ class FloorAxes:
 
     `message` - почему оси непригодны для совмещения (нет блока, нет кадра, одно направление).
     `oblique` - оси под углом к листу: в совмещение этажей не идут, только в координационный файл.
+    `lines` - те же оси прямыми с признаком «подтверждена линией на листе»: место по ним не ищется,
+    ими проверяется уже найденная посадка (`axes_proof`); у прежнего прогона - `None`.
     """
 
     vertical: dict[str, float]
     horizontal: dict[str, float]
     message: str | None
     oblique: tuple[ObliqueAxis, ...] = ()
+    lines: tuple[axes_proof.Line, ...] | None = field(default=None, compare=False)
 
     @property
     def usable(self) -> bool:
@@ -856,7 +859,13 @@ def axes_in_mm(raw_walls: Any, frame: CadFrameRead) -> FloorAxes:
     origin, factor = frame.origin_pt, frame.mm_per_pdf_point
     if not frame.confirmed or origin is None or factor is None or factor <= 0:
         return FloorAxes({}, {}, frame.reason or MESSAGE_FRAME_MISSING)
-    oblique = _oblique_in_mm(slanted, (origin[0], origin[1]), factor)
+    x0, y0 = origin[0], origin[1]
+    oblique = _oblique_in_mm(slanted, (x0, y0), factor)
+    lines = axes_proof.sheet_lines(raw_walls)
+    if lines is not None:
+        lines = tuple(
+            line.moved(lambda x, y: ((x - x0) * factor, (y0 - y) * factor)) for line in lines
+        )
     values: dict[tuple[str, str], list[float]] = {}
     for label, orient, pos in rows:
         mm = (pos - origin[0]) * factor if orient == "vertical" else (origin[1] - pos) * factor
@@ -868,16 +877,17 @@ def axes_in_mm(raw_walls: Any, frame: CadFrameRead) -> FloorAxes:
             continue
         (vertical if orient == "vertical" else horizontal)[label] = sum(mms) / len(mms)
     if vertical and horizontal:
-        return FloorAxes(vertical, horizontal, None, oblique)
+        return FloorAxes(vertical, horizontal, None, oblique, lines)
     if not vertical and not horizontal:
         message = MESSAGE_AXES_OBLIQUE_ONLY if oblique else MESSAGE_AXES_EMPTY
-        return FloorAxes({}, {}, message, oblique)
+        return FloorAxes({}, {}, message, oblique, lines)
     found = "вертикальные" if vertical else "горизонтальные"
     return FloorAxes(
         vertical,
         horizontal,
         f"найдены только {found} оси: для совмещения нужны оба направления",
         oblique,
+        lines,
     )
 
 
@@ -1677,6 +1687,8 @@ class GroupPlacement:
     share: float | None = None
     # Ручная привязка по двум парам точек (`placement = manual`): id применённого пина.
     pin_id: uuid.UUID | None = None
+    # Доказано ли место подтверждёнными осями по всей цепочке опор (`axes_proof.mark`).
+    axes_confirmed: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -3143,6 +3155,7 @@ def build_groups(
                 site_rotation_deg=0.0 if placement is None else placement.rotation_deg,
                 placement_share=None if placement is None else placement.share,
                 placement_axes=[] if placement is None else list(placement.axes),
+                placement_axes_confirmed=None if placement is None else placement.axes_confirmed,
                 placement_anchor=None if placement is None else placement.anchor_key,
                 placement_message=None if placement is None else placement.message,
                 site_pin_id=None if placement is None else placement.pin_id,

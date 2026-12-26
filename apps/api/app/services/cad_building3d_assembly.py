@@ -50,8 +50,8 @@ from app.contracts.cad_constructions import CadSheetFloorTitle
 from app.core.logging import get_logger
 from app.domain import JobStatus, JobType
 from app.models import Job, SheetPassport
-from app.services import cad as cad_service
 from app.services import (
+    axes_proof,
     cad_axis_coordination_jobs,
     cad_building3d_grid,
     cad_building3d_overviews,
@@ -63,6 +63,7 @@ from app.services import (
     calc_sheets,
     sheet_passports,
 )
+from app.services import cad as cad_service
 from app.services import cad_building3d as b3d
 from app.services import cad_building3d_heights as wall_heights
 from app.services import cad_building3d_windows as b3d_windows
@@ -693,6 +694,7 @@ def build_stack(
         placements, aligned = cad_building3d_grid.place_and_align_by_grid(
             items, aligned, placements, grid_version
         )
+    aligned, placements = axes_proof.mark(items, aligned, placements)
     lost = unplaced_summaries(placements)
     unplaced = {i for i, floor in enumerate(aligned) if floor.group_key in lost}
     summaries = tuple(kept[i] for i in sorted(unplaced) if kept[i] not in covered)

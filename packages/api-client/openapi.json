@@ -3498,6 +3498,17 @@
             ],
             "title": "Alignment Axes Common"
           },
+          "alignment_axes_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alignment Axes Confirmed"
+          },
           "alignment_max_mm": {
             "anyOf": [
               {
@@ -3863,6 +3874,17 @@
             },
             "title": "Placement Axes",
             "type": "array"
+          },
+          "placement_axes_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement Axes Confirmed"
           },
           "placement_message": {
             "anyOf": [
@@ -43634,6 +43656,17 @@
       "ModelSheetOverlayRead": {
         "description": "Вид листа плана на отметке этажа модели и его привязка к сетке осей модели.\n\n`matrix` - подобие pt страницы (от левого верхнего угла, как кадр вида) → мм системы здания\nмодели: `x = a·x_pt + b·y_pt + c`, `y = d·x_pt + e·y_pt + f`, `[a, b, c, d, e, f]`.\nНет привязки -\n`None` и причина в `reason`.",
         "properties": {
+          "axes_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axes Confirmed"
+          },
           "axes_rejected": {
             "default": [],
             "items": {

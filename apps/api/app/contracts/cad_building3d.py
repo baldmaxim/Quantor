@@ -170,6 +170,11 @@ class CadBuilding3dFloorRead(BaseModel):
     # случае `alignment_note` называет число пар и источник смещения.
     alignment_source: CadBuilding3dAlignmentSource = "labels"
     alignment_note: str | None = None
+    # Место этажа в группе проверено осями, подтверждёнными линией и на листе, и на эталоне
+    # (`axes_proof`): `True` - сошлись; `False` - таких осей мало или они разошлись; `None` - поля
+    # `confirmed` нет (прежний прогон) или место дали не оси. Автоматические решения по месту -
+    # только при `True`.
+    alignment_axes_confirmed: bool | None = None
     # Этаж типового листа на несколько этажей, показанный копией геометрии листа: подпись листа.
     # Только для 3D: в объёмы листа копия не входит. У этажа самого листа - `None`.
     typical_of: str | None = None
@@ -207,6 +212,8 @@ class CadBuilding3dGroupRead(BaseModel):
     placement_share: float | None = None
     # Марки, по которым здание поставлено, и ключ здания, к которому оно привязано.
     placement_axes: list[str]
+    # То же для места здания на объекте, вместе со всей цепочкой опор до эталона.
+    placement_axes_confirmed: bool | None = None
     placement_anchor: str | None
     # Почему здание не поставлено (`placement = none`); иначе `None`.
     placement_message: str | None

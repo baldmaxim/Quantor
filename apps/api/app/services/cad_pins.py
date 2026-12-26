@@ -27,7 +27,7 @@ GeneratorName = Literal[
 
 _SHA256: Final = re.compile(r"^[0-9a-f]{64}$")
 _VERSION: Final = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
-# Версия движка: `2026.12.25+0afdf3c90718`.
+# Версия движка: `2026.12.26+bf8fc519e242`.
 _ENGINE_VERSION: Final = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
 _PINS_SCHEMA: Final = "quantor.cad_engine.pins.v1"
 
@@ -44,6 +44,8 @@ class GeneratorPin:
     floor3d_dxf_version: str | None
     supports_axes_only: bool = False
     supports_plan_regions: bool = False
+    # `cad_mep`: разметка зон понимает `--cad-checks` (точное начало вида из `cad_checks.json`).
+    supports_cad_checks: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,11 +118,15 @@ def load_generator_pin(settings: Settings, name: GeneratorName) -> GeneratorPin:
     regions = entry.get("supports_plan_regions", False) if name == "cad_monolith" else False
     if not isinstance(regions, bool) or (regions and not supports_axes_only):
         raise _pin_error("supports_plan_regions требует булево значение и supports_axes_only")
+    cad_checks = entry.get("supports_cad_checks", False) if name == "cad_mep" else False
+    if not isinstance(cad_checks, bool):
+        raise _pin_error("поле supports_cad_checks должно быть булевым")
     return GeneratorPin(
         generator_version=_text(entry, "generator_version", _VERSION),
         params_relpath=relpath,
         supports_axes_only=supports_axes_only,
         supports_plan_regions=regions,
+        supports_cad_checks=cad_checks,
         params_sha256=_text(entry, "params_sha256", _SHA256),
         params_canonical_sha256=_text(entry, "params_canonical_sha256", _SHA256),
         floor3d_dxf_version=(
