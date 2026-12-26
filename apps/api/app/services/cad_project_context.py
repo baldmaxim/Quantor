@@ -175,7 +175,7 @@ async def _read_frame_and_axes(
             or frame.origin_pt is None
             or not frame.mm_per_pdf_point
             or sheet.walls_key is None
-            or cad_building3d.is_summary_sheet(sheet.stamp_title)
+            or sheet.is_summary
         ):
             return frame, cad_building3d.NO_AXES
         walls_raw = await cad_views.read_json(storage, sheet.walls_key)

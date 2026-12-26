@@ -360,6 +360,15 @@ class SheetRef:
         """Задание конструкций, чей `walls.json` взят для листа (из ключа артефакта)."""
         return walls_job_id_of_key(self.walls_key)
 
+    @property
+    def is_summary(self) -> bool:
+        """Сводный лист: перечень секций стоит в штампе или в паспорте листа.
+
+        В новой версии тома перечня в штампе может не быть (объект 342, АР1.2_ver7, стр. 4) -
+        тогда его вписывают в секцию паспорта листа: «8, 9, 10, 15-16».
+        """
+        return is_summary_sheet(self.stamp_title) or is_summary_section(self.passport_section)
+
 
 # «Секции 8, 9, 10, 15-16, 17, …»: перечень секций через запятую в названии листа.
 SUMMARY_SECTIONS: Final = re.compile(r"Секци[ия]\s+([\d\s,\-–]+)", re.IGNORECASE)
@@ -379,7 +388,12 @@ def is_summary_sheet(stamp_title: str | None) -> bool:
     found = SUMMARY_SECTIONS.search(stamp_title)
     if found is None:
         return False
-    items = [item for item in found.group(1).split(",") if item.strip(" -–")]
+    return is_summary_section(found.group(1))
+
+
+def is_summary_section(sections: str | None) -> bool:
+    """Три и больше секций через запятую; «7-14» - одна запись, а не перечень."""
+    items = [item for item in (sections or "").split(",") if item.strip(" -–")]
     return len(items) >= SUMMARY_MIN_SECTIONS
 
 
@@ -534,7 +548,7 @@ def build_floor(
     corps = _clean(title.corps) if title is not None else None
     section = _clean(title.section) if title is not None else None
     group_key, group_label = group_of(corps, section)
-    if is_summary_sheet(sheet.stamp_title):
+    if sheet.is_summary:
         group_key = f"summary-{sheet.document_id.hex[:8]}-{sheet.page_index}"
         group_label = f"{GROUP_SUMMARY_LABEL} · {sheet.label}"
     walls: list[CadBuilding3dWallRead] | None = None
@@ -3619,6 +3633,7 @@ def _sheet_key(sheet: SheetRef, project_slab: ProjectSlab | None, include_walls:
         sheet.stamp_title,
         sheet.passport_kind,
         sheet.passport_building,
+        sheet.passport_section,
         sheet.overrides.model_dump_json(),
         project_slab,
         include_walls,
@@ -3677,7 +3692,7 @@ def _sheet_floor(
             )
         )
     # Оси сводного листа не связывают здания: планы секций на нём разложены не как на объекте.
-    summary = is_summary_sheet(sheet.stamp_title)
+    summary = sheet.is_summary
     axes = NO_AXES if frame is None or summary else axes_in_mm(raw, frame)
     coord_axes = () if frame is None or summary else tuple(coordination_axes(raw, frame))
     corps_of_sheet = (title.corps if title is not None else None) or sheet.passport_building
