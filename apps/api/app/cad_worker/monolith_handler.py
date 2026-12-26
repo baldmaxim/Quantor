@@ -85,6 +85,10 @@ _ACCEPTED_SCALE_SOURCES: Final = frozenset({"dimension_chains", "axis_grid"})
 _ACCEPTED_SCALE_STATUS: Final = "dimension_checks_passed"
 _SCALE_REL_TOLERANCE: Final = 1e-3
 _VOLUME_PROFILE_ARTIFACT: Final = "volume_profile.json"
+# Генератор пишет маски с отступами: у тома на 259 листов это 48 МБ, а те же данные без них - 24 МБ.
+# Предел хранения относится к плотной записи, сырой файл ограничен отдельно.
+_RAW_PAGES_MAX_BYTES: Final = 4 * cad_service.MAX_JSON_ARTIFACT_BYTES
+_PAGES_TOO_LARGE: Final = "monolith_pages.json больше допустимого размера"
 _VIEW_MASKS_SCRIPT: Final = (
     Path(__file__).resolve().parents[4] / "tools/cad_engine/monolith_view_masks.py"
 )
@@ -793,6 +797,17 @@ def _has_nul(value: object) -> bool:
     return False
 
 
+def _compact_pages(path: Path, raw: dict[str, Any]) -> None:
+    """Переписать файл масок без отступов; данные те же. Не уместился и так - отказ."""
+    try:
+        data = json.dumps(raw, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    except ValueError as error:
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "monolith_pages.json вне контракта") from error
+    if len(data) > cad_service.MAX_JSON_ARTIFACT_BYTES:
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, _PAGES_TOO_LARGE)
+    path.write_bytes(data)
+
+
 def _verified_output(
     out_dir: Path,
     pages: list[int] | None,
@@ -806,11 +821,11 @@ def _verified_output(
         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "CLI не создал monolith_pages.json")
     if not path.resolve().is_relative_to(out_dir.resolve()):
         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "CLI выдал файл вне контракта")
-    if path.stat().st_size > cad_service.MAX_JSON_ARTIFACT_BYTES:
-        raise CadError(
-            ErrorCode.CAD_ENGINE_FAILED, "monolith_pages.json больше допустимого размера"
-        )
+    if path.stat().st_size > _RAW_PAGES_MAX_BYTES:
+        raise CadError(ErrorCode.CAD_ENGINE_FAILED, _PAGES_TOO_LARGE)
     raw = _read_json_file(path)
+    if path.stat().st_size > cad_service.MAX_JSON_ARTIFACT_BYTES:
+        _compact_pages(path, raw)
     if raw.get("schema") != MONOLITH_PAGES_SCHEMA or _has_nul(raw):
         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "monolith_pages.json вне контракта")
     if expected_input is not None:

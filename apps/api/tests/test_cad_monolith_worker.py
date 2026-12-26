@@ -468,6 +468,55 @@ def test_verified_output_validates_contract_and_rejects_bad_files(tmp_path: Path
         _verified_output(out_dir, None, "cad_monolith.v0.2")
 
 
+def test_indented_output_is_stored_compact_when_only_the_indent_exceeds_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Том КР2 на 259 листов: 48 МБ с отступами, 24 МБ без них - отказа быть не должно."""
+    document: dict[str, Any] = {
+        "schema": "cad_monolith.pages.v1",
+        "generator_version": "cad_monolith.v0.2",
+        "pages": [
+            {
+                "page": 1,
+                "status": "ok",
+                "sheet": {"kind": "vertical", "mode": "vector_hatch", "title": "План"},
+                "elements": [],
+                "totals": {},
+                "diagnostics": {"page_size_pt": [100.25, 200.0], "rotation": 0},
+            }
+        ],
+    }
+    target = tmp_path / "monolith_pages.json"
+    indented = json.dumps(document, ensure_ascii=False, indent=8).encode()
+    compact = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
+
+    # В пределе файл не трогаем: его байты - доказательство генератора.
+    target.write_bytes(indented)
+    _verified_output(tmp_path, [1], "cad_monolith.v0.2")
+    assert target.read_bytes() == indented
+
+    monkeypatch.setattr(cad_service, "MAX_JSON_ARTIFACT_BYTES", len(compact))
+    files, parsed = _verified_output(tmp_path, [1], "cad_monolith.v0.2")
+    assert target.read_bytes() == compact
+    assert files == [
+        {
+            "name": target.name,
+            "sha256": hashlib.sha256(compact).hexdigest(),
+            "size": len(compact),
+        }
+    ]
+    assert parsed.pages[0].diagnostics.page_size_pt == [100.25, 200.0]
+
+    # Не умещается и без отступов, либо сырой файл сверх своего предела - прежний отказ.
+    monkeypatch.setattr(cad_service, "MAX_JSON_ARTIFACT_BYTES", len(compact) - 1)
+    target.write_bytes(indented)
+    with pytest.raises(CadError, match="больше допустимого размера"):
+        _verified_output(tmp_path, [1], "cad_monolith.v0.2")
+    monkeypatch.setattr(monolith_handler, "_RAW_PAGES_MAX_BYTES", len(indented) - 1)
+    with pytest.raises(CadError, match="больше допустимого размера"):
+        _verified_output(tmp_path, [1], "cad_monolith.v0.2")
+
+
 # ------------------------------------------------------------------ полный цикл
 
 
