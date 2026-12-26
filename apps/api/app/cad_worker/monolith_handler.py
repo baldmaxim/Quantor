@@ -1100,6 +1100,26 @@ async def _protected_masks_input(
     await asyncio.to_thread(path.write_bytes, raw)
 
 
+def _mask_part(document: MonolithPagesFile) -> list[dict[str, object]]:
+    """Маски листов без пометки о крае плиты: шаг отметок не вправе их менять."""
+    rows: list[dict[str, object]] = []
+    for page in document.pages:
+        row = page.model_dump(include={"page", "status", "axes", "scale", "totals"})
+        row["elements"] = [
+            {
+                **el.model_dump(exclude={"details"}),
+                "details": {k: v for k, v in el.details.items() if k != "edge_support"},
+            }
+            for el in page.elements
+        ]
+        rows.append(row)
+    return rows
+
+
+def _same_masks(before: MonolithPagesFile, after: MonolithPagesFile) -> bool:
+    return _mask_part(before) == _mask_part(after)
+
+
 def _sync_auto_masks(out_dir: Path, document: MonolithPagesFile) -> dict[str, object]:
     """Записать отфильтрованные маски и привязки, сохранив исходные доказательства CLI."""
     path = out_dir / cad_monolith.MONOLITH_PAGES_JSON
@@ -1813,6 +1833,7 @@ async def execute_cad_monolith(
                     return job
 
         neighbours: list[cad_monolith_neighbours.NeighbourMasks] = []
+        levels_failed: str | None = None
         if stage_mode == "auto_masks":
             if not document.pages:
                 raise CadError(ErrorCode.CAD_ENGINE_FAILED, "В PDF не найдены планы конструкций КР")
@@ -1918,18 +1939,23 @@ async def execute_cad_monolith(
                     )
                     if {p.page for p in updated.pages} != {p.page for p in document.pages}:
                         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Изменился список листов КР")
+                    if levels_only and not await asyncio.to_thread(_same_masks, document, updated):
+                        raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Шаг отметок изменил маски КР")
                 except CadError as error:
-                    if not levels_only:
+                    # Прежняя публикация остаётся вместе с её объёмом: разбор без отметок её
+                    # не заменяет. Маски без объёма допустимы только у первого разбора тома.
+                    if not levels_only or job.payload.get("previous_job_id"):
                         raise
-                    # Готовые маски не теряем: объёма нет, причина остаётся у каждого листа.
+                    levels_failed = error.code.value
                     log.warning(
                         "cad_monolith_levels_failed",
                         job_id=str(job.id),
-                        code=error.code.value,
-                        reason=str(error)[:200],
+                        code=levels_failed,
+                        # Причина сбоя подпроцесса — в конце вывода.
+                        reason=str(error)[-200:],
                     )
                     for page in document.pages:
-                        page.diagnostics.plan_views = MonolithPlanViews(failed=error.code.value)
+                        page.diagnostics.plan_views = MonolithPlanViews(failed=levels_failed)
                 else:
                     document = updated
                     target.replace(original)
@@ -2090,6 +2116,8 @@ async def execute_cad_monolith(
         result["auto_notes"] = auto_notes
         # Сосед пересчитан — его публикация уже с другим хешем: край стоит проверить заново.
         result["neighbour_masks"] = [item.source() for item in neighbours]
+        if levels_failed:
+            result["levels_failed"] = levels_failed
         if protected_masks and protected_masks.bindings:
             result["binding_sha256"] = protected_masks.bindings
         if protected_masks and protected_masks.openings:

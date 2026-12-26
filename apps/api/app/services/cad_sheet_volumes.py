@@ -22,6 +22,7 @@ from app.contracts.cad_monolith import (
     MonolithPlanRepeat,
     MonolithPlanUpright,
     MonolithPlanView,
+    MonolithPlanViews,
     MonolithScaleMeta,
 )
 from app.contracts.cad_sheet_volumes import (
@@ -31,6 +32,7 @@ from app.contracts.cad_sheet_volumes import (
     CadSheetVolumesRead,
     SheetVolumeKind,
 )
+from app.errors import ErrorCode
 from app.services import cad_monolith_regions, cad_slab_preview
 
 _PARTS = TypeAdapter(list[cad_slab_preview.Part])
@@ -126,6 +128,11 @@ _SHEET_STATUS = {
 _NO_MASKS = "На плане не построено ни одного контура"
 _OLD_ENGINE = "Контуры построены без сведений об отметках и толщинах: постройте контуры тома заново"
 _FAILED = "Сведения листа для счёта не прочитаны: повторный разбор той же версией не поможет"
+# Не выполнен сам шаг: код ставит обработчик задания, а не движок у отдельного листа.
+_STEP_FAILED = (
+    "Отметки и толщины не прочитаны: шаг разбора прервался. Постройте контуры тома заново"
+)
+_STEP_CODES = frozenset(code.value for code in ErrorCode)
 _UNSCALED = "Масштаб вида неоднозначен"
 _UNKNOWN = "Об этом элементе нет сведений в расчёте"
 
@@ -695,7 +702,7 @@ def calculate(
             )
             unmasked.append(page.page)
         elif plan is None or plan.failed:
-            gaps.append(_hold(page.page, name, _OLD_ENGINE if plan is None else _FAILED))
+            gaps.append(_hold(page.page, name, _OLD_ENGINE if plan is None else _unread(plan)))
         else:
             for view in plan.views:
                 counted = _count(page, view, draft)
@@ -745,7 +752,7 @@ def calculate(
     unread = [p for p in drawn if (plan := p.diagnostics.plan_views) and plan.failed]
     hold = None
     if drawn and len(old) + len(unread) == len(drawn):
-        hold = _OLD_ENGINE if old else _FAILED
+        hold = _OLD_ENGINE if old else _unread(unread[0].diagnostics.plan_views)
     return CadSheetVolumesRead(
         generator_version=data.generator_version,
         masks_sha256=masks_sha256,
@@ -758,6 +765,11 @@ def calculate(
         volumes_m3=_by_kind(rows),
         total_m3=math.fsum(r.volume_m3 for r in rows) if rows else None,
     )
+
+
+def _unread(plan: MonolithPlanViews | None) -> str:
+    """Почему нет сведений для счёта: прервался весь шаг или движок не прочитал лист."""
+    return _STEP_FAILED if plan and plan.failed in _STEP_CODES else _FAILED
 
 
 def _why_empty(page: MonolithPageFile, planned: bool) -> str | None:

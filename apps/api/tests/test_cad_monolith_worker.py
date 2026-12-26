@@ -1877,7 +1877,7 @@ async def test_four_stage_pipeline_axes_calibrate_apply_and_region_filter(
                 assert latest["pipeline_stages"]["reconciliation_frozen"] is True
 
 
-@pytest.mark.parametrize("mode", ["levels", "mixed", "broken", "wrong_pages"])
+@pytest.mark.parametrize("mode", ["levels", "mixed", "broken", "wrong_pages", "wrong_masks"])
 async def test_auto_masks_reads_levels_without_regions(
     mode: str,
     db_session: AsyncSession,
@@ -1936,6 +1936,11 @@ for page in data["pages"]:
     }]}
 if mode == "wrong_pages":
     data["pages"].pop()
+if mode == "wrong_masks":
+    data["pages"][0]["elements"][0]["polygons_pt"][0][0][0][0] += 1
+if pathlib.Path(__file__).with_name("step_down").exists():
+    print("x" * 500 + "MemoryError", file=sys.stderr)
+    sys.exit(1)
 path("--out").write_text(json.dumps(data),encoding="utf-8")
 """,
         encoding="utf-8",
@@ -1969,18 +1974,36 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
             )
             await db_session.commit()
 
+        published: list[str] = []
+
+        async def run(previous: str | None = None) -> Job:
+            again = {"previous_job_id": previous} if previous else {}
+            queued = await api.post(f"{base}/jobs", json={"stage_mode": "auto_masks", **again})
+            assert queued.status_code == 202, queued.text
+            return await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
+
         async def build() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-            queued = await api.post(f"{base}/jobs", json={"stage_mode": "auto_masks"})
-            job = await _run_worker(db_session, fake_storage, settings, queued.json()["job_id"])
+            job = await run()
             assert job.status is JobStatus.SUCCEEDED, job.error_message
             result = cad_service.result_of(job)
             key = next(a for a in result["artifacts"] if a["name"] == "monolith_pages.json")["key"]
             estimate = await api.get(f"{base}/slab-estimate", params={"job_id": str(job.id)})
             assert estimate.status_code == 200, estimate.text
             pages = json.loads(fake_storage.objects[key])["pages"]
+            published.append(str(job.id))
             return result, {p["page"]: p for p in pages}, estimate.json()["sheet_volumes"]
 
         result, pages, volumes = await build()
+        # Повторный разбор со сбоем шага не заменяет прежнюю публикацию и её объём.
+        (tmp_path / "step_down").touch()
+        failed = await run(published[0])
+        assert failed.status is JobStatus.FAILED
+        assert not failed.payload["cad_result"].get("artifacts")
+        shown = await cad_monolith.published_masks(db_session, failed)
+        assert shown and str(shown.id) == published[0]
+        kept = await api.get(f"{base}/slab-estimate", params={"job_id": published[0]})
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["sheet_volumes"] == volumes
     assert sorted(pages) == result["processed_pages"] == [1, 2]
     assert [p["id"] for p in pages[1]["elements"]] == ["p1_w1", "p1_empty"]
     assert pages[1]["scale"]["mm_per_pt"] == 100
@@ -1994,10 +2017,12 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
         assert volumes["volumes_m3"] == {"upright": pytest.approx(54)}, volumes["not_counted"]
         assert all(v["views"][0]["tops_mm"] == [3300] for v in views.values())
         assert result["neighbour_masks"] == []
+        assert "levels_failed" not in result
     else:
         # Маски опубликованы, причина отсутствия объёма видна у каждого листа.
         assert views == {n: {"views": [], "failed": "CAD_ENGINE_FAILED"} for n in (1, 2)}
-        assert volumes["total_m3"] is None and "не прочитаны" in volumes["hold"]
+        assert result["levels_failed"] == "CAD_ENGINE_FAILED"
+        assert volumes["total_m3"] is None and "шаг разбора прервался" in volumes["hold"]
         assert {g["page"] for g in volumes["not_counted"]} == {1, 2}
 
 
