@@ -35,8 +35,10 @@ interface IBuildingSnapshotProps {
   /** Ещё не ясно, будет ли запрос. */
   readonly waiting?: boolean;
   readonly loading: ReactNode;
-  /** Снимка нет или он не пришёл. */
+  /** Снимка нет или его ещё не спрашивали. */
   readonly empty: ReactNode;
+  /** Снимок не пришёл: есть ли он, неизвестно. */
+  readonly failed: (retry: () => void) => ReactNode;
   /** Обёртка картинки, например ссылка. */
   readonly frame?: (image: ReactNode) => ReactNode;
 }
@@ -48,11 +50,13 @@ export const BuildingSnapshot: FC<IBuildingSnapshotProps> = ({
   waiting = false,
   loading,
   empty,
+  failed,
   frame,
 }) => {
   const snapshot = useBuildingSnapshot(projectId, enabled);
 
   if (waiting || (enabled && snapshot.isPending)) return loading;
+  if (enabled && snapshot.isError && !snapshot.data) return failed(() => void snapshot.refetch());
   if (!snapshot.data) return empty;
   const image = <SnapshotImage image={snapshot.data} className="size-full object-contain" />;
   return frame ? frame(image) : image;

@@ -4,7 +4,7 @@ import type { CadProjectFloorsRead } from '@quantor/api-client';
 import Link from 'next/link';
 import { useState, type FC } from 'react';
 
-import { SegmentedControl, Skeleton } from '@/components/ui';
+import { Button, SegmentedControl, Skeleton } from '@/components/ui';
 import { defaultGroupKey } from '@/lib/overview/floor-groups';
 
 import { BuildingSnapshot } from '../BuildingSnapshot';
@@ -52,6 +52,12 @@ const ModelPicture: FC<{ readonly projectId: string; readonly hasFloors: boolean
           >
             {image}
           </Link>
+        )}
+        failed={(retry) => (
+          <div className="flex flex-col items-center gap-[var(--s-4)] text-center text-md text-muted">
+            <p className="m-0">Картинка не загрузилась</p>
+            <Button onClick={retry}>Повторить</Button>
+          </div>
         )}
         empty={
           <div className="flex flex-col items-center gap-[var(--s-2)] text-center text-md text-muted">

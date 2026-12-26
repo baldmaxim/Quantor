@@ -219,6 +219,15 @@ describe('«Обзор» проекта', () => {
     );
   });
 
+  it('снимок не пришёл - это не «модель не построена», запрос можно повторить', async () => {
+    vi.mocked(client.readCadBuildingSnapshot).mockRejectedValueOnce(new Error('сеть'));
+    await mount();
+    expect(await screen.findByText('Картинка не загрузилась')).toBeInTheDocument();
+    expect(screen.queryByText('Модель ещё не построена')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Модель ещё не построена')).toBeInTheDocument();
+  });
+
   it('проверять нечего, есть ошибки - кнопка показывает их список', async () => {
     answer(only('failed', 'idle'));
     await mount();

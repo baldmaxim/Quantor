@@ -108,6 +108,13 @@ describe('список проектов', () => {
     expect(within(card()).queryByRole('img', { name: 'Модель здания' })).toBeNull();
   });
 
+  it('снимок не пришёл - карточка не говорит, что модели нет', async () => {
+    vi.mocked(client.readCadBuildingSnapshot).mockRejectedValue(new Error('сеть'));
+    await mount([project()]);
+    expect(await within(card()).findByText('Картинка не загрузилась')).toBeInTheDocument();
+    expect(within(card()).queryByText('Модель ещё не построена')).toBeNull();
+  });
+
   it('CAD выключен - число листов без полосы и ни одного запроса расчёта', async () => {
     vi.mocked(queries.useFeatures).mockReturnValue({});
     await mount([project()]);
@@ -121,6 +128,7 @@ describe('список проектов', () => {
     vi.mocked(client.readCadProjectCounts).mockRejectedValue(new Error('сеть'));
     await mount([project()]);
     expect(await within(card()).findByText('77 листов')).toBeInTheDocument();
+    expect(within(card()).queryByText('Модель ещё не построена')).toBeNull();
     expect(client.readCadBuildingSnapshot).not.toHaveBeenCalled();
   });
 

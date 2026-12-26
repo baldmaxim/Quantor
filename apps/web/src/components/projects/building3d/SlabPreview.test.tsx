@@ -18,6 +18,8 @@ const viewer = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock('@/lib/cad/building-viewer-scene', () => ({ createBuildingViewer: () => viewer }));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('./useSnapshotUpload', () => ({ useSnapshotUpload: upload }));
 vi.mock('@/lib/cad/model-ifc-queries', () => ({ useModelIfcEnabled: () => false }));
 
 const ring = [
@@ -118,4 +120,11 @@ it('панель под моделью: замер, конструкции, фа
   fireEvent.click(bar.getByRole('button', { name: 'Конструкции' }));
   expect(screen.getByRole('region', { name: 'Конструкции' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Скачать CSV' })).toBeNull();
+});
+
+it('снимок для главной - только с корпуса целиком', () => {
+  show(null);
+  expect(upload.mock.lastCall?.[1]).toEqual({ version: `slab:${'a'.repeat(64)}:1` });
+  show('2');
+  expect(upload.mock.lastCall?.[1]).toBeNull();
 });

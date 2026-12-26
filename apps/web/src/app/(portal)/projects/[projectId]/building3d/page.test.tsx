@@ -1,6 +1,6 @@
 import * as client from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Suspense, type ComponentType } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -37,9 +37,17 @@ vi.mock('@/components/projects/building3d/MaskSite', () => ({ MaskSite: () => <p
 vi.mock('@/components/projects/building3d/MaskSheets', () => ({
   MaskSheets: () => <p>Список листов</p>,
 }));
-vi.mock('@/components/projects/building3d/BuildingViewerLazy', () => ({
-  BuildingViewerLazy: () => <p>Конструкции по листам АР</p>,
-}));
+vi.mock('@/components/projects/building3d/BuildingViewerLazy', async () => {
+  const { useBuildingChrome } =
+    await import('@/components/projects/building3d/shell/building-chrome');
+  const Viewer = () => (
+    <>
+      <p>Конструкции по листам АР</p>
+      <p>Снимок: {useBuildingChrome().snapshotOf ?? 'нет'}</p>
+    </>
+  );
+  return { BuildingViewerLazy: Viewer };
+});
 vi.mock('@/components/projects/building3d/MonolithVolumes', () => ({
   MonolithVolumes: () => null,
 }));
@@ -173,4 +181,16 @@ it.each(['monolith', 'compare'])('раздел %s об ошибке состоя
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('модели по листам КР нет - на главную идёт модель АР, есть - не идёт', async () => {
+  const preview = { floors: [], revision_id: 'а' } as never;
+  await open('source=sheets', { preview });
+  expect(await screen.findByText('Снимок: нет')).toBeVisible();
+  cleanup();
+  await open('source=sheets', { sources: [], assemblies: [] });
+  expect(await screen.findByText('Снимок: p1')).toBeVisible();
+  cleanup();
+  await open('source=sheets&floor=1', { sources: [], assemblies: [] });
+  expect(await screen.findByText('Снимок: нет')).toBeVisible();
 });

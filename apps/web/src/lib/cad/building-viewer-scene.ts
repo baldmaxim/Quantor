@@ -515,7 +515,9 @@ export const createBuildingViewer = (
     },
     fit: () => fit(null),
     snapshot: () => {
-      if (disposed || plan === null || anim !== null) return Promise.resolve(null);
+      // Потерянный WebGL отдал бы пустой кадр, и он заменил бы на главной настоящий.
+      if (disposed || plan === null || anim !== null || renderer.getContext().isContextLost())
+        return Promise.resolve(null);
       const shown = { selectedKey, hoverKey, factor };
       // Всё, что лежит поверх модели: замер, метка вращения, расчёты.
       const extras = [

@@ -141,7 +141,7 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
     if (fitSeq > 0) view.current?.fit();
   }, [fitSeq]);
 
-  useSnapshotUpload(view, snapshotVersion);
+  useSnapshotUpload(view, snapshotVersion === null ? null : { version: snapshotVersion });
 
   const tipFloor = tip ? (byKey.get(tip.key) ?? null) : null;
 

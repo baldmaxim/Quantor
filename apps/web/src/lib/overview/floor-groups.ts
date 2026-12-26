@@ -107,7 +107,6 @@ export interface IFloorStateGroup {
 export interface IHouse {
   /** Состояния этажей снизу вверх. */
   readonly states: readonly SheetState[];
-  readonly bands: readonly IFloorBand[];
   /** Сверху вниз, как стоят на доме. */
   readonly groups: readonly IFloorStateGroup[];
 }
@@ -143,7 +142,7 @@ export const houseOf = (group: Pick<CadFloorGroupRead, 'floors'>): IHouse => {
       },
     ];
   });
-  return { states, bands, groups: groups.sort((a, b) => b.anchor.from - a.anchor.from) };
+  return { states, groups: groups.sort((a, b) => b.anchor.from - a.anchor.from) };
 };
 
 /** Листы без этажа по состояниям: рисовать нечего, остаётся список. */

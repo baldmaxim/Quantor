@@ -15,6 +15,21 @@ const STALE_MS = 5 * 60_000;
 /** «Снимка нет»: ещё не сделан, проект не найден или раздел выключен. */
 const ABSENT: readonly string[] = ['BUILDING_SNAPSHOT_NOT_FOUND', 'NOT_FOUND', 'FEATURE_DISABLED'];
 
+/** `null` - снимка ещё нет. */
+export const fetchBuildingSnapshot = async (projectId: string): Promise<Blob | null> => {
+  try {
+    const { data } = await readCadBuildingSnapshot({
+      throwOnError: true,
+      parseAs: 'blob',
+      path: { project_id: projectId },
+    });
+    return data ?? null;
+  } catch (error) {
+    if (ABSENT.includes(extractCode(error))) return null;
+    throw error;
+  }
+};
+
 export const useBuildingSnapshot = (
   projectId: string,
   enabled: boolean,
@@ -24,17 +39,5 @@ export const useBuildingSnapshot = (
     enabled,
     retry: false,
     staleTime: STALE_MS,
-    queryFn: async () => {
-      try {
-        const { data } = await readCadBuildingSnapshot({
-          throwOnError: true,
-          parseAs: 'blob',
-          path: { project_id: projectId },
-        });
-        return data ?? null;
-      } catch (error) {
-        if (ABSENT.includes(extractCode(error))) return null;
-        throw error;
-      }
-    },
+    queryFn: () => fetchBuildingSnapshot(projectId),
   });

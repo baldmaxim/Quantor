@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, type RefObject } from 'react';
 
 import type { IBuildingViewer } from '@/lib/cad/building-viewer-scene';
-import { buildingSnapshotKey } from '@/lib/overview/snapshot-queries';
+import { buildingSnapshotKey, fetchBuildingSnapshot } from '@/lib/overview/snapshot-queries';
 import { useHasPermission } from '@/lib/session';
 
 import { useBuildingChrome } from './shell/building-chrome';
@@ -16,18 +16,27 @@ const MAX_BYTES = 1024 * 1024;
 const DELAY_MS = 1_500;
 const IDLE_WAIT_MS = 3_000;
 
-/** Виды, которые в этой вкладке уже пробовали отправить: отказ не повторяется по кругу. */
-const tried = new Set<string>();
+/** Модель ещё движется или потерян WebGL: снимок просят снова, но не бесконечно. */
+const TRIES = 3;
 
 const storageKey = (projectId: string) => `quantor.building-snapshot.${projectId}`;
 
 /** Хранилище бывает закрыто настройками браузера: тогда снимок просто отправится ещё раз. */
-const sentVersion = (projectId: string): string | null => {
+const sentImage = (projectId: string): string | null => {
   try {
     return window.localStorage.getItem(storageKey(projectId));
   } catch {
     return null;
   }
+};
+
+/** FNV-1a по байтам картинки: `crypto.subtle` на адресе без HTTPS недоступен. */
+const digestOf = async (image: Blob): Promise<string> => {
+  let hash = 0x811c9dc5;
+  for (const byte of new Uint8Array(await image.arrayBuffer())) {
+    hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  }
+  return `${image.size}:${hash.toString(16)}`;
 };
 
 const whenIdle = (run: () => void): (() => void) => {
@@ -43,26 +52,44 @@ const whenIdle = (run: () => void): (() => void) => {
   };
 };
 
+/** Что сейчас стоит на экране в исходном виде. */
+export interface ISnapshotView {
+  /** Меняется вместе с моделью: по нему снимок делается заново. */
+  readonly version: string;
+  /** Часть модели не пришла: такой снимок готовый не заменяет. */
+  readonly partial?: boolean;
+}
+
 /**
- * Отправляет снимок модели для главной (ADR-0077). `version` - ключ данных модели на экране; `null` -
- * модель загружена не полностью или показана не в исходном виде. Один вид отправляется один раз.
+ * Отправляет снимок модели для главной (ADR-0077). `view` - `null`, пока модель грузится или показана не
+ * в исходном виде. Сравнивается сама картинка: та же, что уже отправлена, второй раз не уходит.
  */
 export const useSnapshotUpload = (
   viewer: RefObject<IBuildingViewer | null>,
-  version: string | null,
+  view: ISnapshotView | null,
 ): void => {
   const { snapshotOf: projectId } = useBuildingChrome();
   const allowed = useHasPermission('document.upload');
   const client = useQueryClient();
+  const version = view?.version ?? null;
+  const partial = view?.partial === true;
 
   useEffect(() => {
     if (projectId === null || version === null || !allowed) return undefined;
-    const attempt = `${projectId}:${version}`;
-    if (tried.has(attempt) || sentVersion(projectId) === version) return undefined;
-    const send = async (): Promise<void> => {
+    let stopped = false;
+    let cancel = (): void => undefined;
+    const send = async (left: number): Promise<void> => {
       try {
-        const image = await viewer.current?.snapshot();
-        if (!image || image.size > MAX_BYTES) return;
+        const image = (await viewer.current?.snapshot()) ?? null;
+        if (stopped) return;
+        if (image === null) {
+          if (left > 1) cancel = whenIdle(() => void send(left - 1));
+          return;
+        }
+        if (image.size > MAX_BYTES) return;
+        const digest = await digestOf(image);
+        if (sentImage(projectId) === digest) return;
+        if (partial && (await fetchBuildingSnapshot(projectId)) !== null) return;
         await writeCadBuildingSnapshot({
           throwOnError: true,
           path: { project_id: projectId },
@@ -70,14 +97,15 @@ export const useSnapshotUpload = (
           headers: { 'Content-Type': image.type },
         });
         await client.invalidateQueries({ queryKey: buildingSnapshotKey(projectId) });
-        window.localStorage.setItem(storageKey(projectId), version);
+        window.localStorage.setItem(storageKey(projectId), digest);
       } catch {
         // Снимок - украшение главной: человеку об отказе сообщать нечего.
       }
     };
-    return whenIdle(() => {
-      tried.add(attempt);
-      void send();
-    });
-  }, [allowed, client, projectId, version, viewer]);
+    cancel = whenIdle(() => void send(TRIES));
+    return () => {
+      stopped = true;
+      cancel();
+    };
+  }, [allowed, client, partial, projectId, version, viewer]);
 };

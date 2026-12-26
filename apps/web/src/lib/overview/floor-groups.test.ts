@@ -67,11 +67,6 @@ describe('дом', () => {
         testFloor(4, [testSheet(4, 'done')]),
       ]),
     );
-    expect(house.bands).toEqual([
-      { state: 'done', from: 0, to: 0 },
-      { state: 'review', from: 1, to: 1 },
-      { state: 'done', from: 2, to: 3 },
-    ]);
     expect(house.groups.map((group) => [group.title, group.note])).toEqual([
       ['1, 3, 4 этажи', '3 листа приняты'],
       ['2 этаж', '1 лист проверить'],

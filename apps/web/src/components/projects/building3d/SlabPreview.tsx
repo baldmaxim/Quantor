@@ -25,6 +25,7 @@ import { Disclosure } from './shell/Disclosure';
 import { SlabFloorCard } from './SlabFloorCard';
 import { SlabLayers, type SlabMode } from './SlabLayers';
 import { SlabWholeCard } from './SlabWholeCard';
+import { useSnapshotUpload } from './useSnapshotUpload';
 
 const download = (data: CadSlabPreviewRead) => {
   const link = document.createElement('a');
@@ -133,6 +134,12 @@ export const SlabPreview = ({
   useEffect(() => {
     viewer.current?.setMeasuring(measuring);
   }, [measuring, flat, current]);
+  // Снимок для главной - только с исходного вида: корпус целиком, ничего не выбрано и не скрыто.
+  const untouched = !single && selected === undefined && !exploded && layer === 'both';
+  useSnapshotUpload(
+    viewer,
+    untouched ? { version: `slab:${data.inputs_sha256}:${current}` } : null,
+  );
 
   const chooseMode = (next: SlabMode) => {
     if (next === 'all') setIsolateStairs(false);

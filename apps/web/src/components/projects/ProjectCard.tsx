@@ -45,7 +45,7 @@ export const ProjectCard: FC<IProjectCardProps> = ({ project, counts, waiting, o
         <span className="flex h-[200px] flex-none items-center justify-center border-b border-border bg-surface-muted sm:h-[280px] xl:h-[400px]">
           <HouseThumbnail
             projectId={project.id}
-            hasSheets={project.sheet_count > 0}
+            hasSheets={project.sheet_count > 0 && counts !== null}
             enabled={shown && checked !== null}
             // Счётчики приходят порцией раньше, чем до карточки докрутят: снимок ждёт показа.
             waiting={waiting || (checked !== null && !shown)}

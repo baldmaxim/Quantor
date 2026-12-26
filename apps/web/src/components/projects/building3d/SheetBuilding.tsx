@@ -17,7 +17,6 @@ import { createBuildingViewer, type IBuildingViewer } from '@/lib/cad/building-v
 import { elevationText } from '@/lib/cad/floor-names';
 import { volumeQuantities } from '@/lib/cad/floor-quantities';
 import { useModelIfcEnabled } from '@/lib/cad/model-ifc-queries';
-import { modelVersion } from '@/lib/cad/model-version';
 import { sharedRelease, type ISheetSource } from '@/lib/cad/sheet-building';
 import { createSheetPlanner, storeyRange, type SheetKind } from '@/lib/cad/sheet-building-plan';
 import { useSheetBuilding } from '@/lib/cad/sheet-building-queries';
@@ -187,8 +186,8 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     viewer.current?.setStyle(activeKey, null);
   }, [activeKey]);
 
-  // Снимок для главной - когда загрузка закончена и ничего не скрыто. Том с ошибкой его не держит:
-  // какие тома пришли, видно по версии, и с полным составом снимок сделается заново.
+  // Снимок для главной - когда загрузка закончена и ничего не скрыто. Том с ошибкой его не держит,
+  // но готовый снимок такая модель не заменяет.
   const whole =
     visible &&
     solo === null &&
@@ -198,22 +197,14 @@ export const SheetBuilding: FC<ISheetBuildingProps> = ({
     cutMm === null &&
     deferredCut === null &&
     !loading;
-  const snapshotVersion = useMemo(
-    () =>
-      whole
-        ? modelVersion(
-            'kr',
-            volumes.map(({ source, volume }) => [
-              source.revisionId,
-              source.jobId,
-              release,
-              volume !== null,
-            ]),
-          )
-        : null,
-    [whole, volumes, release],
+  // Ключ строкой: свод томов пересчитывается чаще, чем меняется модель.
+  const tomes = volumes
+    .map(({ source, volume }) => `${source.jobId}${volume === null ? '-' : '+'}`)
+    .join();
+  useSnapshotUpload(
+    viewer,
+    whole ? { version: `kr:${release}:${tomes}`, partial: loaded < volumes.length } : null,
   );
-  useSnapshotUpload(viewer, snapshotVersion);
 
   const chooseSolo = (revisionId: string | null) => {
     setSelectedKey(null);

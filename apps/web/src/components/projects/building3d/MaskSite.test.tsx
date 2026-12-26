@@ -5,7 +5,7 @@ import type {
   CadSiteLevelRead,
 } from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { siteKey, type SiteZone } from '@/lib/cad/mask-site';
@@ -22,6 +22,8 @@ const viewer = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock('@/lib/cad/building-viewer-scene', () => ({ createBuildingViewer: () => viewer }));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('./useSnapshotUpload', () => ({ useSnapshotUpload: upload }));
 vi.mock('@/lib/session', () => ({ useHasPermission: () => true }));
 vi.mock('@/lib/cad/model-ifc-queries', () => ({ useModelIfcEnabled: () => false }));
 
@@ -154,4 +156,25 @@ it('Esc закрывает «Настроить модель», но не сти
   expect(again).toHaveValue('');
   fireEvent.keyDown(again, { key: 'Escape' });
   expect(screen.queryByRole('textbox', { name: 'Источник правки' })).toBeNull();
+});
+
+it('снимок для главной - со сборки, но не с отдельного черновика и не с выбранного этажа', () => {
+  show();
+  expect(upload.mock.lastCall?.[1]).toEqual({ version: expect.stringMatching(/^site:job:/) });
+  fireEvent.click(rail().getByText('+3,000'));
+  expect(upload.mock.lastCall?.[1]).toBeNull();
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MaskSite
+        projectId="p1"
+        site={site}
+        draft={{ key: 'd1', title: 'Том 1', isolated: true, site }}
+        zone="all"
+        onZone={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  expect(upload.mock.lastCall?.[1]).toBeNull();
 });
