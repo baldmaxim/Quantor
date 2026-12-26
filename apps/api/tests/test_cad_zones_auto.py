@@ -43,6 +43,7 @@ import argparse, json, pathlib, sys
 parser = argparse.ArgumentParser()
 for name in ("pdf", "page-index", "view-dxf", "scale", "preview", "params", "out"):
     parser.add_argument("--" + name)
+parser.add_argument("--cad-checks")
 args = parser.parse_args()
 here = pathlib.Path(__file__).parent
 mode = (here / "mode").read_text().strip() if (here / "mode").exists() else ""
@@ -52,7 +53,9 @@ for name in ("pdf", "view_dxf", "scale", "preview", "params"):
         sys.exit(2)
 (here / "args.json").write_text(json.dumps({
     "page_index": args.page_index, "out_name": pathlib.Path(args.out).name,
-    "params_name": pathlib.Path(args.params).name}))
+    "params_name": pathlib.Path(args.params).name,
+    "origin": json.loads(pathlib.Path(args.cad_checks).read_text())["origin_pdf_display_pt"]
+    if args.cad_checks else None}))
 if mode == "fail":
     print(json.dumps({"code": "no_explication", "message": "Экспликация не найдена"}),
           file=sys.stderr)
@@ -274,6 +277,30 @@ async def test_manual_start_returns_conflicts_and_queues_a_job(
 # ------------------------------------------------------------------ обработчик
 
 
+async def test_handler_works_without_cad_checks_of_old_conversion(
+    db_session: AsyncSession,
+    build_api: Callable[..., AsyncClient],
+    fake_storage: FakeObjectStorage,
+    zones_tools: Path,
+    tmp_path: Path,
+) -> None:
+    """Старая конвертация без `cad_checks.json`: `--cad-checks` не передаётся, отказа нет."""
+    settings = zones_settings(zones_tools, tmp_path)
+    async with build_api(make_context(), settings=settings) as api:
+        project_id, _revision, job_id, _base = await _parent(api, db_session, fake_storage)
+        parent = await db_session.get(Job, uuid.UUID(job_id))
+        assert parent is not None
+        result = cad_service.result_of(parent)
+        kept = [a for a in result["artifacts"] if not a["name"].endswith("/cad_checks.json")]
+        assert len(kept) == len(result["artifacts"]) - 1
+        parent.payload = {**parent.payload, "cad_result": {**result, "artifacts": kept}}
+        await db_session.commit()
+        queued = await api.post(_zones_url(project_id, job_id))
+        job = await _run_zones_worker(db_session, fake_storage, settings, queued.json()["job_id"])
+    assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
+    assert json.loads((zones_tools / "args.json").read_text())["origin"] is None
+
+
 async def test_handler_inserts_zones_through_the_zone_service_and_stores_zones_json(
     db_session: AsyncSession,
     build_api: Callable[..., AsyncClient],
@@ -312,7 +339,12 @@ async def test_handler_inserts_zones_through_the_zone_service_and_stores_zones_j
         assert zone["area_m2"] != 12.4
 
         seen = json.loads((zones_tools / "args.json").read_text())
-        assert seen == {"page_index": "0", "out_name": "zones.json", "params_name": "params.json"}
+        assert seen == {
+            "page_index": "0",
+            "out_name": "zones.json",
+            "params_name": "params.json",
+            "origin": [10, 20],  # cad_checks.json вида
+        }
         assert not any((tmp_path / "work").rglob("*")), "каталог попытки не удалён"
 
         # Зона создана авторазметкой и человеком не тронута: происхождение и сверка записаны.
