@@ -18,7 +18,7 @@ Classifier = Callable[[pymupdf.Page, Params], tuple[str | None, str | None]]
 
 # Интерфейс страницы ограничен вызовами этих модулей. При новом пине
 # сначала повторить проверку эквивалентности, до неё использовать обычный Page.
-_REF = "fe0a18d6af49d80f3ac018868d65b3dc6017cca4"
+_REF = "420d9c935336e71b6bc9565121f697cdfb82fcfa"
 _SOURCES = {
     "axes": "f989bdac29b2acc2141b93bc527d0e77e97b7d640ff2e1abaeff8c9aabb07e23",
     "line_plans": "0a424e8861295377d83e425c559a3651e5a651fed4d35a78cfbc61b8de3ceb5f",
