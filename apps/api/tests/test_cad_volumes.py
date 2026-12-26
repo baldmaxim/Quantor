@@ -8,11 +8,11 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.cad_worker import HANDLERS as CAD_HANDLERS
@@ -22,7 +22,7 @@ from app.contracts.vor_fill import VorObjectRead
 from app.core.config import Settings
 from app.domain import JobStatus, JobType, Role
 from app.errors import DomainError, ErrorCode
-from app.models import Job, Project
+from app.models import CadZone, Job, Project
 from app.services import jobs as jobs_service
 from app.services import project_volumes, vor_fill
 from app.services import projects as projects_service
@@ -32,6 +32,7 @@ from tests.conftest import DEV_WORKSPACE_ID, FakeObjectStorage, make_context
 from tests.test_cad_constructions_api import _ready_sheet, walls_settings
 from tests.test_cad_vor_api import _upload, vor_settings, walls_tools  # noqa: F401
 from tests.test_cad_vor_import import workbook_bytes
+from tests.test_cad_zones import BROKEN_PDF, _room, _upload_calibrated, cad_settings
 
 REVISION = uuid.uuid4()
 SOURCE = vor_fill.SheetSource("План 1 · лист 1", uuid.uuid4(), 0, 1, revision_id=REVISION)
@@ -130,6 +131,32 @@ async def _run_volumes_job(
 async def _jobs_count(session: AsyncSession) -> int:
     query = select(func.count()).select_from(Job).where(Job.job_type == JobType.PROJECT_VOLUMES)
     return int((await session.execute(query)).scalar_one())
+
+
+async def compute_volumes(
+    api: AsyncClient,
+    session: AsyncSession,
+    storage: FakeObjectStorage,
+    settings: Settings,
+    project_id: str,
+) -> str:
+    """Расчёт по запросу и исполнителем; возвращает адрес «Объёмов» проекта."""
+    url = f"/api/v1/projects/{project_id}/volumes"
+    await session.commit()
+    assert (await api.post(url)).status_code == 202
+    await session.commit()
+    job = await _run_volumes_job(session, storage, settings)
+    assert job.status is JobStatus.SUCCEEDED, (job.error_code, job.error_message)
+    return url
+
+
+async def volumes_stale(api: AsyncClient, session: AsyncSession, url: str) -> tuple[bool, bool]:
+    """«Устарело» от сервера и то, что видно по одним отметкам времени."""
+    await session.commit()
+    body = (await api.get(url)).json()
+    project_id = uuid.UUID(url.split("/")[-2])
+    moment = datetime.fromisoformat(body["computed_at"])
+    return body["stale"], await project_volumes.changed_after(session, project_id, moment)
 
 
 def test_volumes_job_belongs_to_main_worker_only() -> None:
@@ -240,6 +267,56 @@ async def test_volumes_are_stored_and_become_stale(
     async with build_api(make_context(workspace_id=uuid.uuid4()), settings=settings) as api:
         assert (await api.get(url)).status_code == 404
         assert (await api.post(url)).status_code == 404
+
+
+async def test_removed_rows_make_volumes_stale(
+    build_api: Callable[..., AsyncClient],
+    db_engine: AsyncEngine,
+    db_session: AsyncSession,
+    fake_storage: FakeObjectStorage,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Удаление отметки времени не оставляет: его видно по сохранённым счётчикам входов."""
+    settings = cad_settings(tmp_path)
+    async with build_api(make_context(), settings=settings) as api:
+        project_id, revision_id = await _upload_calibrated(api, db_session, BROKEN_PDF)
+        zones = f"/api/v1/projects/{project_id}/cad/zones"
+        first, second = [
+            (await api.post(zones, json=_room(revision_id))).json()["id"] for _ in range(2)
+        ]
+        url = await compute_volumes(api, db_session, fake_storage, settings, project_id)
+        assert await volumes_stale(api, db_session, url) == (False, False)
+
+        assert (await api.delete(f"/api/v1/cad/zones/{first}")).status_code == 204
+        assert await volumes_stale(api, db_session, url) == (True, False)
+
+        # Файл без счётчиков или со списком другой длины - только по отметкам времени.
+        project = await db_session.get(Project, uuid.UUID(project_id))
+        assert project is not None
+        key = project_volumes.storage_key(project)
+        stored = json.loads(b"".join([chunk async for chunk in fake_storage.iter_stream(key)]))
+        counts = stored.pop("inputs")
+        assert counts
+        for extra in ({}, {"inputs": None}, {"inputs": counts[:-1]}, {"inputs": [*counts, 0]}):
+            data = json.dumps(stored | extra).encode()
+            await fake_storage.put_bytes(key, data, content_type="application/json")
+            assert await volumes_stale(api, db_session, url) == (False, False), extra
+
+        # Удаление во время расчёта, после счётчиков: итог сразу устаревший.
+        build = volumes_worker.build_project_objects
+        other = async_sessionmaker(db_engine, expire_on_commit=False)
+
+        async def build_then_delete(*args: Any) -> object:
+            built = await build(*args)
+            async with other() as session:
+                await session.execute(delete(CadZone).where(CadZone.id == uuid.UUID(second)))
+                await session.commit()
+            return built
+
+        monkeypatch.setattr(volumes_worker, "build_project_objects", build_then_delete)
+        await compute_volumes(api, db_session, fake_storage, settings, project_id)
+        assert await volumes_stale(api, db_session, url) == (True, False)
 
 
 async def test_failed_volumes_job_keeps_previous_result(

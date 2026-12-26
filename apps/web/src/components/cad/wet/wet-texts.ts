@@ -89,7 +89,9 @@ type Named = Pick<CadWetRoomRead, 'mark' | 'name'> & { readonly kind?: CadWetRoo
 /** Имя помещения для списка: марка и название с листа. */
 export const roomLabel = (room: Named): string => {
   const parts = [room.mark, room.name].filter((part) => part !== '');
-  if (room.kind === 'kitchen_zone') parts.push('кухонная зона');
+  if (room.kind === 'kitchen_zone' && room.name.trim().toLowerCase() !== 'кухонная зона') {
+    parts.push('кухонная зона');
+  }
   return parts.length > 0 ? parts.join(' · ') : 'Без марки';
 };
 

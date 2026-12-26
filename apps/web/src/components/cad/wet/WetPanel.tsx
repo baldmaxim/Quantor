@@ -122,7 +122,8 @@ const WetSheet: FC<ISheetProps> = ({ data, onReload, params, activeId, onSelect,
             {data.status !== null && data.status !== 'ok' && (
               <p className="text-sm font-medium">{STATUS_TEXTS[data.status]}</p>
             )}
-            {data.message !== null && (
+            {/* При посчитанных помещениях это сводка движка по всем, а на экране только мокрые. */}
+            {!computed && data.message !== null && (
               <p className="text-muted [overflow-wrap:anywhere]">{data.message}</p>
             )}
           </>

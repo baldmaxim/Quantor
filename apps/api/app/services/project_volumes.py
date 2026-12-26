@@ -87,10 +87,14 @@ SUM_UNITS: Final[Mapping[VolumeKind, tuple[VorQuantityUnit, ...]]] = {
 _CONSTRUCTION_KINDS: Final[tuple[VolumeKind, ...]] = ("concrete", "masonry", "partition")
 _ACTIVE: Final = (JobStatus.QUEUED, JobStatus.RUNNING)
 
+_Stamp = InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None]
+
 
 class _Stored(BaseModel):
     version: Literal[1]
     volumes: ProjectVolumesRead
+    # Счётчики `input_counts` на начало расчёта; в файлах прежней формы их нет.
+    inputs: list[int] | None = None
 
 
 def not_computed() -> ProjectVolumesRead:
@@ -243,8 +247,13 @@ def storage_key(project: Project) -> str:
     return f"workspaces/{project.workspace_id}/projects/{project.id}/volumes/latest.json"
 
 
-async def save(storage: ObjectStorage, project: Project, volumes: ProjectVolumesRead) -> None:
-    stored = _Stored(version=STORED_VERSION, volumes=volumes)
+async def save(
+    storage: ObjectStorage,
+    project: Project,
+    volumes: ProjectVolumesRead,
+    inputs: list[int] | None = None,
+) -> None:
+    stored = _Stored(version=STORED_VERSION, volumes=volumes, inputs=inputs)
     data = stored.model_dump_json(exclude={"volumes": {"job"}}).encode()
     try:
         await storage.put_bytes(
@@ -260,6 +269,11 @@ async def save(storage: ObjectStorage, project: Project, volumes: ProjectVolumes
 
 async def load(storage: ObjectStorage, project: Project) -> ProjectVolumesRead | None:
     """Последний сохранённый итог; нет, битый или другой версии - `None`."""
+    stored = await _load_stored(storage, project)
+    return None if stored is None else stored.volumes
+
+
+async def _load_stored(storage: ObjectStorage, project: Project) -> _Stored | None:
     try:
         data = b"".join([chunk async for chunk in storage.iter_stream(storage_key(project))])
     except ObjectNotFoundError:
@@ -267,7 +281,7 @@ async def load(storage: ObjectStorage, project: Project) -> ProjectVolumesRead |
     except StorageUnavailableError as error:
         raise DomainError(ErrorCode.STORAGE_UNAVAILABLE) from error
     try:
-        return _Stored.model_validate_json(data).volumes
+        return _Stored.model_validate_json(data)
     except ValidationError:
         return None
 
@@ -341,12 +355,13 @@ async def view(
     между двумя чтениями задание не отдаст прежний итог без признака расчёта.
     """
     job = await _latest_job(session, project)
-    volumes = await load(storage, project)
-    if volumes is None or volumes.computed_at is None:
+    stored = await _load_stored(storage, project)
+    if stored is None or stored.volumes.computed_at is None:
         volumes = not_computed()
     else:
-        stale = await changed_after(session, project.id, volumes.computed_at)
-        volumes = volumes.model_copy(update={"stale": stale})
+        stale = await changed_after(session, project.id, stored.volumes.computed_at)
+        stale = stale or await _counts_differ(session, project.id, stored.inputs)
+        volumes = stored.volumes.model_copy(update={"stale": stale})
     return volumes.model_copy(update={"job": _job_read(job, volumes.computed_at)})
 
 
@@ -358,57 +373,88 @@ async def current_moment(session: AsyncSession) -> datetime:
     return (await session.execute(select(func.now()))).scalar_one()
 
 
-async def changed_after(session: AsyncSession, project_id: uuid.UUID, moment: datetime) -> bool:
-    """После `moment` успешно завершилось задание CAD или менялись решения, влияющие на объёмы.
+def _inputs(project_id: uuid.UUID) -> list[tuple[_Stamp, ColumnElement[bool]]]:
+    """Входы объёмов, кроме заданий CAD: столбец отметки и условие «строки этого проекта».
 
-    Смотрятся только отметки времени: удаление строки без следа (зоны, шаблона, привязки, ответа,
-    решения по участку кровли или помещению, подземной части), снятие решения, стирающее
-    `decided_at`, и возврат прежней калибровки действующей так не ловятся. Одобрение видов и трасс
-    (`cad_decisions`) на количества не влияет и не учитывается.
+    Из одного списка берутся и последняя отметка (`changed_after`), и число отметок
+    (`input_counts`). Порядок важен: по нему сравниваются сохранённые счётчики.
     """
-
-    def latest(
-        column: InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None],
-        *where: ColumnElement[bool],
-    ) -> ScalarSelect[datetime | None]:
-        return select(func.max(column)).where(*where).scalar_subquery()
-
     revisions = (
         select(DocumentRevision.id)
         .join(Document, Document.id == DocumentRevision.document_id)
         .where(Document.project_id == project_id)
     )
     sheet_ids = select(Sheet.id).where(Sheet.revision_id.in_(revisions))
-    stamps = [
+    return [
         # Калибровка меняет площади зон (отделку) без задания CAD.
-        latest(ScaleCalibration.created_at, ScaleCalibration.sheet_id.in_(sheet_ids)),
+        (ScaleCalibration.created_at, ScaleCalibration.sheet_id.in_(sheet_ids)),
+        (Document.updated_at, Document.project_id == project_id),
+        (SheetPassport.updated_at, SheetPassport.project_id == project_id),
+        (CadZone.updated_at, CadZone.project_id == project_id),
+        (CadFinishTemplate.updated_at, CadFinishTemplate.project_id == project_id),
+        (CadRoofTemplate.updated_at, CadRoofTemplate.project_id == project_id),
+        (CadRoofDecision.updated_at, CadRoofDecision.project_id == project_id),
+        (CadWaterproofingTemplate.updated_at, CadWaterproofingTemplate.project_id == project_id),
+        (CadWetRoomDecision.updated_at, CadWetRoomDecision.project_id == project_id),
+        (CadUndergroundPart.updated_at, CadUndergroundPart.project_id == project_id),
+        (CadUndergroundObject.updated_at, CadUndergroundObject.project_id == project_id),
+        (CadProjectLevels.updated_at, CadProjectLevels.project_id == project_id),
+        (CadSlabHoleDecision.updated_at, CadSlabHoleDecision.project_id == project_id),
+        (CadSectionLevel.decided_at, CadSectionLevel.project_id == project_id),
+        (CadFacadeView.decided_at, CadFacadeView.project_id == project_id),
+        (CadSitePin.created_at, CadSitePin.project_id == project_id),
+        (DocQuestionAnswer.confirmed_at, DocQuestionAnswer.project_id == project_id),
+        (CadConstructionProps.updated_at, CadConstructionProps.revision_id.in_(revisions)),
+        (CadSheetLevels.updated_at, CadSheetLevels.revision_id.in_(revisions)),
+    ]
+
+
+async def changed_after(session: AsyncSession, project_id: uuid.UUID, moment: datetime) -> bool:
+    """После `moment` успешно завершилось задание CAD или менялись решения, влияющие на объёмы.
+
+    Здесь только отметки времени. Удаление строки (зоны, шаблона, привязки, ответа, решения по
+    участку кровли или помещению, участка подземной части) и снятие решения, стирающее
+    `decided_at` или `confirmed_at`, отметки не оставляют - их ловит сравнение `input_counts`.
+    Не ловится возврат прежней калибровки действующей, а у итога без сохранённых счётчиков -
+    и удаления. Одобрение видов и трасс (`cad_decisions`) на количества не влияет и не
+    учитывается.
+    """
+
+    def latest(column: _Stamp, *where: ColumnElement[bool]) -> ScalarSelect[datetime | None]:
+        return select(func.max(column)).where(*where).scalar_subquery()
+
+    stamps = [latest(column, where) for column, where in _inputs(project_id)]
+    stamps.append(
         latest(
             Job.finished_at,
             Job.project_id == project_id,
             Job.job_type.in_(VOLUME_JOB_TYPES),
             Job.status == JobStatus.SUCCEEDED,
-        ),
-        latest(Document.updated_at, Document.project_id == project_id),
-        latest(SheetPassport.updated_at, SheetPassport.project_id == project_id),
-        latest(CadZone.updated_at, CadZone.project_id == project_id),
-        latest(CadFinishTemplate.updated_at, CadFinishTemplate.project_id == project_id),
-        latest(CadRoofTemplate.updated_at, CadRoofTemplate.project_id == project_id),
-        latest(CadRoofDecision.updated_at, CadRoofDecision.project_id == project_id),
-        latest(
-            CadWaterproofingTemplate.updated_at, CadWaterproofingTemplate.project_id == project_id
-        ),
-        latest(CadWetRoomDecision.updated_at, CadWetRoomDecision.project_id == project_id),
-        latest(CadUndergroundPart.updated_at, CadUndergroundPart.project_id == project_id),
-        latest(CadUndergroundObject.updated_at, CadUndergroundObject.project_id == project_id),
-        latest(CadProjectLevels.updated_at, CadProjectLevels.project_id == project_id),
-        latest(CadSlabHoleDecision.updated_at, CadSlabHoleDecision.project_id == project_id),
-        latest(CadSectionLevel.decided_at, CadSectionLevel.project_id == project_id),
-        latest(CadFacadeView.decided_at, CadFacadeView.project_id == project_id),
-        latest(CadSitePin.created_at, CadSitePin.project_id == project_id),
-        latest(DocQuestionAnswer.confirmed_at, DocQuestionAnswer.project_id == project_id),
-        latest(CadConstructionProps.updated_at, CadConstructionProps.revision_id.in_(revisions)),
-        latest(CadSheetLevels.updated_at, CadSheetLevels.revision_id.in_(revisions)),
-    ]
+        )
+    )
     # `greatest` в PostgreSQL пропускает NULL: пустые таблицы не мешают.
     newest = (await session.execute(select(func.greatest(*stamps)))).scalar_one()
     return newest is not None and newest > moment
+
+
+async def input_counts(session: AsyncSession, project_id: uuid.UUID) -> list[int]:
+    """Число непустых отметок по каждой записи `_inputs`, в её порядке.
+
+    Один запрос - один снимок базы. Задания не считаются: их чистят отдельно.
+    """
+    counts = [
+        select(func.count(column)).where(where).scalar_subquery()
+        for column, where in _inputs(project_id)
+    ]
+    row = (await session.execute(select(*counts))).one()
+    return [int(value) for value in row]
+
+
+async def _counts_differ(
+    session: AsyncSession, project_id: uuid.UUID, saved: list[int] | None
+) -> bool:
+    """Нет сохранённых счётчиков или список входов с тех пор другой - сравнить нечем."""
+    if saved is None:
+        return False
+    current = await input_counts(session, project_id)
+    return len(saved) == len(current) and saved != current

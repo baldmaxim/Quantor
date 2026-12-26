@@ -37,6 +37,7 @@ from tests.cad_waterproofing_support import (
     sheet_of,
     template,
 )
+from tests.test_cad_volumes import compute_volumes, volumes_stale
 from tests.test_cad_vor_api import _upload, walls_tools  # noqa: F401
 from tests.test_cad_vor_import import workbook_bytes
 
@@ -442,3 +443,11 @@ async def test_decision_and_template_make_volumes_stale(wet: Wet) -> None:  # no
     assert not await stale_after(moment)
     assert (await wet.decide(accept("r001", state))).status_code == 200
     assert await stale_after(moment)
+
+
+async def test_removed_decision_makes_volumes_stale(wet: Wet) -> None:  # noqa: F811
+    assert (await wet.decide(accept("r001", await wet.template()))).status_code == 200
+    url = await compute_volumes(wet.api, wet.session, wet.storage, wet.settings, wet.project_id)
+    assert await volumes_stale(wet.api, wet.session, url) == (False, False)
+    assert (await wet.delete("r001")).status_code == 200
+    assert await volumes_stale(wet.api, wet.session, url) == (True, False)

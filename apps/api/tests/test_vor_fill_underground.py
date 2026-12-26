@@ -24,6 +24,7 @@ from tests.cad_waterproofing_support import MEMBRANE
 from tests.conftest import FakeObjectStorage
 from tests.doc_questions_support import add_pdf
 from tests.test_cad_qa import calibrate
+from tests.test_cad_queue import queue_settings
 from tests.test_cad_underground_api import (
     CONTOUR,
     EDGE,
@@ -31,6 +32,7 @@ from tests.test_cad_underground_api import (
     Underground,
     site,  # noqa: F401
 )
+from tests.test_cad_volumes import compute_volumes, volumes_stale
 from tests.test_cad_vor_api import _upload
 from tests.test_cad_vor_import import workbook_bytes
 
@@ -271,3 +273,19 @@ async def test_volumes_group_and_staleness(site: Underground) -> None:  # noqa: 
     assert ready.objects[0].quantities[0].value == pytest.approx(SLAB_M2, abs=0.01)
     assert group([]).unavailable == "подземная часть не обведена"
     assert MEMBRANE["work"] in ready.objects[0].title
+
+
+async def test_removed_part_makes_volumes_stale(
+    site: Underground,  # noqa: F811
+    fake_storage: FakeObjectStorage,
+) -> None:
+    part = await site.add(SLAB, template_id=await site.template())
+    url = await compute_volumes(
+        site.api, site.session, fake_storage, queue_settings(), site.project_id
+    )
+    assert await volumes_stale(site.api, site.session, url) == (False, False)
+    gone = await site.api.delete(
+        f"{site.url}/parts/{part['id']}", params={"seen_sha256": (await site.read())["sha256"]}
+    )
+    assert gone.status_code == 200, gone.text
+    assert await volumes_stale(site.api, site.session, url) == (True, False)
