@@ -6,7 +6,7 @@ import { useState, type FC } from 'react';
 import { ProjectSections } from '@/components/projects/ProjectSections';
 import { TopBar } from '@/components/shell/TopBar';
 import { EmptyState, ErrorState, SkeletonRows, cx } from '@/components/ui';
-import { CadDraftsContext, type CadDrafts } from '@/components/workspace/cad/cad-drafts';
+import { CadDraftsContext, useCadDraftGuard } from '@/components/workspace/cad/cad-drafts';
 import { cadAccess } from '@/lib/cad/access';
 import { useUnderground } from '@/lib/cad/underground-queries';
 import { extractCode } from '@/lib/errors';
@@ -15,6 +15,7 @@ import { useHasPermission } from '@/lib/session';
 
 import type { PartKind, SheetRef } from './types';
 import { KIND_LABELS, undergroundErrorText } from './underground-texts';
+import { UndergroundLeaveGuard } from './UndergroundLeaveGuard';
 import { UndergroundWorkspace } from './UndergroundWorkspace';
 
 interface IScreenProps {
@@ -45,7 +46,9 @@ export const UndergroundScreen: FC<IScreenProps> = ({ projectId }) => {
   const project = useProject(projectId);
   const ledger = useUnderground(projectId, access === 'open');
   const canWrite = useHasPermission('document.upload');
-  const [drafts] = useState<CadDrafts>(() => new Map());
+  // Набранное бросили - формы начинаются заново, даже если переход не состоялся.
+  const [session, setSession] = useState(0);
+  const draftGuard = useCadDraftGuard(() => setSession((current) => current + 1));
 
   if (access !== 'open') {
     return (
@@ -61,20 +64,23 @@ export const UndergroundScreen: FC<IScreenProps> = ({ projectId }) => {
 
   const kind = params.get('kind');
   return (
-    <CadDraftsContext value={drafts}>
-      <TopBar
-        crumbs={[
-          { label: 'Проекты', href: '/projects' },
-          { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
-        ]}
-        sections={<ProjectSections projectId={projectId} current="underground" />}
-      />
+    <CadDraftsContext value={draftGuard.drafts}>
+      <UndergroundLeaveGuard draftGuard={draftGuard}>
+        <TopBar
+          crumbs={[
+            { label: 'Проекты', href: '/projects' },
+            { label: project.data?.name ?? '…', href: `/projects/${projectId}` },
+          ]}
+          sections={<ProjectSections projectId={projectId} current="underground" />}
+        />
+      </UndergroundLeaveGuard>
       <main className={MAIN}>
         <div className="flex-none border-b border-border-strong bg-surface px-[var(--s-5)] py-[var(--s-4)] md:px-[var(--s-6)]">
           <h2 className="text-lg font-semibold">Подземная гидроизоляция</h2>
         </div>
         {ledger.data ? (
           <UndergroundWorkspace
+            key={session}
             projectId={projectId}
             ledger={ledger.data}
             canWrite={canWrite}

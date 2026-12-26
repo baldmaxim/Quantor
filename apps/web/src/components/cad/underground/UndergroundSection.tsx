@@ -1,8 +1,8 @@
 'use client';
 
-import type { FC, ReactNode } from 'react';
+import type { FC, ReactElement, ReactNode } from 'react';
 
-import { Button } from '@/components/ui';
+import { Button, cx } from '@/components/ui';
 
 import type { IPartActions, Ledger, Part, PartKind } from './types';
 import { canAccept } from './underground-codes';
@@ -53,6 +53,31 @@ export const UndergroundSection: FC<ISectionProps> = ({
     const area = formatSum(total, '');
     return [section.kinds.length > 1 ? `${KIND_LABELS[kind].toLowerCase()} ${area}` : area];
   });
+  // Место формы - строка списка с постоянным ключом: участок могли удалить, пока его правят, а
+  // в другом месте дерева форма началась бы заново.
+  const formRow = mine !== null && (
+    <li key="form" className="min-w-0">
+      {mine.node}
+    </li>
+  );
+  const rows: ReactElement[] = parts.map((part) =>
+    formRow && mine?.partId === part.id ? (
+      formRow
+    ) : (
+      <UndergroundPartCard
+        key={part.id}
+        projectId={projectId}
+        part={part}
+        parts={ledger.parts}
+        active={part.id === activeId}
+        actions={actions}
+        hasTemplates={hasTemplates}
+        onShow={onShow}
+      />
+    ),
+  );
+  // Новый участок или тот, что удалили.
+  if (formRow && !parts.some((part) => part.id === mine?.partId)) rows.push(formRow);
   const drawable = !compact || section.kinds.includes('slope');
   return (
     <section
@@ -77,18 +102,27 @@ export const UndergroundSection: FC<ISectionProps> = ({
                   ...(sums.length > 0 ? [`принято: ${sums.join(', ')}`] : []),
                 ].join(' · ')}
           </span>
+          {!open && mine !== null && (
+            <span className="text-xs text-warning">незаконченная правка</span>
+          )}
         </span>
         <span aria-hidden="true" className="shrink-0 text-muted">
           {open ? '−' : '+'}
         </span>
       </button>
-      {open && (
-        <div className="flex min-w-0 flex-col gap-[var(--s-3)] pb-[var(--s-3)]">
+      {/* Раздел с открытой формой прячется, а не убирается: набранное пропало бы вместе с ней. */}
+      {(open || mine !== null) && (
+        <div
+          className={cx(
+            'flex min-w-0 flex-col gap-[var(--s-3)] pb-[var(--s-3)]',
+            !open && 'hidden',
+          )}
+        >
           <p className="text-xs text-muted">{section.hint}</p>
           {actions.canWrite && ready.length > 1 && (
             <Button
               className="self-start max-md:h-[44px]"
-              disabled={actions.pending}
+              disabled={actions.pending || actions.locked}
               onClick={() =>
                 actions.onDecide(
                   ready.map((part) => part.id),
@@ -99,30 +133,9 @@ export const UndergroundSection: FC<ISectionProps> = ({
               Принять все: {ready.length}
             </Button>
           )}
-          {parts.length > 0 && (
-            <ul className="m-0 flex list-none flex-col gap-[var(--s-3)] p-0">
-              {parts.map((part) =>
-                mine?.partId === part.id ? (
-                  <li key={part.id} className="min-w-0">
-                    {mine.node}
-                  </li>
-                ) : (
-                  <UndergroundPartCard
-                    key={part.id}
-                    projectId={projectId}
-                    part={part}
-                    parts={ledger.parts}
-                    active={part.id === activeId}
-                    actions={actions}
-                    hasTemplates={hasTemplates}
-                    onShow={onShow}
-                  />
-                ),
-              )}
-            </ul>
+          {rows.length > 0 && (
+            <ul className="m-0 flex list-none flex-col gap-[var(--s-3)] p-0">{rows}</ul>
           )}
-          {/* Новый участок или тот, что удалили, пока его правили. */}
-          {mine !== null && !parts.some((part) => part.id === mine.partId) && mine.node}
           {actions.canWrite && mine === null && drawable && (
             <div className="flex flex-wrap gap-[var(--s-2)]">
               {section.kinds.map((kind) => (

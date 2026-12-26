@@ -101,6 +101,8 @@ export const UndergroundWorkspace: FC<IWorkspaceProps> = ({
     onSaved: setActiveId,
   });
   const { form, request, actions } = edit;
+  // Окно сузили во время обводки: листа с «Отменой» рядом нет, просьба осталась бы висеть.
+  if (compact && request !== null) edit.cancelRequest();
 
   // Пока лист не выбрали - тот, где уже есть участки.
   const sheet =

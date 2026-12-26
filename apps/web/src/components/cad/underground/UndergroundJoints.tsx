@@ -206,6 +206,7 @@ export const UndergroundJoints: FC<IJointsProps> = ({
                   disabled={
                     pending ||
                     drawing ||
+                    (compact && draft.mode !== 'separate') ||
                     (side === 'second' && draft.first === null) ||
                     (draft.mode === 'separate' && sheet === null)
                   }
@@ -225,7 +226,7 @@ export const UndergroundJoints: FC<IJointsProps> = ({
               <Button
                 compact
                 className="self-start"
-                disabled={pending || drawing || draft.first === null}
+                disabled={pending || drawing || compact || draft.first === null}
                 onClick={takeKeep}
               >
                 Отметить сторону
@@ -260,9 +261,7 @@ export const UndergroundJoints: FC<IJointsProps> = ({
           Добавить стык
         </Button>
       )}
-      {canWrite && draft === null && compact && (
-        <p className="text-muted">Стык отмечают на компьютере.</p>
-      )}
+      {canWrite && compact && <p className="text-muted">Стык отмечают на компьютере.</p>}
     </section>
   );
 };

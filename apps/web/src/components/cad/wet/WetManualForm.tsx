@@ -8,7 +8,7 @@ import { Button } from '@/components/ui';
 import { useCadDraft } from '@/components/workspace/cad/cad-drafts';
 import { validContour } from '@/lib/cad/zone-contours';
 
-import type { IWetContour, IWetManual, IWetSeed } from './types';
+import type { IWetContour, IWetManual, IWetSeed, WetLost } from './types';
 import { OwnerSelect, TemplateSelect, WetField, WetSelect } from './WetFields';
 import { defaultTemplate, fittingTemplates, type TemplateChoice } from './wet-rooms';
 import {
@@ -32,6 +32,10 @@ interface IWetManualFormProps {
 const SIDES: readonly SideKind[] = ['wall', 'door', 'open'];
 const KITCHEN: readonly WetRoomClass[] = ['kitchen'];
 const ACTION = 'max-md:h-[44px]';
+const LOST_TEXTS: Readonly<Record<WetLost, string>> = {
+  mark: 'Пометка на листе изменилась: контур сохранится без привязки к ней.',
+  room: 'Прежний контур на листе изменился. После сохранения проверьте, не посчитано ли место дважды.',
+};
 
 /** Рёбра без завода: у стены отметки нет. */
 const edgesOf = (contour: IWetContour): NonNullable<CadWetManualRoomWrite['edges']> =>
@@ -94,6 +98,11 @@ export const WetManualForm: FC<IWetManualFormProps> = ({
       <h3 className="text-sm font-semibold">
         {seed.mark === '' ? 'Обводка помещения' : `Обводка: ${seed.mark}`}
       </h3>
+      {manual.lost !== null && (
+        <p role="status" className="text-xs text-warning">
+          {LOST_TEXTS[manual.lost]}
+        </p>
+      )}
 
       {contour === null ? (
         <p role="status" className="text-xs">

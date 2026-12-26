@@ -28,12 +28,17 @@ export interface IWetContour {
   readonly sides: readonly SideKind[];
 }
 
+/** Чего больше нет на листе после пересчёта: пометки или прежнего контура. */
+export type WetLost = 'mark' | 'room';
+
 /** Ручная обводка помещения. */
 export interface IWetManual {
   /** Почему обвести нельзя (узкий экран, нет масштаба, лист занят); `null` - можно. */
   readonly disabledReason: string | null;
-  /** Начатая обводка; `null` - не обводят. */
+  /** Начатая обводка с id из показанной ведомости; `null` - не обводят. */
   readonly seed: IWetSeed | null;
+  /** Стены пересчитали, и привязка обводки пропала; `null` - привязка верна или её не было. */
+  readonly lost: WetLost | null;
   /** Замкнутый контур; `null` - его ещё рисуют на плане. */
   readonly contour: IWetContour | null;
   readonly onStart: (seed: IWetSeed) => void;

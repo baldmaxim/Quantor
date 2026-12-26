@@ -17,6 +17,7 @@ import {
   readWetColors,
   wetPickIndex,
 } from '@/components/cad/wet/wet-painter';
+import { anchorOf, relinkSeed, type IWetAnchor } from '@/components/cad/wet/wet-relink';
 import type { SideKind } from '@/components/cad/wet/wet-texts';
 import { wetErrorText } from '@/lib/cad/errors';
 import type { ICadFrame, IPageSize } from '@/lib/cad/frame';
@@ -81,6 +82,8 @@ const hasSection = (data: CadWetSheetRead): boolean =>
 interface IDraft {
   readonly scope: string | null;
   readonly seed: IWetSeed;
+  /** Расчёт, из которого взяты id в `seed`, и их места на листе. */
+  readonly anchor: IWetAnchor;
   readonly contour: IWetContour | null;
 }
 
@@ -128,6 +131,16 @@ export const useWorkspaceCadWet = ({
   const draft = draftState?.scope === scope ? draftState : null;
   // Контур хранится в долях листа и пересчёт переживает, другой лист и уход из раздела - нет.
   if (draftState !== null && (draft === null || (!open && draft.contour === null))) setDraft(null);
+
+  const page = useMemo(
+    () => (frame && pageSize ? { frame, size: pageSize } : null),
+    [frame, pageSize],
+  );
+  // Стены пересчитали - id марки и прежнего контура берутся из свежей ведомости.
+  const linked = useMemo(
+    () => (draft === null ? null : relinkSeed(draft.seed, draft.anchor, data, page)),
+    [draft, data, page],
+  );
 
   const shown = open && enabled && data !== null && hasSection(data);
   const { shapes, marks } = useMemo(
@@ -195,11 +208,13 @@ export const useWorkspaceCadWet = ({
 
   const manual: IWetManual = {
     disabledReason,
-    seed: draft?.seed ?? null,
+    seed: linked?.seed ?? null,
+    lost: linked?.lost ?? null,
     contour,
     onStart: (seed) => {
+      if (data === null) return;
       onShowPlan();
-      setDraft({ scope, seed, contour: null });
+      setDraft({ scope, seed, anchor: anchorOf(seed, data, page), contour: null });
     },
     onSideChange: (index, kind) => setSide(index, () => kind),
     onRedraw: () => setDraft((current) => (current ? { ...current, contour: null } : null)),

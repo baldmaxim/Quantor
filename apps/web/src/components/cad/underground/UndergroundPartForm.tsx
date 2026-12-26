@@ -23,6 +23,7 @@ import {
   KIND_LABELS,
   LOCATIONS,
   LOCATION_LABELS,
+  decisionLabel,
   formatElevation,
   undergroundErrorText,
 } from './underground-texts';
@@ -80,13 +81,14 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
       : draftOf(original),
   );
   const [draft, setDraft] = useState(initial);
-  const [seen, setSeen] = useState(() => (original === null ? null : partStamp(original)));
+  const [seen, setSeen] = useState(original);
   const [touched, setTouched] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const current = original === null ? null : ledger.parts.find((part) => part.id === original.id);
-  const removed = original !== null && current === undefined;
-  const changed = current !== null && current !== undefined && partStamp(current) !== seen;
+  const current = ledger.parts.find((part) => part.id === original?.id) ?? null;
+  const removed = original !== null && current === null;
+  const changed = current !== null && seen !== null && partStamp(current) !== partStamp(seen);
+  const decided = current !== null && seen !== null && current.decision !== seen.decision;
   const redrawn = JSON.stringify(drawn) !== JSON.stringify(drawnOf(original));
   useCadDraft('участок', redrawn || JSON.stringify(draft) !== JSON.stringify(initial));
 
@@ -108,7 +110,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
     const fresh = draftOf(current);
     setInitial(fresh);
     setDraft(fresh);
-    setSeen(partStamp(current));
+    setSeen(current);
     setFailure(null);
     const line = drawnOf(current);
     if (line !== null) onDrawn(line);
@@ -116,7 +118,7 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
 
   const submit = () => {
     setTouched(true);
-    const body = partBody(kind, { ...draft, templateId }, drawn, original);
+    const body = partBody(kind, { ...draft, templateId }, drawn, current);
     if (body === null || pending || drawing) return;
     setFailure(null);
     onSave(removed ? null : (original?.id ?? null), body, (error) =>
@@ -158,13 +160,16 @@ export const UndergroundPartForm: FC<IPartFormProps> = ({
         submit();
       }}
     >
-      {(removed || changed) && (
+      {(removed || changed || decided) && (
         <div role="alert" className="flex flex-col gap-[var(--s-2)] text-xs text-warning">
-          <span>
-            {removed
-              ? 'Этот участок удалили. Сохраните — он появится заново.'
-              : 'Участок уже изменили. Сохранение заменит чужую правку вашей.'}
-          </span>
+          {removed && <span>Этот участок удалили. Сохраните — он появится заново.</span>}
+          {changed && <span>Участок уже изменили. Сохранение заменит те данные вашими.</span>}
+          {decided && (
+            <span>
+              Решение по участку изменилось: теперь «{decisionLabel(current.decision)}». Сохранение
+              его не изменит.
+            </span>
+          )}
           {changed && (
             <Button compact className="self-start max-md:h-[44px]" onClick={reload}>
               Взять новые данные

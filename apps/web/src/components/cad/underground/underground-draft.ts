@@ -379,12 +379,15 @@ const paramsBody = (kind: PartKind, draft: IPartDraft): PartParams => {
   }
 };
 
-/** Тело записи без отпечатка ведомости; `null` - черновик заполнен не до конца. */
+/**
+ * Тело записи без отпечатка ведомости; `null` - черновик заполнен не до конца. `current` - участок из
+ * показанной ведомости, а не каким его открыли: решение могли сменить, и правка его не откатывает.
+ */
 export const partBody = (
   kind: PartKind,
   draft: IPartDraft,
   drawn: IDrawn | null,
-  original: Part | null,
+  current: Part | null,
 ): Omit<CadUndergroundPartWrite, 'seen_sha256'> | null => {
   if (Object.keys(partProblems(kind, draft)).length > 0) return null;
   if (kind !== 'slope' && drawn === null) return null;
@@ -393,15 +396,18 @@ export const partBody = (
     source_note: draft.source.trim(),
     assumption: draft.assumption,
     // Правка решения не снимает: число на экране сразу новое.
-    decision: original?.decision ?? null,
+    decision: current?.decision ?? null,
     template_id: draft.templateId,
-    sheet: kind === 'slope' ? (original?.sheet ?? null) : (drawn?.sheet ?? null),
+    sheet: kind === 'slope' ? (current?.sheet ?? null) : (drawn?.sheet ?? null),
     points: kind === 'slope' ? [] : (drawn?.points ?? []).map(([x, y]) => [x, y]),
     params: paramsBody(kind, draft),
   };
 };
 
-/** Введённое в участок человеком: по нему видно, что участок изменили, пока открыта форма. */
+/**
+ * Введённое в участок человеком: по нему видно, что участок изменили, пока открыта форма. Решение
+ * форма сравнивает отдельно: его сохранение не заменяет.
+ */
 export const partStamp = (part: Part): string =>
   JSON.stringify([
     part.name,

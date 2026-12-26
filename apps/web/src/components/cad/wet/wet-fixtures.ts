@@ -155,6 +155,7 @@ export const wetTemplate = (
 export const wetManual = (patch: Partial<IWetManual> = {}): IWetManual => ({
   disabledReason: null,
   seed: null,
+  lost: null,
   contour: null,
   onStart: () => undefined,
   onSideChange: () => undefined,
