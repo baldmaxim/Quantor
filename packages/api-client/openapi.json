@@ -23267,6 +23267,7 @@
               "slab_missing",
               "walls_gap",
               "edges_gap",
+              "absent_conflict",
               "sheets_not_linked",
               "yard_wall_overlaps_wall",
               "roof_upstand",

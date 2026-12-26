@@ -67,6 +67,26 @@ def test_skipped_steps_are_optional() -> None:
         assert rooms is not None and rooms.status == "ok" and rooms.steps_skipped == expected
 
 
+def test_skipped_steps_of_v138_are_read_from_the_message() -> None:
+    message = (
+        "помещений 3, проверить 1; марок без замкнутого контура: 0; линий на чертеже больше, чем "
+        "блок обрабатывает: пропущено шагов 12, часть помещений может быть не построена"
+    )
+
+    def skipped(**extra: object) -> int | None:
+        raw = _document(rooms=block(BATH, status="partial", **extra))
+        rooms = WallsDocument.model_validate(raw).rooms
+        assert rooms is not None and rooms.status == "partial"
+        return rooms.steps_skipped
+
+    assert skipped(message=message) == 12
+    # Ключ есть - фраза не читается.
+    assert skipped(message=message, steps_skipped=None) is None
+    assert skipped(message=message, steps_skipped=0) == 0
+    assert skipped(message="пропущено шагов много") is None
+    assert skipped(message="строка 5: пропущено шагов 7") is None
+
+
 @pytest.mark.parametrize(
     "broken",
     [

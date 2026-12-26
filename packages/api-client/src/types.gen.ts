@@ -11606,7 +11606,7 @@ export type CadUndergroundWarningRead = {
     /**
      * Code
      */
-    code: 'part_undefined' | 'unreviewed' | 'no_template' | 'sheets_not_joined' | 'parts_overlap' | 'joint_broken' | 'joint_short' | 'joint_turned' | 'joint_cut_lost' | 'slabs_overlap_slightly' | 'slab_missing' | 'walls_gap' | 'edges_gap' | 'sheets_not_linked' | 'yard_wall_overlaps_wall' | 'roof_upstand' | 'slope_overlaps_kept' | 'parts_absent';
+    code: 'part_undefined' | 'unreviewed' | 'no_template' | 'sheets_not_joined' | 'parts_overlap' | 'joint_broken' | 'joint_short' | 'joint_turned' | 'joint_cut_lost' | 'slabs_overlap_slightly' | 'slab_missing' | 'walls_gap' | 'edges_gap' | 'absent_conflict' | 'sheets_not_linked' | 'yard_wall_overlaps_wall' | 'roof_upstand' | 'slope_overlaps_kept' | 'parts_absent';
     /**
      * Names
      */

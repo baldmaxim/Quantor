@@ -101,6 +101,38 @@ def test_absence_is_not_a_wall_under_the_yard() -> None:
     assert "sheets_not_linked" in codes(ledger(*parts, empty, scales=scales))
 
 
+def test_absence_closes_exactly_its_own_length() -> None:
+    # Пропуск 4,4 м; у концов стена «дотягивается» на 0,3 м.
+    wall = [(35.4, 30.0), (40.0, 30.0), (40.0, 10.0), (10.0, 10.0), (10.0, 30.0), (31.0, 30.0)]
+
+    def left(*line: Metres) -> float | None:
+        found = {
+            item.code: item.value_m for item in around(nothing(NO_WALL, line), wall=wall).warnings
+        }
+        return found.get("walls_gap")
+
+    assert left((33.15, 30), (33.25, 30)) == pytest.approx(3.7)
+    # Остаток с одной стороны: 0,7 м - пропуск, 0,6 м - неточность обводки.
+    assert left((32.0, 30), (35.4, 30)) == pytest.approx(0.7)
+    assert left((31.9, 30), (35.4, 30)) is None
+
+
+def test_absence_of_one_slab_does_not_close_the_other_across_the_seam() -> None:
+    left = [(40.0, 30.0), (10.0, 30.0), (10.0, 10.0), (40.0, 10.0)]
+    right = [(41.5, 10.0), (70.0, 10.0), (70.0, 30.0), (41.5, 30.0)]
+    sheet = ledger(
+        part(SLAB, box(10, 10, 40, 30)),
+        part(EDGE, RING),
+        part(facade(), left),
+        part(SLAB, box(41.5, 10, 70, 30)),
+        part(EDGE, [*box(41.5, 10, 70, 30), (41.5, 10.0)]),
+        part(facade(), right),
+        nothing(NO_WALL, [(40, 10), (40, 30)]),
+    )
+    found = {item.code: item.value_m for item in sheet.warnings}
+    assert found["walls_gap"] == pytest.approx(20) and sheet.incomplete
+
+
 # --------------------------------------------------------------------------- величины
 
 
@@ -140,7 +172,7 @@ def test_absence_does_not_continue_a_wall_beyond_the_joint() -> None:
 def test_absence_is_in_no_sum_and_no_row() -> None:
     parts = [
         nothing(NO_WALL, BOTTOM),
-        nothing(NO_EDGE, BOTTOM, assumption=True),
+        nothing(NO_EDGE, BOTTOM),
         nothing(NO_EDGE, [(50, 50), (60, 50)], decision=None),
     ]
     alone = ledger(*parts)
@@ -179,6 +211,40 @@ def test_absence_on_a_real_part_is_a_contradiction(
     assert "parts_overlap" in codes(sheet) and sheet.incomplete
 
 
+@pytest.mark.parametrize("decision", ["accepted", None])
+@pytest.mark.parametrize(
+    ("empty", "real", "aside"), [(NO_WALL, facade(), 1.5), (NO_EDGE, EDGE, 0.4)]
+)
+def test_absence_and_a_part_for_one_piece_of_the_contour(
+    empty: dict[str, Any], real: dict[str, Any], aside: float, decision: str | None
+) -> None:
+    """Линии не совпадают, но закрывают один кусок контура: стена отступила внутрь плиты."""
+    place = nothing(empty, BOTTOM)
+    other = part(real, [(40, 30 - aside), (10, 30 - aside)], decision=decision)
+    sheet = around(
+        place,
+        other,
+        wall=OPEN if empty is NO_WALL else RING,
+        edge=RING if empty is NO_WALL else OPEN,
+    )
+    (warning,) = [item for item in sheet.warnings if item.code == "absent_conflict"]
+    assert set(warning.part_ids) == {place.id, other.id}
+    assert warning.value_m == pytest.approx(30, abs=0.7)
+    assert warning.code in INCOMPLETE and sheet.incomplete
+    # Площадь принятой части верна: из итога она не выбывает.
+    assert "parts_overlap" not in codes(sheet)
+    assert sheet.parts[-1].counted is (decision == "accepted")
+
+
+def test_neighbours_and_equal_lines_are_not_a_conflict() -> None:
+    # Касание у углов короче 0,65 м; совпавшие линии уже названы повтором.
+    assert "absent_conflict" not in codes(around(nothing(NO_WALL, BOTTOM)))
+    same = around(nothing(NO_WALL, BOTTOM), wall=RING)
+    assert "parts_overlap" in codes(same) and "absent_conflict" not in codes(same)
+    waiting = nothing(NO_WALL, [(40, 30.4), (10, 30.4)], decision=None)
+    assert "absent_conflict" not in codes(around(waiting, wall=RING))
+
+
 # --------------------------------------------------------------------------- запись
 
 
@@ -209,6 +275,26 @@ def test_sizes_and_template_are_refused() -> None:
     for params in (NO_WALL, NO_EDGE):
         with pytest.raises(ValidationError, match="Состав"):
             write(params, template_id=str(SHEET[0]))
+        with pytest.raises(ValidationError, match="не допущение"):
+            write(params, assumption=True)
+
+
+async def test_ordinary_parts_are_stored_without_the_key(site: Underground) -> None:  # noqa: F811
+    """Прежняя версия портала лишних ключей не принимает: откат не должен закрыть ведомость."""
+    for params in (facade(), EDGE, NO_WALL, NO_EDGE):
+        added = await site.add(params, CONTOUR[:2])
+        assert added["params"]["absent"] is ("absent" in params)
+    stored = [row.params for row in await site.rows()]
+    assert sorted((row["kind"], row.get("absent")) for row in stored if "absent" in row) == [
+        ("edge", True),
+        ("wall", True),
+    ]
+    assert len(stored) == 4
+    # Замена на обычную стену ключ убирает.
+    empty = next(item for item in (await site.read())["parts"] if item["params"].get("absent"))
+    back = await site.send("put", f"parts/{empty['id']}", site.body(facade(), CONTOUR[:2]))
+    assert back.status_code == 200, back.text
+    assert sum("absent" in row.params for row in await site.rows()) == 1
 
 
 async def test_absence_completes_the_object_and_stays_out_of_the_vor(

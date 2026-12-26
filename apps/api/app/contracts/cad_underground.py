@@ -91,6 +91,9 @@ UndergroundWarningCode = Literal[
     # Вдоль контура плиты нет ни стены, ни края (в `value_m` - сколько метров).
     "walls_gap",
     "edges_gap",
+    # Кусок контура плиты закрыт и стеной (краем), и местом, где их по проекту нет: верно что-то
+    # одно (в `value_m` - сколько метров). Линии при этом не совпадают, иначе это `parts_overlap`.
+    "absent_conflict",
     # Листы плиты и стен не связаны: пропуски и наложения стен проверить нельзя.
     "sheets_not_linked",
     # Стена двора начинается ниже верха стены под двором (в `value_m2` - площадь наложения).
@@ -155,8 +158,13 @@ class CadUndergroundPartWrite(Strict):
     @model_validator(mode="after")
     def _drawn(self) -> CadUndergroundPartWrite:
         kind = self.params.kind
-        if is_absent(self.params) and self.template_id is not None:
-            raise ValueError("Состав не задаётся там, где по проекту ничего нет")
+        if is_absent(self.params):
+            if self.template_id is not None:
+                raise ValueError("Состав не задаётся там, где по проекту ничего нет")
+            if self.assumption:
+                raise ValueError(
+                    "«По проекту нет» - не допущение: снимите отметку «допущение» и назовите лист"
+                )
         if kind == "slope":
             if self.points:
                 raise ValueError("Скосы задаются размерами, а не обводкой")

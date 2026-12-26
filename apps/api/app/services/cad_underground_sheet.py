@@ -67,6 +67,7 @@ INCOMPLETE: Final[frozenset[UndergroundWarningCode]] = frozenset(
         "slab_missing",
         "walls_gap",
         "edges_gap",
+        "absent_conflict",
         "sheets_not_linked",
         "yard_wall_overlaps_wall",
     )
@@ -299,6 +300,8 @@ def _warnings(
         add("walls_gap", length_mm=check.walls_gap_mm)
     if check.edges_gap_mm:
         add("edges_gap", length_mm=check.edges_gap_mm)
+    if check.conflicts:
+        add("absent_conflict", check.conflicts, length_mm=check.conflict_mm)
     if check.unlinked:
         add("sheets_not_linked", check.unlinked)
 

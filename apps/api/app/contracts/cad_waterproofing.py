@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Final, Literal
 from uuid import UUID
@@ -146,6 +147,12 @@ class WallsExplRow(_Engine):
     expl_area_m2: float | None = None
 
 
+# Нужно только файлам cad_walls v1.38: ключа `steps_skipped` в них ещё нет, число - в сообщении.
+_SKIPPED_V138: Final = re.compile(
+    r"линий на чертеже больше, чем блок обрабатывает: пропущено шагов (\d+), часть помещений"
+)
+
+
 class WallsRooms(_Engine):
     version: Literal[1]
     status: RoomsStatus
@@ -164,6 +171,13 @@ class WallsRooms(_Engine):
     def _unique_ids(self) -> WallsRooms:
         if len({item.id for item in self.items}) != len(self.items):
             raise ValueError("id помещений повторяются")
+        return self
+
+    @model_validator(mode="after")
+    def _steps_of_v138(self) -> WallsRooms:
+        if "steps_skipped" not in self.model_fields_set:
+            found = _SKIPPED_V138.search(self.message)
+            self.steps_skipped = None if found is None else int(found[1])
         return self
 
 
