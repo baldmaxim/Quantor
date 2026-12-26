@@ -1941,6 +1941,10 @@ if mode == "wrong_masks":
 if pathlib.Path(__file__).with_name("step_down").exists():
     print("x" * 500 + "MemoryError", file=sys.stderr)
     sys.exit(1)
+if pathlib.Path(__file__).with_name("nothing_read").exists():
+    # Мягкий отказ движка: код выхода нулевой, ни один лист не прочитан.
+    for page in data["pages"]:
+        page["diagnostics"]["plan_views"] = {"views": [], "failed": "ValueError"}
 path("--out").write_text(json.dumps(data),encoding="utf-8")
 """,
         encoding="utf-8",
@@ -1995,15 +1999,17 @@ path("--out").write_text(json.dumps(data),encoding="utf-8")
 
         result, pages, volumes = await build()
         # Повторный разбор со сбоем шага не заменяет прежнюю публикацию и её объём.
-        (tmp_path / "step_down").touch()
-        failed = await run(published[0])
-        assert failed.status is JobStatus.FAILED
-        assert not failed.payload["cad_result"].get("artifacts")
-        shown = await cad_monolith.published_masks(db_session, failed)
-        assert shown and str(shown.id) == published[0]
-        kept = await api.get(f"{base}/slab-estimate", params={"job_id": published[0]})
-        assert kept.status_code == 200, kept.text
-        assert kept.json()["sheet_volumes"] == volumes
+        for fault in ("step_down", *(["nothing_read"] if mode == "levels" else [])):
+            (tmp_path / fault).touch()
+            failed = await run(published[0])
+            (tmp_path / fault).unlink()
+            assert failed.status is JobStatus.FAILED
+            assert not failed.payload["cad_result"].get("artifacts")
+            shown = await cad_monolith.published_masks(db_session, failed)
+            assert shown and str(shown.id) == published[0]
+            kept = await api.get(f"{base}/slab-estimate", params={"job_id": published[0]})
+            assert kept.status_code == 200, kept.text
+            assert kept.json()["sheet_volumes"] == volumes
     assert sorted(pages) == result["processed_pages"] == [1, 2]
     assert [p["id"] for p in pages[1]["elements"]] == ["p1_w1", "p1_empty"]
     assert pages[1]["scale"]["mm_per_pt"] == 100

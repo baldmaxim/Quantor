@@ -1941,6 +1941,18 @@ async def execute_cad_monolith(
                         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Изменился список листов КР")
                     if levels_only and not await asyncio.to_thread(_same_masks, document, updated):
                         raise CadError(ErrorCode.CAD_ENGINE_FAILED, "Шаг отметок изменил маски КР")
+                    # Код выхода у движка нулевой и тогда, когда он не прочитал ни одного листа.
+                    plans = [p.diagnostics.plan_views for p in updated.pages]
+                    if (
+                        levels_only
+                        and job.payload.get("previous_job_id")
+                        and all(plan is None or plan.failed for plan in plans)
+                    ):
+                        raise CadError(
+                            ErrorCode.CAD_ENGINE_FAILED,
+                            "Отметки и толщины не прочитаны ни на одном листе: прежние контуры и "
+                            "объём сохранены",
+                        )
                 except CadError as error:
                     # Прежняя публикация остаётся вместе с её объёмом: разбор без отметок её
                     # не заменяет. Маски без объёма допустимы только у первого разбора тома.
