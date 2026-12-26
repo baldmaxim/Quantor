@@ -52,6 +52,8 @@ EXTEND_MM: Final = 300.0
 # Пропуск короче - выступ плиты без своей стены, а не забытый участок.
 WALL_GAP_MM: Final = 2000.0
 EDGE_GAP_MM: Final = 1000.0
+# «По проекту нет» проводят по контуру плиты: дальше - уже контур соседней плиты через шов.
+ABSENT_ASIDE_MM: Final = 500.0
 JOINT_ASIDE_MM: Final = 1000.0
 # Высоту общего куска стен смотрим через метр, но не чаще 32 раз на кусок.
 SAMPLE_MM: Final = 1000.0
@@ -229,6 +231,8 @@ def lost_beyond_joints(places: Sequence[Place], links: SheetLinks) -> Lost:
             other_at
             for other, other_at in places
             if other.kind == part.kind
+            # Стену не продолжает место, где её по проекту нет, - и наоборот.
+            and other.absent == part.absent
             and other_at.group == placed.group
             and other_at.sheet != placed.sheet
         ]
@@ -253,6 +257,9 @@ class Coverage:
 
     walls_gap_mm: float = 0.0
     edges_gap_mm: float = 0.0
+    # Части, закрывающие один кусок контура вместе с «по проекту нет», и длина таких кусков.
+    conflicts: dict[uuid.UUID, None] = field(default_factory=dict)
+    conflict_mm: float = 0.0
     unlinked: dict[uuid.UUID, None] = field(default_factory=dict)
 
 
@@ -277,31 +284,86 @@ def _contours(
     return result
 
 
+def _along(
+    contour: Placed, line: Placed, links: SheetLinks, aside: float, extend: float
+) -> list[Interval]:
+    """Куски контура, вдоль которых идёт линия, по возрастанию."""
+    if line.group != contour.group:
+        return []
+    pieces = shared_spans(
+        contour.track,
+        line.track,
+        aside_mm=aside,
+        extend_mm=extend,
+        slack=links.slack(contour.sheet, line.sheet),
+    )
+    return merged(piece.first for piece in pieces)
+
+
 def _gap(
     contours: Sequence[Placed],
     lines: Sequence[Placed],
+    absent: Sequence[Placed],
     links: SheetLinks,
     aside: float,
     least: float,
 ) -> float:
+    """Длина контура без линии. `absent` закрывает ровно свою длину уже найденного пропуска:
+    короткое «по проекту нет» не делает из длинного пропуска два незаметных."""
     total = 0.0
     for contour in contours:
-        covered: list[Interval] = []
-        for line in lines:
-            if line.group == contour.group:
-                pieces = shared_spans(
-                    contour.track,
-                    line.track,
-                    aside_mm=aside,
-                    extend_mm=EXTEND_MM,
-                    slack=links.slack(contour.sheet, line.sheet),
-                )
-                covered += [piece.first for piece in pieces]
-        whole = merged((span.start, span.end) for span in contour.track.spans)
-        total += sum(
-            end - start for start, end in gaps(whole, merged(covered)) if end - start > least
+        covered = merged(
+            piece for line in lines for piece in _along(contour, line, links, aside, EXTEND_MM)
         )
+        whole = merged((span.start, span.end) for span in contour.track.spans)
+        found = [gap for gap in gaps(whole, covered) if gap[1] - gap[0] > least]
+        if found and absent:
+            closed = merged(
+                piece
+                for line in absent
+                for piece in _along(contour, line, links, ABSENT_ASIDE_MM, 0.0)
+            )
+            found = [gap for gap in gaps(found, closed) if gap[1] - gap[0] > LINE_OVERLAP_MM]
+        total += sum(end - start for start, end in found)
     return total
+
+
+def _common(first: Sequence[Interval], second: Sequence[Interval]) -> list[Interval]:
+    pairs = [(max(a, c), min(b, d)) for a, b in first for c, d in second]
+    return merged((start, end) for start, end in pairs if end > start)
+
+
+def _conflicts(
+    contours: Sequence[Placed],
+    lines: Sequence[Place],
+    absent: Sequence[Place],
+    links: SheetLinks,
+    aside: float,
+    result: Coverage,
+) -> None:
+    """Контур закрыт и линией, и «по проекту нет». Допуски - те же, что у пропусков: стена может
+    отступать от контура дальше, чем два участка одного места. Совпавшие линии - `parts_overlap`."""
+    for contour in contours:
+        disputed: list[Interval] = []
+        for empty, empty_at in absent:
+            closed = _along(contour, empty_at, links, ABSENT_ASIDE_MM, 0.0)
+            shared = [
+                (part.id, placed, common)
+                for part, placed in lines
+                if closed
+                and (common := _common(closed, _along(contour, placed, links, aside, EXTEND_MM)))
+                and not same_line(empty_at, placed, links)
+            ]
+            for start, end in merged(piece for _, _, common in shared for piece in common):
+                near = [
+                    (part_id, placed)
+                    for part_id, placed, common in shared
+                    if _common([(start, end)], common)
+                ]
+                if end - start > max(_least_mm(empty_at, placed, links) for _, placed in near):
+                    disputed.append((start, end))
+                    result.conflicts |= dict.fromkeys([empty.id, *(item[0] for item in near)])
+        result.conflict_mm += sum(end - start for start, end in merged(disputed))
 
 
 def _unlinked(lines: Sequence[Place], targets: set[int], links: SheetLinks) -> list[uuid.UUID]:
@@ -319,9 +381,13 @@ def coverage(
     places: Sequence[Place], links: SheetLinks, scales: Mapping[SheetKey, SheetScale | None]
 ) -> Coverage:
     """`places` - части, которые не исключены. Часть без линии (нет масштаба, вся за стыком) ничего
-    не закрывает, но проверку остальных не отменяет."""
+    не закрывает, но проверку остальных не отменяет; «по проекту нет» закрывает только принятое."""
     result = Coverage()
-    drawn = [(part, placed) for part, placed in places if placed.track.spans]
+    drawn = [
+        (part, placed)
+        for part, placed in places
+        if placed.track.spans and (not part.absent or part.decision == "accepted")
+    ]
     walls = [item for item in drawn if item[0].kind == "wall"]
     yards = [item for item in drawn if item[0].kind == "yard_wall"]
     edges = [item for item in drawn if item[0].kind == "edge"]
@@ -329,14 +395,20 @@ def coverage(
     groups = {placed.group for placed in slabs}
     loose_walls = _unlinked(walls, groups, links)
     loose_edges = _unlinked(edges, groups, links)
-    loose_yards = _unlinked(yards, {placed.group for _, placed in walls}, links)
+    # Стене двора сверяться не с чем там, где стены под ней нет.
+    below = {placed.group for part, placed in walls if not part.absent}
+    loose_yards = _unlinked(yards, below, links)
     result.unlinked = dict.fromkeys([*loose_walls, *loose_edges, *loose_yards])
     contours = _contours(slabs, links, scales)
+    checks = ((walls, WALL_ASIDE_MM, WALL_GAP_MM), (edges, EDGE_ASIDE_MM, EDGE_GAP_MM))
+    found: list[float] = []
+    for places_of, aside, least in checks:
+        lines = [item for item in places_of if not item[0].absent]
+        absent = [item for item in places_of if item[0].absent]
+        _conflicts(contours, lines, absent, links, aside, result)
+        real_at, absent_at = [at for _, at in lines], [at for _, at in absent]
+        found.append(_gap(contours, real_at, absent_at, links, aside, least))
     # Несвязанный лист может закрывать пропуск: тогда сначала - связать листы.
-    if not loose_walls:
-        lines = [placed for _, placed in walls]
-        result.walls_gap_mm = _gap(contours, lines, links, WALL_ASIDE_MM, WALL_GAP_MM)
-    if not loose_edges:
-        lines = [placed for _, placed in edges]
-        result.edges_gap_mm = _gap(contours, lines, links, EDGE_ASIDE_MM, EDGE_GAP_MM)
+    result.walls_gap_mm = 0.0 if loose_walls else found[0]
+    result.edges_gap_mm = 0.0 if loose_edges else found[1]
     return result

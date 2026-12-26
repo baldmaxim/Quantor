@@ -23253,7 +23253,7 @@
         "type": "object"
       },
       "CadUndergroundKindRead": {
-        "description": "Итог вида: принятое, из него допущения; остальное в итог не входит.",
+        "description": "Итог вида: принятое, из него допущения; остальное в итог не входит.\n\nМеста, где по проекту ничего нет, не считаются ни в одной сумме: стен и краёв там нет.",
         "properties": {
           "accepted": {
             "anyOf": [
@@ -24137,10 +24137,12 @@
               "slab_missing",
               "walls_gap",
               "edges_gap",
+              "absent_conflict",
               "sheets_not_linked",
               "yard_wall_overlaps_wall",
               "roof_upstand",
-              "slope_overlaps_kept"
+              "slope_overlaps_kept",
+              "parts_absent"
             ],
             "title": "Code",
             "type": "string"
@@ -26880,7 +26882,8 @@
               "marks_unplaced",
               "expl_unplaced",
               "kitchen_zone_missing",
-              "upstand_undefined"
+              "upstand_undefined",
+              "engine_skipped"
             ],
             "title": "Code",
             "type": "string"
@@ -40651,6 +40654,12 @@
       "EdgeParams": {
         "additionalProperties": false,
         "properties": {
+          "absent": {
+            "default": false,
+            "description": "По проекту здесь ничего нет: только место на контуре, размеры не задаются",
+            "title": "Absent",
+            "type": "boolean"
+          },
           "height_mm": {
             "anyOf": [
               {
@@ -56678,6 +56687,12 @@
         "additionalProperties": false,
         "description": "Стена от верха фундаментной плиты: у фасада - до земли с заведением, в остальных местах - до\nзаданного верха (плита двора, въезд, полоса ковра).",
         "properties": {
+          "absent": {
+            "default": false,
+            "description": "По проекту здесь ничего нет: только место на контуре, размеры не задаются",
+            "title": "Absent",
+            "type": "boolean"
+          },
           "bottom_mm": {
             "anyOf": [
               {

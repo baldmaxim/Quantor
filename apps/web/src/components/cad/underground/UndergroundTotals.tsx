@@ -2,7 +2,7 @@ import type { FC } from 'react';
 
 import type { CadUndergroundSumRead } from '@quantor/api-client';
 
-import type { Ledger } from './types';
+import { isAbsent, type Ledger } from './types';
 import { formatSum, partsCount } from './underground-texts';
 
 interface ITotalsProps {
@@ -41,11 +41,13 @@ export const UndergroundTotals: FC<ITotalsProps> = ({ ledger: { totals, incomple
     ['В том числе допущение', totals.assumption],
     ['В том числе без состава', totals.no_template],
   ]);
-  const unmeasured = parts.filter(
+  // Где по проекту ничего нет, площади и не ждут: о таких местах - строка предупреждений.
+  const real = parts.filter((part) => !isAbsent(part));
+  const unmeasured = real.filter(
     (part) => part.area_m2 === null && part.decision !== 'excluded',
   ).length;
   // Площадь есть, но место занято дважды или сменился масштаб: причина - у самого участка.
-  const leftOut = parts.filter(
+  const leftOut = real.filter(
     (part) => part.area_m2 !== null && part.decision === 'accepted' && !part.counted,
   ).length;
   const outside = [

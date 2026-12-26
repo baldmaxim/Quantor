@@ -1,6 +1,6 @@
 /** Участки и стыки на листе: фигуры существующего слоя обмера и подписи точек. */
 
-import type { NormalizedPoint } from '@/lib/viewer/coordinates';
+import { toScreenPoint, type NormalizedPoint } from '@/lib/viewer/coordinates';
 import {
   drawMeasurements,
   measurementsTouch,
@@ -10,7 +10,16 @@ import {
 import type { NormalizedBounds } from '@/lib/viewer/spatial-index';
 import type { LayerPainter } from '@/lib/viewer/viewport-layer';
 
-import { sameSheet, type IDrawn, type Joint, type Part, type Point, type SheetRef } from './types';
+import {
+  isAbsent,
+  sameSheet,
+  type IDrawn,
+  type Joint,
+  type Part,
+  type Point,
+  type SheetRef,
+} from './types';
+import { ABSENT_LABELS } from './underground-texts';
 
 /** Обводка открытой формы: её вершины тянут мышью. */
 export const DRAFT_ID = 'draft';
@@ -43,7 +52,8 @@ export const sheetShapes = (
       id: part.id,
       geometryType: part.kind === 'slab' ? 'polygon' : 'polyline',
       points: toPoints(part.points),
-      colorKey: colorOf(part),
+      // Место, где по проекту ничего нет, рисует пунктиром свой слой; здесь его только выбирают.
+      colorKey: isAbsent(part) ? 'hidden' : colorOf(part),
     }));
   // Плита - первой: участки вдоль её контура лежат поверх.
   shapes.sort(
@@ -59,6 +69,33 @@ export const sheetShapes = (
     });
   }
   return shapes;
+};
+
+/** Места листа, где по проекту ничего нет: пунктир и подпись отличают их от стен и краёв. */
+export const absentShapes = (
+  parts: readonly Part[],
+  sheet: SheetRef | null,
+  editedId: string | null,
+): { readonly dashed: OverlayMeasurement[]; readonly labels: IPlanLabel[] } => {
+  const found = parts.filter(
+    (part) => isAbsent(part) && part.id !== editedId && sameSheet(part.sheet, sheet),
+  );
+  return {
+    dashed: found.map((part) => ({
+      id: part.id,
+      geometryType: 'polyline',
+      points: toPoints(part.points),
+      colorKey: colorOf(part),
+    })),
+    labels: found.flatMap((part): IPlanLabel[] => {
+      const [first, second] = part.points;
+      const text = ABSENT_LABELS[part.kind];
+      if (!first || !second || text === undefined || part.decision === 'excluded') return [];
+      // Середина отрезка: у концов стоят подписи соседних участков.
+      const middle: Point = [(first[0] + second[0]) / 2, (first[1] + second[1]) / 2];
+      return [{ key: `absent-${part.id}`, point: middle, text }];
+    }),
+  };
 };
 
 /** Стык на листе; у нового, ещё не сохранённого, сторон может не быть. */
@@ -108,29 +145,78 @@ export const boundsOf = (points: readonly NormalizedPoint[]): NormalizedBounds |
   };
 };
 
-/**
- * Те же фигуры слоем без выбора: пока ставят точки, щелчок по готовой фигуре обязан ставить точку,
- * а слой обмера в этом случае выбрал бы её.
- */
-export const backdropPainter = (
-  shapes: readonly OverlayMeasurement[],
-  colors: Readonly<Record<string, string>>,
-): LayerPainter => {
-  const state: MeasurementOverlayState = {
-    measurements: shapes,
+const DASH = [10, 8];
+/** Толще контура плиты: место лежит прямо на нём, и пунктир той же толщины с ним слился бы. */
+const DASH_WIDTH = 5;
+const VERTEX_RADIUS = 5;
+
+interface IPlanLayer {
+  /**
+   * Те же фигуры слоем без выбора: пока ставят точки, щелчок по готовой фигуре обязан ставить точку,
+   * а слой обмера в этом случае выбрал бы её. Точки не ставят - пусто.
+   */
+  readonly backdrop: readonly OverlayMeasurement[];
+  readonly dashed: readonly OverlayMeasurement[];
+  readonly activeId: string | null;
+  readonly colors: Readonly<Record<string, string>>;
+}
+
+/** Слой поверх обмера: фон обводки и пунктир мест, где по проекту ничего нет. */
+export const planPainter = ({ backdrop, dashed, activeId, colors }: IPlanLayer): LayerPainter => {
+  const stateOf = (measurements: readonly OverlayMeasurement[]): MeasurementOverlayState => ({
+    measurements,
     selectedId: null,
     hoveredId: null,
     draft: [],
     draftType: null,
     draftHover: null,
     dragOverride: null,
-  };
-  const style = { colors, fallbackColor: colors.draft ?? 'CanvasText' };
+  });
+  const fallbackColor = colors.draft ?? 'CanvasText';
+  const all = stateOf([...backdrop, ...dashed]);
   return {
     paint: (context, placement, ratio, area) => {
-      drawMeasurements(context, placement, state, style, ratio, area);
+      // Очищает холст или полосы, поэтому идёт первым и с пустым фоном.
+      drawMeasurements(
+        context,
+        placement,
+        stateOf(backdrop),
+        { colors, fallbackColor },
+        ratio,
+        area,
+      );
+      context.save();
+      if (area) {
+        context.beginPath();
+        for (const rect of area) context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.clip();
+      }
+      context.scale(ratio, ratio);
+      for (const line of dashed) {
+        const active = line.id === activeId;
+        const color = colors[line.colorKey] ?? fallbackColor;
+        const points = line.points.map((point) => toScreenPoint(point, placement));
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = active ? DASH_WIDTH + 1 : DASH_WIDTH;
+        context.setLineDash(DASH);
+        context.beginPath();
+        points.forEach(({ x, y }, index) => {
+          if (index === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        });
+        context.stroke();
+        if (!active) continue;
+        context.setLineDash([]);
+        for (const { x, y } of points) {
+          context.beginPath();
+          context.arc(x, y, VERTEX_RADIUS, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+      context.restore();
     },
-    touches: (placement, ratio, area) => measurementsTouch(placement, state, ratio, area),
+    touches: (placement, ratio, area) => measurementsTouch(placement, all, ratio, area),
   };
 };
 
@@ -146,10 +232,13 @@ const TOKENS = {
 /** Цвета из токенов листа: бумага светлая в обеих темах. */
 export const readPlanColors = (): Readonly<Record<string, string>> => {
   const style = typeof window === 'undefined' ? null : getComputedStyle(document.documentElement);
-  return Object.fromEntries(
-    Object.entries(TOKENS).map(([key, token]) => [
-      key,
-      style?.getPropertyValue(token).trim() || 'CanvasText',
-    ]),
-  );
+  return {
+    ...Object.fromEntries(
+      Object.entries(TOKENS).map(([key, token]) => [
+        key,
+        style?.getPropertyValue(token).trim() || 'CanvasText',
+      ]),
+    ),
+    hidden: 'transparent',
+  };
 };

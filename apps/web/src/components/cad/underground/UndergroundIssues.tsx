@@ -3,7 +3,7 @@
 import { useState, type FC } from 'react';
 
 import type { Part, Warning } from './types';
-import { isBlocking, warningText } from './underground-codes';
+import { isBlocking, warningHint, warningText } from './underground-codes';
 
 const SHOWN = 5;
 
@@ -16,10 +16,12 @@ interface IIssueProps {
 const Issue: FC<IIssueProps> = ({ warning, parts, onOpen }) => {
   const [all, setAll] = useState(false);
   const found = parts.filter((part) => warning.part_ids?.includes(part.id));
+  const hint = warningHint(warning);
   const shown = all ? found : found.slice(0, SHOWN);
   return (
     <li className="flex min-w-0 flex-col text-xs">
       <span>{warningText(warning)}</span>
+      {hint !== undefined && <span className="text-muted">{hint}</span>}
       {found.length > 0 && (
         <span className="flex min-w-0 flex-wrap items-center gap-x-[var(--s-4)]">
           {shown.map((part) => (

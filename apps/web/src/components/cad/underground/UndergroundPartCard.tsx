@@ -6,7 +6,7 @@ import { WetConfirm } from '@/components/cad/wet/WetConfirm';
 import { Button, cx } from '@/components/ui';
 import { formatNumber } from '@/lib/cad/view-format';
 
-import type { IPartActions, Part } from './types';
+import { isAbsent, type IPartActions, type Part } from './types';
 import { canAccept, reasonText } from './underground-codes';
 import {
   KIND_LABELS,
@@ -37,8 +37,14 @@ const heightText = (part: Part): string[] => {
 };
 
 /** Из чего сложилась площадь: только то, что сервер посчитал. */
-const detailText = (part: Part): string =>
-  [
+const detailText = (part: Part): string => {
+  if (isAbsent(part)) {
+    return [
+      `По проекту нет · длина ${part.length_m === null ? 'не определена' : formatLength(part.length_m)}`,
+      ...(part.cut_m ? [`за стыком листов ${formatLength(part.cut_m)}`] : []),
+    ].join(' · ');
+  }
+  return [
     ...(part.params.kind === 'wall' ? [LOCATION_LABELS[part.params.location]] : []),
     ...(part.params.kind === 'slope' && part.rows_m2.length > 0
       ? [`типоразмеров: ${part.rows_m2.length}`]
@@ -51,10 +57,17 @@ const detailText = (part: Part): string =>
     ...(part.cut_m2 ? [`за стыком листов ${formatArea(part.cut_m2)}`] : []),
     ...(part.cut_m ? [`за стыком листов ${formatLength(part.cut_m)}`] : []),
   ].join(' · ');
+};
 
 const decisionText = (part: Part): readonly [string, string] => {
   if (part.decision === 'excluded') return ['не считаем', 'text-muted'];
   if (part.decision === null) return ['не проверено', 'text-warning'];
+  // Площади у такого места нет, и в итог оно не входит по смыслу, а не из-за ошибки.
+  if (isAbsent(part)) {
+    return part.reasons.length === 0
+      ? ['принято', 'text-success']
+      : ['принято, но есть замечание', 'text-danger'];
+  }
   return part.counted
     ? ['принято', 'text-success']
     : ['принято, но в итог не вошло', 'text-danger'];
@@ -84,6 +97,7 @@ export const UndergroundPartCard: FC<IPartCardProps> = ({
 
   const { canWrite, pending, locked } = actions;
   const [status, statusClass] = decisionText(part);
+  const absent = isAbsent(part);
   const details = detailText(part);
   const acceptable = canAccept(part);
   const outdated = part.reasons.includes('calibration_changed');
@@ -102,15 +116,17 @@ export const UndergroundPartCard: FC<IPartCardProps> = ({
     >
       <div className="flex min-w-0 items-baseline justify-between gap-[var(--s-3)]">
         <span className="min-w-0 text-sm font-medium">{part.name}</span>
-        <strong
-          className={cx(
-            'shrink-0 text-sm',
-            part.area_m2 === null && 'font-medium text-warning',
-            part.decision === 'excluded' && 'font-normal text-muted line-through',
-          )}
-        >
-          {formatArea(part.area_m2)}
-        </strong>
+        {!absent && (
+          <strong
+            className={cx(
+              'shrink-0 text-sm',
+              part.area_m2 === null && 'font-medium text-warning',
+              part.decision === 'excluded' && 'font-normal text-muted line-through',
+            )}
+          >
+            {formatArea(part.area_m2)}
+          </strong>
+        )}
       </div>
       <p className="flex flex-wrap gap-x-[var(--s-3)]">
         <span className={cx('font-medium', statusClass)}>{status}</span>
@@ -141,7 +157,7 @@ export const UndergroundPartCard: FC<IPartCardProps> = ({
           </>
         )}
       </p>
-      {(part.template_name !== null || hasTemplates) && (
+      {!absent && (part.template_name !== null || hasTemplates) && (
         <p className={cx(part.template_name === null ? 'text-warning' : 'text-muted')}>
           {part.template_name === null ? 'Состав не выбран' : `Состав: ${part.template_name}`}
         </p>

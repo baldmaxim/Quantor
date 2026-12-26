@@ -17,7 +17,7 @@ import { Camera, type Viewport } from '@/lib/viewer/camera';
 import type { OverlayMeasurement } from '@/lib/viewer/measurement-overlay';
 
 import type { IPlanRequest, Point, SheetRef } from './types';
-import { backdropPainter, boundsOf, readPlanColors, type IPlanLabel } from './underground-shapes';
+import { boundsOf, planPainter, readPlanColors, type IPlanLabel } from './underground-shapes';
 import { UndergroundPlanLabels } from './UndergroundPlanLabels';
 import { ScaleLink } from './UndergroundSheet';
 import { usePlanTools } from './usePlanTools';
@@ -27,6 +27,8 @@ interface IPlanProps {
   readonly sheet: SheetRef | null;
   /** Участки, черновик и стыки этого листа. */
   readonly shapes: readonly OverlayMeasurement[];
+  /** Места, где по проекту ничего нет: есть и в `shapes`, там их выбирают. */
+  readonly dashed: readonly OverlayMeasurement[];
   readonly labels: readonly IPlanLabel[];
   readonly activeId: string | null;
   /** Подвести план к фигуре: выбрали в списке. Новый объект - новая просьба. */
@@ -67,6 +69,7 @@ export const UndergroundPlan: FC<IPlanProps> = ({
   projectId,
   sheet,
   shapes,
+  dashed,
   labels,
   activeId,
   focus,
@@ -118,9 +121,17 @@ export const UndergroundPlan: FC<IPlanProps> = ({
     return readPlanColors();
   }, [theme]);
   const drawing = request !== null;
-  const backdrop = useMemo(
-    () => (drawing ? backdropPainter(shapes, colors) : null),
-    [drawing, shapes, colors],
+  const overlay = useMemo(
+    () =>
+      drawing || dashed.length > 0
+        ? planPainter({
+            backdrop: drawing ? shapes : NO_SHAPES,
+            dashed,
+            activeId: drawing ? null : activeId,
+            colors,
+          })
+        : null,
+    [drawing, shapes, dashed, activeId, colors],
   );
 
   // Подвести к выбранному в списке, когда лист уже открыт: вписывание листа к этому времени сделано.
@@ -217,7 +228,7 @@ export const UndergroundPlan: FC<IPlanProps> = ({
           measurements={drawing ? NO_SHAPES : shapes}
           measurementColors={colors}
           tools={tools}
-          extraPainter={backdrop}
+          extraPainter={overlay}
           compact={compact}
           onError={setRenderError}
           onRendered={() => setRenderError(null)}
@@ -301,6 +312,13 @@ export const UndergroundPlan: FC<IPlanProps> = ({
               {text}
             </li>
           ))}
+          <li className="flex items-center gap-[var(--s-2)]">
+            <span
+              aria-hidden="true"
+              className="w-[18px] border-t-[3px] border-dashed border-current"
+            />
+            по проекту нет
+          </li>
         </ul>
       </div>
     </section>

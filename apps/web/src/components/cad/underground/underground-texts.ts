@@ -79,6 +79,18 @@ export const KIND_LABELS: Readonly<Record<PartKind, string>> = {
   deck_step: 'Уступ плиты двора',
 };
 
+/** Чем подтверждают «по проекту здесь нет»: и подсказка поля, и ошибка пустого. */
+export const ABSENT_SOURCE: Readonly<Partial<Record<PartKind, string>>> = {
+  wall: 'Лист или разрез, где видно, что стены нет',
+  edge: 'Лист или разрез, где видно, что края нет',
+};
+
+/** Подпись такого места на листе. */
+export const ABSENT_LABELS: Readonly<Partial<Record<PartKind, string>>> = {
+  wall: 'стены нет',
+  edge: 'края нет',
+};
+
 export const LOCATIONS: readonly WallLocation[] = ['facade', 'yard', 'ramp', 'roof_strip'];
 
 export const LOCATION_LABELS: Readonly<Record<WallLocation, string>> = {

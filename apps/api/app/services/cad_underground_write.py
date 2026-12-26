@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,7 @@ from app.contracts.cad_underground import (
     CadUndergroundSettingsWrite,
     CadUndergroundSheetRef,
 )
-from app.contracts.cad_underground_params import SlopeParams
+from app.contracts.cad_underground_params import PartParams, SlopeParams, is_absent
 from app.errors import DomainError, ErrorCode, not_found
 from app.models import (
     CadUndergroundObject,
@@ -102,6 +102,15 @@ def _check_shape(body: CadUndergroundPartWrite) -> None:
         raise _invalid("Участок нулевой длины")
 
 
+def _stored_params(params: PartParams) -> dict[str, Any]:
+    """Параметры для базы. `absent` пишется только когда он есть: прежняя версия портала лишних
+    ключей не принимает, и после отката не прочла бы ни одной стены."""
+    stored = params.model_dump(mode="json")
+    if not is_absent(params):
+        stored.pop("absent", None)
+    return stored
+
+
 async def _part(
     session: AsyncSession, project_id: uuid.UUID, part_id: uuid.UUID
 ) -> CadUndergroundPart:
@@ -140,7 +149,7 @@ async def save_part(
     row.kind = body.params.kind
     row.name = body.name
     row.points = [[x, y] for x, y in body.points]
-    row.params = body.params.model_dump(mode="json")
+    row.params = _stored_params(body.params)
     row.source_note = body.source_note
     row.assumption = body.assumption
     row.decision = body.decision

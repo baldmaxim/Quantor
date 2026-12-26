@@ -5,7 +5,15 @@
 
 import type { CadUndergroundPartWrite } from '@quantor/api-client';
 
-import type { IDrawn, Part, PartKind, PartParams, WallLocation } from './types';
+import {
+  canBeAbsent,
+  isAbsent,
+  type IDrawn,
+  type Part,
+  type PartKind,
+  type PartParams,
+  type WallLocation,
+} from './types';
 import {
   HEIGHT_MAX_MM,
   SIZE_MAX_MM,
@@ -19,7 +27,7 @@ import {
   parseNumber,
   sizeProblem,
 } from './underground-numbers';
-import { KIND_LABELS } from './underground-texts';
+import { ABSENT_SOURCE, KIND_LABELS } from './underground-texts';
 
 export const NAME_MAX = 200;
 export const SOURCE_MAX = 500;
@@ -62,6 +70,11 @@ export interface ISlopeDraft extends IRow {
 export interface IPartDraft {
   readonly name: string;
   readonly source: string;
+  /**
+   * «Здесь по проекту нет». Отметки, состав и «допущение» остаются в черновике, но не отправляются:
+   * отметку сняли - они на месте.
+   */
+  readonly absent: boolean;
   readonly assumption: boolean;
   readonly templateId: string | null;
   /** Высота уступа или края, ширина полки, мм. */
@@ -120,6 +133,7 @@ export const emptyDraft = (
 ): IPartDraft => ({
   name: `${KIND_LABELS[kind]} ${number}`,
   source: '',
+  absent: false,
   assumption: false,
   templateId,
   size: '',
@@ -168,12 +182,14 @@ const paramsDraft = (params: PartParams): Partial<IPartDraft> => {
         })),
       };
     case 'step':
-    case 'edge':
       return { size: numberField(params.height_mm) };
+    case 'edge':
+      return { absent: params.absent ?? false, size: numberField(params.height_mm) };
     case 'shelf':
       return { size: numberField(params.width_mm) };
     case 'wall':
       return {
+        absent: params.absent ?? false,
         location: params.location,
         bottom: elevationField(params.bottom_mm, false),
         ...withMarks('ground', marksOf(params.ground, true)),
@@ -311,10 +327,16 @@ const kindProblems = (kind: PartKind, draft: IPartDraft): Problem[] => {
   }
 };
 
+const absentHere = (kind: PartKind, draft: IPartDraft): boolean =>
+  draft.absent && canBeAbsent(kind);
+
 export const partProblems = (kind: PartKind, draft: IPartDraft): PartProblems => {
   const all: readonly Problem[] = [
     ['name', draft.name.trim() === '' ? 'Введите название' : undefined],
-    ...kindProblems(kind, draft),
+    // Скрытые поля не проверяются: исправить их было бы негде.
+    ...(absentHere(kind, draft)
+      ? [['source', draft.source.trim() === '' ? ABSENT_SOURCE[kind] : undefined] as const]
+      : kindProblems(kind, draft)),
   ];
   return Object.fromEntries(
     all.flatMap(([field, text]) => (text === undefined ? [] : [[field, text]])),
@@ -328,6 +350,8 @@ const marksBody = (marks: readonly IMarkDraft[]): Mark[] =>
   }));
 
 const paramsBody = (kind: PartKind, draft: IPartDraft): PartParams => {
+  if (draft.absent && kind === 'wall') return { kind, location: draft.location, absent: true };
+  if (draft.absent && kind === 'edge') return { kind, absent: true };
   switch (kind) {
     case 'slab':
       return { kind };
@@ -391,13 +415,15 @@ export const partBody = (
 ): Omit<CadUndergroundPartWrite, 'seen_sha256'> | null => {
   if (Object.keys(partProblems(kind, draft)).length > 0) return null;
   if (kind !== 'slope' && drawn === null) return null;
+  const absent = absentHere(kind, draft);
   return {
     name: draft.name.trim(),
     source_note: draft.source.trim(),
-    assumption: draft.assumption,
-    // Правка решения не снимает: число на экране сразу новое.
-    decision: current?.decision ?? null,
-    template_id: draft.templateId,
+    assumption: draft.assumption && !absent,
+    // Правка решения не снимает: число на экране сразу новое. «По проекту нет» - другое решение:
+    // поставили или сняли отметку - участок принимают заново.
+    decision: current && isAbsent(current) === absent ? current.decision : null,
+    template_id: absent ? null : draft.templateId,
     sheet: kind === 'slope' ? (current?.sheet ?? null) : (drawn?.sheet ?? null),
     points: kind === 'slope' ? [] : (drawn?.points ?? []).map(([x, y]) => [x, y]),
     params: paramsBody(kind, draft),

@@ -36,6 +36,7 @@ BASIS_LABELS: Final[Mapping[WaterproofingBasis, str]] = {
 # Почему мокрые помещения листа неполны; порядок - порядок предупреждений проекта.
 WARNING_TEXTS: Final[Mapping[WetWarningCode, str]] = {
     "rooms_not_computed": "не посчитаны, пересчитайте конструкции листов",
+    "engine_skipped": "посчитаны не полностью: движок пропустил часть проверок, сверьте с планом",
     "frame_missing": "кадр листа не подтверждён, решения не определены",
     "unreviewed": "не проверены и в объёмы не входят",
     "class_unknown": "вид помещения не определён",

@@ -109,6 +109,28 @@ describe('тексты', () => {
     ]);
   });
 
+  it.each([
+    ['room', 'в экспликации помещения нет'],
+    ['kitchen_zone', 'в подписи зоны нет площади'],
+  ] as const)('площадь сверить не с чем, %s: сказано, где её нет', (kind, where) => {
+    const room = wetRoom({ kind, status: 'check', reasons: ['area_unverified'] });
+    expect(needsCheck(room)).toBe(true);
+    expect(roomProblems(room, wetSheet({ rooms: [room] }))).toEqual([
+      `Площадь сверить не с чем: ${where}.`,
+    ]);
+  });
+
+  it('ни одной двери и пропущенные проверки движка - своими словами', () => {
+    const room = wetRoom({ status: 'check', reasons: ['no_opening'], openings: [] });
+    const sheet = wetSheet({ rooms: [room], warnings: [{ code: 'engine_skipped', room_ids: [] }] });
+    expect(roomProblems(room, sheet)).toEqual([
+      'Не найдено ни одной двери: проверьте, длина завода может быть завышена.',
+    ]);
+    expect(warningTexts(sheet)).toEqual([
+      'Чертёж слишком плотный: движок пропустил часть проверок, сверьте помещения с планом.',
+    ]);
+  });
+
   it('устаревшее решение: что изменилось, словами', () => {
     const previous = {
       decision: 'accepted',
