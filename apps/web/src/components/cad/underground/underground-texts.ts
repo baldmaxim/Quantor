@@ -10,9 +10,17 @@ import { formatNumber } from '@/lib/cad/view-format';
 import { extractCode, extractMessage } from '@/lib/errors';
 import { countOf } from '@/lib/format';
 
-import type { JointMode, PartKind, WallLocation } from './types';
+import type { Decision, JointMode, PartKind, WallLocation } from './types';
 
 export const NOT_DEFINED = 'не определено';
+
+const DECISIONS: Readonly<Record<Decision, string>> = {
+  accepted: 'принято',
+  excluded: 'не считаем',
+};
+
+export const decisionLabel = (decision: Decision | null): string =>
+  decision === null ? 'не проверено' : DECISIONS[decision];
 
 export interface ISection {
   readonly key: string;

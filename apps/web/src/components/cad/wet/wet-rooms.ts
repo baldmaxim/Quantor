@@ -6,6 +6,7 @@
 
 import type {
   CadWaterproofingTemplateRead,
+  CadWetExplRead,
   CadWetRoomDecisionWrite,
   CadWetRoomRead,
   CadWetUnplacedRead,
@@ -115,12 +116,15 @@ export const acceptBody = (
   template_id: templateId,
 });
 
-/** Марки без контура, из-за которых лист неполон: обвести или не считать. */
-export const openMarks = (items: readonly CadWetUnplacedRead[]): readonly CadWetUnplacedRead[] =>
+/** Марка без контура или помещение экспликации, которого на плане не нашли. */
+type Pending = Pick<CadWetUnplacedRead | CadWetExplRead, 'unresolved' | 'decision'>;
+
+/** Из-за чего лист неполон: обвести или не считать. */
+export const openItems = <T extends Pending>(items: readonly T[]): readonly T[] =>
   items.filter((item) => item.unresolved);
 
-/** Марки, которые человек решил не считать: их можно вернуть. */
-export const skippedMarks = (items: readonly CadWetUnplacedRead[]): readonly CadWetUnplacedRead[] =>
+/** Что человек решил не считать: это можно вернуть. */
+export const skippedItems = <T extends Pending>(items: readonly T[]): readonly T[] =>
   items.filter((item) => item.decision === 'excluded');
 
 /** Спорные марки без контура: в итог они не идут, поэтому обводить их не требуют. */
@@ -133,4 +137,11 @@ export const disputedMarks = (
       !item.unresolved &&
       item.covered_by === null &&
       item.decision === null,
+  );
+
+/** Спорные помещения экспликации, которых на плане не нашли: обводить их тоже не требуют. */
+export const disputedExpl = (items: readonly CadWetExplRead[]): readonly CadWetExplRead[] =>
+  items.filter(
+    (item) =>
+      item.room_class === 'disputed' && !item.unresolved && !item.covered && item.decision === null,
   );

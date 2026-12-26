@@ -8,7 +8,7 @@ ADR-0072: таблица `cad_waterproofing_templates` (одна мембран�
 завод, основание, классы помещений и владельцы) и `cad_wet_room_decisions` (точка, решение,
 класс, владелец, состав, площадь, длина завода, замечания и контур движка на момент решения; у
 ручного помещения - контур, отмеченные рёбра и закрытая им марка; у снятой марки без контура
-величин нет; состав удалён - у решения он снимается). Значений состава миграция не вносит,
+величин нет, у снятой строки экспликации без подписи на плане нет и точки; состав удалён - у решения он снимается). Значений состава миграция не вносит,
 количества не хранятся.
 
 Откат удаляет обе таблицы вместе с данными.
@@ -51,20 +51,25 @@ DECISION_CHECKS = {
     "view_non_negative": "view >= 0",
     "x_norm_range": "x_norm between 0 and 1",
     "y_norm_range": "y_norm between 0 and 1",
-    "source_known": "source in ('engine', 'manual', 'mark')",
-    "room_kind_known": "room_kind in ('room', 'kitchen_zone', 'manual', 'mark')",
+    "explication_has_no_point": (
+        "(source = 'explication') = (x_norm is null) and (source = 'explication') = (y_norm is null)"
+    ),
+    "source_known": "source in ('engine', 'manual', 'mark', 'explication')",
+    "room_kind_known": "room_kind in ('room', 'kitchen_zone', 'manual', 'mark', 'explication')",
     "source_matches_kind": (
         "(source = 'manual') = (room_kind = 'manual') and (source = 'mark') = (room_kind = 'mark')"
+        " and (source = 'explication') = (room_kind = 'explication')"
     ),
     "decision_known": "decision in ('accepted', 'excluded')",
     "manual_is_accepted": "source <> 'manual' or decision = 'accepted'",
-    "mark_is_excluded": "source <> 'mark' or decision = 'excluded'",
+    "mark_is_excluded": "source not in ('mark', 'explication') or decision = 'excluded'",
     "room_class_known": f"room_class in {ROOM_CLASSES}",
     "auto_class_known": f"auto_class in {ROOM_CLASSES}",
     "owner_known": f"owner in {OWNERS}",
     "auto_owner_known": f"auto_owner in {OWNERS}",
     "area_mm2_positive": "area_mm2 > 0",
-    "mark_has_no_area": "(source = 'mark') = (area_mm2 is null)",
+    "mark_has_no_area": "(source in ('mark', 'explication')) = (area_mm2 is null)",
+    "expl_area_is_explication": "expl_area_m2 is null or source = 'explication'",
     "upstand_length_non_negative": "upstand_length_mm >= 0",
     "accepted_is_defined": (
         "decision = 'excluded' or"
@@ -149,8 +154,8 @@ def upgrade() -> None:
         sa.Column("revision_id", sa.Uuid(), nullable=False),
         sa.Column("page_index", sa.Integer(), nullable=False),
         sa.Column("view", sa.Integer(), nullable=False),
-        sa.Column("x_norm", sa.Float(), nullable=False),
-        sa.Column("y_norm", sa.Float(), nullable=False),
+        sa.Column("x_norm", sa.Float(), nullable=True),
+        sa.Column("y_norm", sa.Float(), nullable=True),
         _code("source"),
         _code("room_kind"),
         _code("decision"),
@@ -163,6 +168,7 @@ def upgrade() -> None:
         sa.Column("area_mm2", sa.BigInteger(), nullable=True),
         sa.Column("upstand_length_mm", sa.BigInteger(), nullable=True),
         _json_list("reasons"),
+        sa.Column("expl_area_m2", sa.Float(), nullable=True),
         sa.Column("template_id", sa.Uuid(), nullable=True),
         sa.Column("contour", pg.JSONB(), nullable=True),
         sa.Column("edges", pg.JSONB(), nullable=True),

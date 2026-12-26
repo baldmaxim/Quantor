@@ -26,6 +26,7 @@ import { WetPanel } from './WetPanel';
 import type { IWorkspaceCadWet } from './types';
 import {
   WET_PARAMS,
+  wetExpl,
   wetManual,
   wetMark,
   wetRoom,
@@ -116,6 +117,30 @@ describe('мокрые помещения: показ', () => {
     expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
   });
 
+  it('сводка движка при посчитанных помещениях не показана', () => {
+    const message = 'помещений 54, проверить 12; марок без замкнутого контура: 2';
+    renderPanel({ data: wetSheet({ status: 'partial', message }) });
+    expect(screen.getByText('Помещения посчитаны не полностью')).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('расчёт без результата: причина движка и сервера показана', () => {
+    const empty = { rooms: [], totals: wetTotals({ accepted: null }) };
+    const { update } = renderPanel({
+      data: wetSheet({ ...empty, status: 'not_floor', message: 'на виде нет марок помещений' }),
+    });
+    expect(screen.getByText('на виде нет марок помещений')).toBeInTheDocument();
+    update({
+      data: wetSheet({
+        ...empty,
+        status: 'missing',
+        message: 'на виде нет стен: помещения не построены',
+        warnings: [{ code: 'rooms_not_computed', room_ids: [] }],
+      }),
+    });
+    expect(screen.getByText('на виде нет стен: помещения не построены')).toBeInTheDocument();
+  });
+
   it('ведомость не прочиталась: причина и повтор', () => {
     const { props } = renderPanel({ data: null, loadError: 'Сервер недоступен.' });
     expect(screen.getByRole('alert')).toHaveTextContent('Сервер недоступен.');
@@ -127,11 +152,20 @@ describe('мокрые помещения: показ', () => {
     mocks.canWrite.current = false;
     renderPanel({
       activeId: 'r1',
-      data: wetSheet({ unplaced: [wetMark()], lost_decisions: 2 }),
+      data: wetSheet({ unplaced: [wetMark()], expl_unplaced: [wetExpl()], lost_decisions: 2 }),
     });
     await templatesLoaded();
     expect(screen.queryByRole('combobox')).toBeNull();
-    for (const name of [/Принять/, /Исключить/, /Обвести/, /Удалить/, /Изменить/, /состав$/]) {
+    expect(screen.getByRole('listitem', { name: '1-2/3 · С/У' })).toBeInTheDocument();
+    for (const name of [
+      /Принять/,
+      /Исключить/,
+      /Обвести/,
+      /Не считать/,
+      /Удалить/,
+      /Изменить/,
+      /состав$/,
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(plain(screen.getByRole('listitem', { name: '101 · С/у' }))).toContain('двери 0,8 м');

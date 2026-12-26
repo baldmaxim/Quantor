@@ -62,6 +62,13 @@ def _nearest(marks: Sequence[WetMark], point: Point) -> WetMark | None:
     return best
 
 
+def decided_point(row: CadWetRoomDecision, frame: FinishFrame) -> Point | None:
+    """Место решения в мм вида; у строки экспликации без подписи на плане его нет."""
+    if row.x_norm is None or row.y_norm is None:
+        return None
+    return norm_to_mm(NormalizedPoint(row.x_norm, row.y_norm), frame)
+
+
 def skipped_mark(
     row: CadWetRoomDecision, marks: Sequence[WetMark], frame: FinishFrame
 ) -> WetMark | None:
@@ -71,7 +78,8 @@ def skipped_mark(
         for mark in marks
         if mark.source.mark[:TEXT_MAX] == row.mark and mark.room_class == row.auto_class
     ]
-    return _nearest(same, norm_to_mm(NormalizedPoint(row.x_norm, row.y_norm), frame))
+    point = decided_point(row, frame)
+    return None if point is None else _nearest(same, point)
 
 
 def linked_mark(

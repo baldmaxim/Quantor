@@ -32,11 +32,14 @@ from tests.cad_waterproofing_support import (
     SHOP,
     block,
     decision,
+    expl,
     manual,
     room,
     sheet_of,
+    skip_expl,
     template,
 )
+from tests.test_cad_volumes import compute_volumes, volumes_stale
 from tests.test_cad_vor_api import _upload, walls_tools  # noqa: F401
 from tests.test_cad_vor_import import workbook_bytes
 
@@ -137,6 +140,7 @@ def test_only_counted_rooms_enter_and_the_rest_only_marks_incomplete() -> None:
         "marks_unplaced": sheet_of(
             block(marks_unplaced=[{"name": "С/У", "mark_mm": [0, 0], "reason": "open"}])
         ),
+        "expl_unplaced": sheet_of(block(expl_unplaced=[expl("т-0", "С/У")])),
     }
     for code, sheet in troubles.items():
         (obj,) = wet_service.build_wet_objects([good, on(sheet, "План 2")], [REQUIRED])
@@ -203,6 +207,9 @@ def test_projects_without_waterproofing_stay_silent() -> None:
     assert wet_service.in_project(found, []) == []
     decided = [*found, on(bath_sheet())]
     assert wet_service.in_project(decided, []) == decided
+    lost = expl("т-0", "С/У")
+    skipped = [on(sheet_of(block(expl_unplaced=[lost]), [skip_expl(lost)]))]
+    assert wet_service.in_project(skipped, []) == skipped
     assert wet_service.wet_unavailable([], []) == []
     assert wet_service.wet_warnings([]) == []
 
@@ -214,6 +221,7 @@ def test_absent_rows_have_a_reason() -> None:
         return row.reason
 
     assert "не приняты" in reason(sheet_of(block(BATH)))
+    assert "не приняты" in reason(sheet_of(block(expl_unplaced=[expl("т-0", "С/У")])))
     assert "не на всех листах" in reason(sheet_of(block()), sheet_of(None))
     assert reason(sheet_of(block())) == "мокрых помещений на листах нет"
     ready = wet_service.build_wet_objects([on(bath_sheet())], [REQUIRED])
@@ -442,3 +450,11 @@ async def test_decision_and_template_make_volumes_stale(wet: Wet) -> None:  # no
     assert not await stale_after(moment)
     assert (await wet.decide(accept("r001", state))).status_code == 200
     assert await stale_after(moment)
+
+
+async def test_removed_decision_makes_volumes_stale(wet: Wet) -> None:  # noqa: F811
+    assert (await wet.decide(accept("r001", await wet.template()))).status_code == 200
+    url = await compute_volumes(wet.api, wet.session, wet.storage, wet.settings, wet.project_id)
+    assert await volumes_stale(wet.api, wet.session, url) == (False, False)
+    assert (await wet.delete("r001")).status_code == 200
+    assert await volumes_stale(wet.api, wet.session, url) == (True, False)

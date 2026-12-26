@@ -18,6 +18,7 @@ import {
   type CadWetSheetRead,
 } from '@quantor/api-client';
 import {
+  hashKey,
   useMutation,
   useQuery,
   useQueryClient,
@@ -41,13 +42,13 @@ import type { ICadViewParams } from './view-queries';
 
 export const wetKeys = {
   project: (projectId: string) => ['cad-wet', projectId] as const,
+  /** Все листы ревизии. */
+  revision: (projectId: string, revisionId: string) =>
+    ['cad-wet', projectId, 'view', revisionId] as const,
   templates: (projectId: string) => ['cad-wet', projectId, 'templates'] as const,
   view: (params: ICadViewParams) =>
     [
-      'cad-wet',
-      params.projectId,
-      'view',
-      params.revisionId,
+      ...wetKeys.revision(params.projectId, params.revisionId),
       params.jobId,
       params.pageIndex,
       params.view,
@@ -125,6 +126,16 @@ export interface IWetWrite {
   readonly params: ICadViewParams;
 }
 
+/** У других видов страницы сменилось «это место уже принято»; сам вид записан из ответа. */
+const invalidateOtherViews = (client: QueryClient, params: ICadViewParams): Promise<void> => {
+  const own = hashKey(wetKeys.view(params));
+  return client.invalidateQueries({
+    queryKey: wetKeys.revision(params.projectId, params.revisionId),
+    predicate: ({ queryKey, queryHash }) =>
+      queryKey.at(-2) === params.pageIndex && queryHash !== own,
+  });
+};
+
 const useSheetMutation = <TVariables extends IWetWrite>(
   request: (variables: TVariables) => Promise<CadWetSheetRead>,
 ): UseMutationResult<CadWetSheetRead, unknown, TVariables> => {
@@ -135,6 +146,7 @@ const useSheetMutation = <TVariables extends IWetWrite>(
       // Идущее чтение начато до записи и вернуло бы старую ведомость.
       await client.cancelQueries({ queryKey: wetKeys.view(params) });
       client.setQueryData<CadWetSheetRead>(wetKeys.view(params), sheet);
+      void invalidateOtherViews(client, params);
       void client.invalidateQueries({ queryKey: vorFillKey(params.projectId) });
     },
     // Расчёт, помещение или состав могли измениться: список на экране перечитывается.

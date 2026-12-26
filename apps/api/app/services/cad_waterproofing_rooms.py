@@ -26,10 +26,10 @@ from app.contracts.cad_waterproofing import (
 from app.models import CadWetRoomDecision
 from app.services import cad_waterproofing_geometry as geometry
 from app.services.cad_finishes import FinishFrame
-from app.services.cad_roof_geometry import Point, Ring, norm_to_mm, point_in_area
-from app.services.cad_waterproofing_marks import WetMark, skipped_mark
+from app.services.cad_roof_geometry import Point, Ring, point_in_area
+from app.services.cad_waterproofing_expl import EXPL_SOURCE, WetExplRow, match_expl
+from app.services.cad_waterproofing_marks import WetMark, decided_point, skipped_mark
 from app.services.cad_wet_rooms import classify, guess_owner, section_names
-from app.services.geometry.transform import NormalizedPoint
 
 RoomKind = Literal["room", "kitchen_zone", "manual"]
 
@@ -209,21 +209,29 @@ class DecisionMatch:
     by_room: dict[str, list[CadWetRoomDecision]]
     # Снятые марки: id марки - решения.
     by_mark: dict[str, list[CadWetRoomDecision]]
-    # Решения по граням и маркам, которым на листе больше ничего не соответствует.
+    # Снятые строки экспликации: id строки - решение.
+    by_expl: dict[str, CadWetRoomDecision]
+    # Решения по граням, маркам и строкам, которым на листе больше ничего не соответствует.
     lost: list[CadWetRoomDecision]
 
 
 def match_decisions(
     rooms: Sequence[WetRoom],
     marks: Sequence[WetMark],
+    expl: Sequence[WetExplRow],
     frame: FinishFrame | None,
     decisions: Sequence[CadWetRoomDecision],
 ) -> DecisionMatch:
-    """Решения по граням ищутся по точке, ручные - это само помещение. Без кадра - все потеряны."""
+    """Решения по граням ищутся по точке, ручные - это само помещение. Без кадра - все потеряны.
+
+    Строке экспликации кадр не нужен: места на листе у неё нет.
+    """
     by_room: dict[str, list[CadWetRoomDecision]] = {}
     by_mark: dict[str, list[CadWetRoomDecision]] = {}
-    lost: list[CadWetRoomDecision] = []
+    by_expl, lost = match_expl(expl, [row for row in decisions if row.source == EXPL_SOURCE])
     for row in decisions:
+        if row.source == EXPL_SOURCE:
+            continue
         if row.source == "manual":
             by_room[manual_id(row.id)] = [row]
             continue
@@ -234,18 +242,13 @@ def match_decisions(
             else:
                 by_mark.setdefault(mark.id, []).append(row)
             continue
-        room = (
-            None
-            if frame is None
-            else room_at(
-                rooms, row.room_kind, norm_to_mm(NormalizedPoint(row.x_norm, row.y_norm), frame)
-            )
-        )
+        point = None if frame is None else decided_point(row, frame)
+        room = None if point is None else room_at(rooms, row.room_kind, point)
         if room is None:
             lost.append(row)
         else:
             by_room.setdefault(room.id, []).append(row)
-    return DecisionMatch(by_room, by_mark, lost)
+    return DecisionMatch(by_room, by_mark, by_expl, lost)
 
 
 def doubts(room: WetRoom) -> list[str]:

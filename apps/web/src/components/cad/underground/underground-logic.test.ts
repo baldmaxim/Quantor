@@ -135,6 +135,13 @@ describe('причины и предупреждения', () => {
     }
   });
 
+  it('несвязанные листы: почему участок не в итоге и что сделать', () => {
+    const text = reasonText('sheets_not_joined', part, []);
+    for (const piece of ['не в итоге', 'дважды', 'стык', 'масштаб', 'разные места']) {
+      expect(text).toContain(piece);
+    }
+  });
+
   it('наложение называет соседа по имени', () => {
     const other = undergroundPart({ id: 'slab-2', name: 'Плита 2' });
     expect(reasonText('parts_overlap', { ...part, overlaps_with: ['slab-2'] }, [other])).toContain(

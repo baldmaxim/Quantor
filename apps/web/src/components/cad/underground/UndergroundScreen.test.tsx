@@ -26,6 +26,7 @@ vi.mock('@/lib/session', () => ({ useHasPermission: () => mocks.canWrite.current
 vi.mock('@/lib/use-compact', () => ({ useCompact: () => mocks.compact.current }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.search.current),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/lib/queries', async (importOriginal) => ({
   ...(await importOriginal<object>()),

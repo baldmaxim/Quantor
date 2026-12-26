@@ -90,7 +90,7 @@ async def stored_wet_sheet(
         other_views=[
             row
             for row in page_decisions
-            if row.view != key.view and row.view in views and row.decision == "accepted"
+            if row.view != key.view and row.view in views and row.source in ("engine", "manual")
         ],
         floor_plan=rooms_service.is_floor_plan(document),
     )

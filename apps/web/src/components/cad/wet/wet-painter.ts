@@ -18,7 +18,7 @@ import type { NormalizedBounds } from '@/lib/viewer/spatial-index';
 import type { LayerPainter } from '@/lib/viewer/viewport-layer';
 
 import type { IWetContour } from './types';
-import { needsCheck, openMarks } from './wet-rooms';
+import { needsCheck, openItems } from './wet-rooms';
 
 type Mm = readonly [number, number];
 type Segment = readonly [NormalizedPoint, NormalizedPoint];
@@ -123,7 +123,7 @@ export const buildWetShapes = (
       },
     ];
   });
-  const marks = openMarks(unplaced).map((item) => ({
+  const marks = openItems(unplaced).map((item) => ({
     id: item.id,
     at: pointOf(item.mark_mm),
   }));

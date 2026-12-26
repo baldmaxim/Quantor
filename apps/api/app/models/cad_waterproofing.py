@@ -91,12 +91,14 @@ class CadWetRoomDecision(TimestampMixin, Base):
     )
     page_index: Mapped[int] = mapped_column(Integer, nullable=False)
     view: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Точка внутри помещения: [0, 1] от левого верхнего угла страницы.
-    x_norm: Mapped[float] = mapped_column(Float, nullable=False)
-    y_norm: Mapped[float] = mapped_column(Float, nullable=False)
+    # Точка внутри помещения: [0, 1] от левого верхнего угла страницы. Нет её только у строки
+    # экспликации, не подписанной на плане.
+    x_norm: Mapped[float | None] = mapped_column(Float)
+    y_norm: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(CODE_MAX), nullable=False)
     # Кухонная зона лежит внутри комнаты: решение ищет помещение только своего вида. `mark` - марка
-    # без контура, снятая человеком: величин у неё нет.
+    # без контура, `explication` - строка экспликации без подписи на плане; обе сняты человеком,
+    # величин у них нет.
     room_kind: Mapped[str] = mapped_column(String(CODE_MAX), nullable=False)
     decision: Mapped[str] = mapped_column(String(CODE_MAX), nullable=False)
     mark: Mapped[str] = mapped_column(String(TEXT_MAX), nullable=False)
@@ -114,6 +116,9 @@ class CadWetRoomDecision(TimestampMixin, Base):
     reasons: Mapped[list[str]] = mapped_column(
         pg.JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    # Только у строки экспликации: по площади различаются строки с одним номером и названием.
+    # Величина не измерена и в расчёт не идёт.
+    expl_area_m2: Mapped[float | None] = mapped_column(Float)
     template_id: Mapped[uuid.UUID | None] = mapped_column(
         pg.UUID(as_uuid=True),
         # Имя задано: по соглашению вышло бы длиннее 63 знаков.
@@ -141,24 +146,41 @@ class CadWetRoomDecision(TimestampMixin, Base):
         CheckConstraint("view >= 0", name="view_non_negative"),
         CheckConstraint("x_norm between 0 and 1", name="x_norm_range"),
         CheckConstraint("y_norm between 0 and 1", name="y_norm_range"),
-        CheckConstraint("source in ('engine', 'manual', 'mark')", name="source_known"),
         CheckConstraint(
-            "room_kind in ('room', 'kitchen_zone', 'manual', 'mark')", name="room_kind_known"
+            "(source = 'explication') = (x_norm is null)"
+            " and (source = 'explication') = (y_norm is null)",
+            name="explication_has_no_point",
+        ),
+        CheckConstraint(
+            "source in ('engine', 'manual', 'mark', 'explication')", name="source_known"
+        ),
+        CheckConstraint(
+            "room_kind in ('room', 'kitchen_zone', 'manual', 'mark', 'explication')",
+            name="room_kind_known",
         ),
         CheckConstraint(
             "(source = 'manual') = (room_kind = 'manual')"
-            " and (source = 'mark') = (room_kind = 'mark')",
+            " and (source = 'mark') = (room_kind = 'mark')"
+            " and (source = 'explication') = (room_kind = 'explication')",
             name="source_matches_kind",
         ),
         CheckConstraint("decision in ('accepted', 'excluded')", name="decision_known"),
         CheckConstraint("source <> 'manual' or decision = 'accepted'", name="manual_is_accepted"),
-        CheckConstraint("source <> 'mark' or decision = 'excluded'", name="mark_is_excluded"),
+        CheckConstraint(
+            "source not in ('mark', 'explication') or decision = 'excluded'",
+            name="mark_is_excluded",
+        ),
         CheckConstraint(f"room_class in {ROOM_CLASSES_SQL}", name="room_class_known"),
         CheckConstraint(f"auto_class in {ROOM_CLASSES_SQL}", name="auto_class_known"),
         CheckConstraint(f"owner in {OWNERS_SQL}", name="owner_known"),
         CheckConstraint(f"auto_owner in {OWNERS_SQL}", name="auto_owner_known"),
         CheckConstraint("area_mm2 > 0", name="area_mm2_positive"),
-        CheckConstraint("(source = 'mark') = (area_mm2 is null)", name="mark_has_no_area"),
+        CheckConstraint(
+            "(source in ('mark', 'explication')) = (area_mm2 is null)", name="mark_has_no_area"
+        ),
+        CheckConstraint(
+            "expl_area_m2 is null or source = 'explication'", name="expl_area_is_explication"
+        ),
         CheckConstraint("upstand_length_mm >= 0", name="upstand_length_non_negative"),
         CheckConstraint(
             "decision = 'excluded' or"
