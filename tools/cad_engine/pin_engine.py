@@ -138,6 +138,12 @@ def _supports(path: Path, capability: str) -> bool:
     return supported
 
 
+def _zones_take_cad_checks(package: Path) -> bool:
+    """Разметка зон этого checkout принимает `--cad-checks`."""
+    cli = package / "zones_cli.py"
+    return cli.is_file() and '"--cad-checks"' in cli.read_text(encoding="utf-8")
+
+
 def generators_section(engine: Path, current: dict[str, Any]) -> dict[str, Any]:
     """Раздел `generators` по checkout; порядок ключей сохраняется от прежнего раздела."""
     root_rel = str(current.get("path", GENERATORS_PATH))
@@ -162,6 +168,8 @@ def generators_section(engine: Path, current: dict[str, Any]) -> dict[str, Any]:
             entry["supports_axes_only"] = True
             if _supports(version_path, "SUPPORTS_PLAN_REGIONS"):
                 entry["supports_plan_regions"] = True
+        if name == "cad_mep" and _zones_take_cad_checks(version_path.parent):
+            entry["supports_cad_checks"] = True
         if name == "cad_walls" or "floor3d_dxf_version" in old:
             entry["floor3d_dxf_version"] = read_version(
                 root / "cad_walls" / "cad_walls" / FLOOR3D_RELPATH

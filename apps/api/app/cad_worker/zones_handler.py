@@ -235,6 +235,7 @@ def _argv(
     params: Path,
     out: Path,
     page_index: int,
+    cad_checks: bool,
 ) -> list[str]:
     python, runner = settings.cad_engine_python.strip(), auto.runner_path(settings)
     if not python or runner is None or not (Path(python).is_file() and runner.is_file()):
@@ -258,7 +259,8 @@ def _argv(
         "--out",
         str(out),
     ]
-    if CAD_CHECKS_JSON in parent_files:
+    # Генератор без признака в пине отвергнет незнакомый ключ, поэтому ему он не передаётся.
+    if cad_checks and CAD_CHECKS_JSON in parent_files:
         argv += ["--cad-checks", str(parent_files[CAD_CHECKS_JSON])]
     return argv
 
@@ -509,6 +511,7 @@ async def execute_cad_zones(
                 params=params_file,
                 out=zones_file,
                 page_index=source.page_index,
+                cad_checks=params.supports_cad_checks,
             ),
             limit_seconds=float(settings.cad_total_timeout_seconds),
             poll_interval=settings.worker_heartbeat_interval_seconds,

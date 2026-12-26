@@ -124,6 +124,11 @@ def test_axes_only_pin_follows_monolith_checkout(tmp_path: Path, legacy: str) ->
         version + "SUPPORTS_AXES_ONLY = True\nSUPPORTS_PLAN_REGIONS = True\n", "utf-8"
     )
     assert tool.generators_section(tmp_path, {})["cad_monolith"]["supports_plan_regions"] is True
+    assert "supports_cad_checks" not in pins["cad_mep"]
+    zones_cli = root / "cad_mep" / "cad_mep" / "zones_cli.py"
+    zones_cli.write_text('p.add_argument("--cad-checks")\n', "utf-8")
+    assert tool.generators_section(tmp_path, {})["cad_mep"]["supports_cad_checks"] is True
+    zones_cli.unlink()
     for name in tool.GENERATOR_NAMES:
         if name != "cad_monolith":
             assert "supports_axes_only" not in pins[name]
