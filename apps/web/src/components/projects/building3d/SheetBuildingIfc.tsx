@@ -127,7 +127,9 @@ const VolumeExport: FC<IVolumeExportProps> = ({ projectId, source, frame, gridRe
             Файл от {formatWhen(file.created_at)}, том {file.report.filename}
           </p>
           {file.report.masks_job_id !== source.jobId && (
-            <p className="text-warning">Контуры обновились после выгрузки, подготовьте файл заново</p>
+            <p className="text-warning">
+              Контуры обновились после выгрузки, подготовьте файл заново
+            </p>
           )}
           {gridChanged && (
             <p className="text-warning">

@@ -649,6 +649,14 @@ describe('рабочая область: строка листа, решение
     expect(screen.getByRole('dialog', { name: 'Обработка листа' })).toBeInTheDocument();
   });
 
+  it('телефон: непосчитанный лист объясняет, почему кнопки расчёта нет', () => {
+    stubWidth(true);
+    mocks.approval = null;
+    mount();
+    expect(screen.queryByRole('button', { name: 'Посчитать лист' })).toBeNull();
+    expect(screen.getByText('Расчёт листа запускают на широком экране')).toBeInTheDocument();
+  });
+
   it('план не построен: на листе с ошибкой только «Что случилось»', () => {
     mocks.approval = null;
     mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'failed' }));

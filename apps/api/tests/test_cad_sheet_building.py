@@ -305,7 +305,8 @@ def test_height_note_stays_on_the_last_floor_of_equal_ones() -> None:
     lower, upper = (model.verticals_m[f.verticals or ""][0] for f in model.floors)
     assert lower.height_mm == upper.height_mm == 3400
     assert lower.counted_share == upper.counted_share == 0.5
-    assert lower.height_note is None and "Над вертикалью нет плиты" in (upper.height_note or "")
+    assert lower.height_note is None
+    assert "Над стеной или колонной нет плиты" in (upper.height_note or "")
     assert [len(f.vertical_gaps) for f in model.floors] == [0, 1]
 
 

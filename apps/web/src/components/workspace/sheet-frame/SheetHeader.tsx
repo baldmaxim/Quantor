@@ -71,7 +71,16 @@ export const SheetHeader: FC<ISheetHeaderProps> = ({
     <>
       {phone ? (
         <div className="border-b border-border bg-surface">
-          <SheetPhoneHeader projectId={project.id} heading={row.heading} menu={sheetMenu} />
+          <SheetPhoneHeader
+            projectId={project.id}
+            // Переключатель вида - в меню, поэтому открытый вид назван в строке листа.
+            heading={
+              row.views
+                ? { ...row.heading, place: `Вид ${row.views.value}, ${row.heading.place}` }
+                : row.heading
+            }
+            menu={sheetMenu}
+          />
         </div>
       ) : (
         <>

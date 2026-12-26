@@ -130,6 +130,9 @@ export const useSheetDecision = ({
     ...(shown && canCompute && volumeOnly && group === 'rest'
       ? [{ tone: 'note' as const, text: VOLUME_ONLY_HINT }]
       : []),
+    ...(shown && canApprove && !canCompute && !volumeOnly && group === 'rest'
+      ? [{ tone: 'note' as const, text: 'Расчёт листа запускают на широком экране' }]
+      : []),
     // Причина загрузки мелькнула бы строкой на каждом листе: кнопка в это время просто ждёт.
     ...(deciding && action.blocked !== null && !maskLoading
       ? [{ tone: 'note' as const, text: action.blocked }]

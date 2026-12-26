@@ -1,6 +1,6 @@
 import type { CadMaskIfcRead, CadMaskIfcReport } from '@quantor/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -93,6 +93,7 @@ const volume = (id: string, frames: readonly SheetFrame[]): ISheetVolume => ({
   viewsSeated: frames.length,
   slabsM3: 0,
   verticalsM3: 0,
+  split: null,
   gapM3: 0,
   storeys: frames.map((frame, index) => ({
     key: `${id}:${index}`,
@@ -344,7 +345,8 @@ describe('IFC черновика в панели «Скачать модель»
     building();
     toggle();
     // Модель тома в этом тесте не приходит: панель получает её от той же загрузки, что и сцена.
-    expect(await screen.findByRole('button', { name: 'Подготовить IFC' })).toBeDisabled();
+    const draft = within(await screen.findByRole('region', { name: 'Черновик в IFC' }));
+    expect(draft.getByRole('button', { name: 'Подготовить IFC' })).toBeDisabled();
     expect(screen.getByText(/Собираем модель тома/)).toBeInTheDocument();
   });
 

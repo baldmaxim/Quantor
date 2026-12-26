@@ -340,7 +340,7 @@ export const WorkspaceCadPipeline: FC<IWorkspaceCadPipelineProps> = ({
       <p className="text-xs text-muted">{HINT}</p>
       {(canOpen('style') || canOpen('jobs')) && (
         <details className="border-t border-border pt-[var(--s-3)] text-xs">
-          <summary className="min-h-8 cursor-pointer content-center font-medium text-muted">
+          <summary className="min-h-8 cursor-pointer max-lg:min-h-[44px] content-center font-medium text-muted">
             Инструменты документа
           </summary>
           <div className="flex flex-wrap gap-[var(--s-3)] pt-[var(--s-2)]">

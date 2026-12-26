@@ -201,7 +201,7 @@ def test_partly_counted_vertical_is_marked_in_the_file() -> None:
     assert [s.props["Доля сечения в объёме тома"] for s in (lower, upper)] == [share, share]
     assert "Высота" not in lower.props
     note = str(upper.props["Высота"])
-    assert "поставлена по меньшей" in note and "Над вертикалью нет плиты" in note
+    assert "поставлена по меньшей" in note and "Над стеной или колонной нет плиты" in note
     out = io.BytesIO()
     _write(plan, out)
     assert out.getvalue().count(step_text(share).encode()) == 2

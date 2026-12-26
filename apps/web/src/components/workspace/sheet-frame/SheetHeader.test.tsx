@@ -82,3 +82,8 @@ it('широкий экран: переключатель в строке, в м
   expect(screen.getByRole('button', { name: 'Вид 2' })).toBeInTheDocument();
   expect(screen.queryByRole('menuitemradio')).toBeNull();
 });
+
+it('телефон: при нескольких видах строка листа называет открытый', () => {
+  mount({ items: [1, 2], value: 2, onChange: vi.fn() });
+  expect(screen.getByText('Вид 2, АР1.1, лист 18')).toBeInTheDocument();
+});
