@@ -6,7 +6,7 @@
  * остаётся про раскладку.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { prefersReducedMotion } from './motion';
 
@@ -214,7 +214,9 @@ export const useEscape = (active: boolean, onEscape: () => void): void => {
     [onEscape],
   );
 
-  useEffect(() => {
+  // Не `useEffect`: его React откладывает до конца перехода страницы, и уже видимое окно Escape не
+  // слышит.
+  useLayoutEffect(() => {
     if (!active) return;
 
     document.addEventListener('keydown', handler, true);
