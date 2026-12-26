@@ -132,10 +132,8 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
   );
   const shownGroups = isAll ? groups : groups.filter((group) => group.key === groupKey);
   const hasLost = isAll && groups.some((group) => group.placement === 'none');
-  const unverified = floors.some((floor) => {
-    const place = placeOf(places, floor);
-    return place !== null && place.state !== 'done';
-  });
+  // Состояние листа неизвестно - значит, принятым его не называем.
+  const unverified = floors.some((floor) => placeOf(places, floor)?.state !== 'done');
   const canvasReady = hasKnown && canvasError === null;
 
   // `null` - выбор снят (повторный щелчок по этажу, щелчок в пустоту).

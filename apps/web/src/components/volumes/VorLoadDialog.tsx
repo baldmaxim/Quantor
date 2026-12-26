@@ -108,7 +108,7 @@ export const VorLoadDialog: FC<IVorLoadDialogProps> = ({
       }
     >
       {state.stage === 'done' ? (
-        <VorLoadResult document={state.document} />
+        <VorLoadResult document={state.document} previousKept={state.previousKept} />
       ) : (
         <>
           {document !== undefined && (

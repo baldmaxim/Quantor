@@ -265,6 +265,7 @@ def _gaps(sheets: Sequence[vor_fill.SheetObjects]) -> dict[VolumeKind, list[Proj
                         revision_id=source.revision_id,
                         page_index=source.page_index,
                         view=source.view,
+                        job_id=source.job_id,
                         reasons=reasons,
                     )
                 )
@@ -312,24 +313,42 @@ def _split(
     )
 
 
+_PageKey = tuple[uuid.UUID, int]
+_NO_IDS: Final[Mapping[_PageKey, uuid.UUID]] = {}
+
+
+def _page_state(
+    page: _PageKey,
+    job_id: uuid.UUID | None,
+    states: Mapping[_PageKey, SheetState],
+    converts: Mapping[_PageKey, uuid.UUID],
+) -> SheetState | None:
+    """Состояние листа для посчитанного по `job_id`. Лист преобразовали заново и приняли: вклад
+    прежнего преобразования никто не принимал."""
+    found = states.get(page)
+    outdated = converts.get(page, job_id) != job_id
+    return "review" if found == "done" and outdated else found
+
+
 def _group_split(
-    group: ProjectVolumeGroupRead, states: Mapping[tuple[uuid.UUID, int], SheetState]
+    group: ProjectVolumeGroupRead,
+    states: Mapping[_PageKey, SheetState],
+    converts: Mapping[_PageKey, uuid.UUID],
 ) -> ProjectVolumeSplitRead | None:
     splits = [obj.split for obj in group.objects if obj.split is not None]
     if not splits or len(splits) != len(group.objects):
         return None
     units = SUM_UNITS[group.kind]
-    gaps = {states.get((gap.revision_id, gap.page_index)) == "done" for gap in group.gaps}
+    gaps = {
+        _page_state((gap.revision_id, gap.page_index), gap.job_id, states, converts) == "done"
+        for gap in group.gaps
+    }
     return ProjectVolumeSplitRead(
         accepted=_sum([q for q in split.accepted if q.unit in units] for split in splits),
         accepted_incomplete=True in gaps or any(split.accepted_incomplete for split in splits),
         review=_sum([q for q in split.review if q.unit in units] for split in splits),
         review_incomplete=False in gaps or any(split.review_incomplete for split in splits),
     )
-
-
-_PageKey = tuple[uuid.UUID, int]
-_NO_IDS: Final[Mapping[_PageKey, uuid.UUID]] = {}
 
 
 def _stated(
@@ -342,10 +361,7 @@ def _stated(
         # Принимают не лист подземной части, а саму часть: непринятых в источниках нет.
         if source.view is None:
             return "done"
-        found = states.get(page)
-        # Лист преобразовали заново и приняли: вклад прежнего преобразования никто не принимал.
-        outdated = converts.get(page, source.job_id) != source.job_id
-        return "review" if found == "done" and outdated else found
+        return _page_state(page, source.job_id, states, converts)
 
     return [
         source.model_copy(update={"state": state(source, page), "sheet_id": sheet_ids.get(page)})
@@ -413,7 +429,8 @@ def with_split(
             split = _split(group.kind, obj, sources)
             objects.append(obj.model_copy(update={"sources": sources, "split": split}))
         stated_group = group.model_copy(update={"objects": objects})
-        groups.append(stated_group.model_copy(update={"split": _group_split(stated_group, states)}))
+        split = _group_split(stated_group, states, converts)
+        groups.append(stated_group.model_copy(update={"split": split}))
     return volumes.model_copy(update={"groups": groups})
 
 

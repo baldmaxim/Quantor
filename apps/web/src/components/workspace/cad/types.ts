@@ -36,7 +36,6 @@ import type { MonolithLayerKey } from '@/lib/cad/monolith-painter';
 import type { BboxPt, IPageSizePt, IRemarkBinding } from '@/lib/cad/remarks';
 import type { RoomType } from '@/lib/cad/room-types';
 import type { ICadViewParams } from '@/lib/cad/view-queries';
-import type { IVorSource } from '@/lib/cad/vor-queries';
 import type { StyleClass, StyleSample } from '@/lib/cad/style-profile';
 import type { ParkingType, ZoneKind } from '@/lib/cad/zones';
 import type { Camera, CameraState, Viewport } from '@/lib/viewer/camera';
@@ -149,19 +148,14 @@ export interface IWorkspaceCadVor {
   readonly projectId: string;
   /** Текущий документ ВОР проекта; `null` - не загружен. */
   readonly document: CadVorDocumentRead | null;
+  /** Все документы ВОР проекта, текущий - первый; `null` - ещё не прочитаны. */
+  readonly documents: readonly CadVorDocumentRead[] | null;
   /** Сверка листа; `null` - ещё не прочитана. */
   readonly coverage: CadVorCoverageRead | null;
   readonly loading: boolean;
-  /** Идёт импорт ВОР из документа проекта. */
-  readonly importing: boolean;
   readonly deleting: boolean;
-  /** Книги .xlsx из документов проекта: из них выбирается ВОР. */
-  readonly sources: readonly IVorSource[];
-  readonly sourcesLoading: boolean;
-  /** Отказ последней операции (импорт, удаление, чтение). */
+  /** Отказ последней операции (удаление, чтение). */
   readonly error: string | null;
-  /** Взять ВОР из ревизии документа проекта; прежний ВОР заменяется вместе со связями. */
-  readonly onImport: (revisionId: string) => void;
   readonly onDelete: () => void;
   /** Подсвечивать на холсте конструкции «не в ВОР». */
   readonly showNotInVor: boolean;

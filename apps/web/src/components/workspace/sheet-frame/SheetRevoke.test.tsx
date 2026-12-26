@@ -13,17 +13,43 @@ vi.mock('@/components/cad/mep/CadMepRevoke', () => ({
 type Props = ComponentProps<typeof SheetRevoke>;
 const mount = (mask: object | null, mep: object | null) =>
   render(<SheetRevoke mask={mask as Props['mask']} mep={mep as Props['mep']} />);
+const sheet = { revision_id: 'r1', page_index: 4 };
 const button = () => screen.getByRole('button', { name: /^Вернуть на проверку/ });
 
 it('лист КР возвращается на проверку; пока сохраняется - нельзя', () => {
   const onSetStatus = vi.fn();
-  const { unmount } = mount({ updating: false, onSetStatus }, null);
+  const { unmount } = mount({ sheet, updating: false, onSetStatus }, null);
   fireEvent.click(button());
   expect(onSetStatus).toHaveBeenCalledExactlyOnceWith('needs_review');
   unmount();
 
-  mount({ updating: true, onSetStatus }, null);
+  mount({ sheet, updating: true, onSetStatus }, null);
   expect(button()).toBeDisabled();
+});
+
+it('отказ сервера виден у кнопки; чужой отказ и отказ другого листа - нет', () => {
+  const at = (page: number) => (
+    <SheetRevoke
+      mask={
+        {
+          sheet: { ...sheet, page_index: page },
+          updating: false,
+          updateError: 'Лист изменили в другой вкладке',
+          onSetStatus: vi.fn(),
+        } as unknown as Props['mask']
+      }
+      mep={null}
+    />
+  );
+  const { rerender } = render(at(4));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(button());
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Не удалось вернуть лист: Лист изменили в другой вкладке',
+  );
+  expect(screen.getByRole('alert')).toHaveClass('text-danger');
+  rerender(at(5));
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('лист АР отзывает свою приёмку; при принятых трассах - нельзя, причина в подсказке', () => {

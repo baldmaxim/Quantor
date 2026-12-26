@@ -7,6 +7,8 @@ import { cx } from '@/components/ui';
 import { IconMore } from '@/components/ui/icons';
 import type { IDrawingLook } from '@/components/viewer/DrawingViewport';
 
+import type { ISheetViews } from './SheetRow';
+
 /** Действие меню; `on` - переключатель с галочкой. */
 export interface ISheetMenuItem {
   readonly label: string;
@@ -35,6 +37,8 @@ interface ISheetMenuProps {
   readonly pdfHref: string | null;
   readonly view: readonly ISheetMenuItem[];
   readonly look: ISheetLookControl;
+  /** Телефон: в строке листа переключателю вида нет места; `null` - вид один. */
+  readonly views?: ISheetViews | null;
   /** Файл, версия, сколько листов проверено. */
   readonly facts: readonly string[];
 }
@@ -112,7 +116,14 @@ const Look: FC<ISheetLookControl> = ({ look, onChange, masks, differences, overl
 };
 
 /** Меню листа: всё, что нужно не каждый раз. */
-export const SheetMenu: FC<ISheetMenuProps> = ({ items, pdfHref, view, look, facts }) => {
+export const SheetMenu: FC<ISheetMenuProps> = ({
+  items,
+  pdfHref,
+  view,
+  look,
+  views = null,
+  facts,
+}) => {
   const footer: ReactNode = facts.length > 0 && (
     <div
       data-testid="sheet-facts"
@@ -135,6 +146,31 @@ export const SheetMenu: FC<ISheetMenuProps> = ({ items, pdfHref, view, look, fac
       triggerClassName="text-muted hover:bg-surface-muted hover:text-text"
       footer={footer}
     >
+      {views && (
+        <div
+          role="group"
+          aria-label="Вид листа"
+          className="mb-[var(--s-2)] border-b border-border pb-[var(--s-2)]"
+        >
+          <p aria-hidden="true" className={cx(HEADING, 'm-0')}>
+            Вид листа
+          </p>
+          {views.items.map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="menuitemradio"
+              aria-checked={item === views.value}
+              tabIndex={-1}
+              onClick={() => views.onChange(item)}
+              className={MENU_ITEM}
+            >
+              {`Вид ${item}`}
+              <Tick on={item === views.value} />
+            </button>
+          ))}
+        </div>
+      )}
       {items.map((item) => (
         <Item key={item.label} {...item} />
       ))}

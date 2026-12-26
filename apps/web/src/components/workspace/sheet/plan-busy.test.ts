@@ -32,4 +32,11 @@ describe('начатое на плане', () => {
       expect(hasPlanDraft(cad)).toBe(true);
     }
   });
+
+  it('образцы стиля после Esc: режим закрыт, а расставленное осталось', () => {
+    const style = (samples: object[]) => cadOf({}, { style: { samples } });
+    expect(planBusy(style([{}]))).toBe(false);
+    expect(hasPlanDraft(style([{}]))).toBe(true);
+    expect(hasPlanDraft(style([]))).toBe(false);
+  });
 });

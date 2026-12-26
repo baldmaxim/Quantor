@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useMemo } from 'react';
 
 import { TopBar } from '@/components/shell/TopBar';
-import { EmptyState, SkeletonRows } from '@/components/ui';
+import { Button, EmptyState, SkeletonRows } from '@/components/ui';
 import { BuildingBar } from '@/components/projects/building3d/BuildingBar';
 import { BuildingMenu, type IBuildingModel } from '@/components/projects/building3d/BuildingMenu';
 import { BuildingPicker } from '@/components/projects/building3d/BuildingPicker';
@@ -265,6 +265,17 @@ const Building3dPage = ({ params }: IPageProps) => {
       ) : (
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           {!inShell && <BuildingBar title={barTitle} backHref={backHref} menu={menu} />}
+          {!standalone && states.isError && !states.data && (
+            <div
+              role="alert"
+              className="flex flex-none flex-wrap items-center gap-[var(--s-3)] border-b border-border px-[var(--s-4)] py-[var(--s-2)] text-sm text-danger"
+            >
+              <span>Не удалось прочитать, какие листы приняты</span>
+              <Button className="min-h-[44px]" onClick={() => void states.refetch()}>
+                Повторить
+              </Button>
+            </div>
+          )}
           {!standalone && masks.isError && (
             <p role="alert" className="p-3 text-sm text-danger">
               Не удалось проверить контуры КР. Проверьте версию файла PDF или повторите расчёт.

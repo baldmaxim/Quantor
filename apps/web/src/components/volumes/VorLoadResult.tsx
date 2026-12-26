@@ -10,14 +10,25 @@ const REASONS: Readonly<Record<LostLink['reason'], string>> = {
   ambiguous: 'таких позиций в новом ВОР несколько',
 };
 
+interface IVorLoadResultProps {
+  readonly document: CadVorDocumentRead;
+  readonly previousKept: boolean;
+}
+
 /** Итог загрузки: сколько строк прочитано и что стало со связями прежнего ВОР. */
-export const VorLoadResult: FC<{ readonly document: CadVorDocumentRead }> = ({ document }) => {
+export const VorLoadResult: FC<IVorLoadResultProps> = ({ document, previousKept }) => {
   const carry = document.links_carry;
   return (
     <div role="status" className="flex flex-col gap-[var(--s-4)] text-sm">
       <p className="m-0 [overflow-wrap:anywhere]">
         {document.file_name}: прочитано строк {document.rows_count}
       </p>
+      {previousKept && (
+        <p className="m-0 text-warning">
+          Прежний ВОР удалить не удалось. На сравнение он не влияет и будет удалён при следующей
+          замене
+        </p>
+      )}
       {carry && (
         <p className="m-0">
           Связей перенесено: {carry.carried}

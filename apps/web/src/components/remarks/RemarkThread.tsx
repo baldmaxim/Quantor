@@ -31,30 +31,41 @@ interface IRemarkThreadProps {
    * с действиями - внизу карточки. Без них (панель листа) порядок прежний.
    */
   details?: ReactNode;
+  /** Черновик ответа у родителя: переживает смену карточки. Без него текст живёт здесь. */
+  draft?: string;
+  onDraftChange?: (text: string) => void;
 }
 
 /**
  * История замечания, ответ и смена состояния - одно и то же в карточке списка и в панели листа.
  * Без права `cad.remark` остаётся только история.
  */
-export const RemarkThread: FC<IRemarkThreadProps> = ({ projectId, item, details }) => {
+export const RemarkThread: FC<IRemarkThreadProps> = ({
+  projectId,
+  item,
+  details,
+  draft,
+  onDraftChange,
+}) => {
   const canAct = useHasPermission(CAD_REMARK_PERMISSION);
   const events = useCadRemarkEvents(projectId, item.revision_id, item.remark_key);
   const act = useCadRemarkAction(projectId);
-  const [text, setText] = useState('');
+  const [own, setOwn] = useState('');
+  const text = draft ?? own;
+  const setText = onDraftChange ?? setOwn;
   const reply = text.trim();
 
   const run = (action: 'comment' | RemarkStateAction) => {
     // «Открыть снова» текст не уносит: черновик остаётся в поле.
     const sent: CadRemarkActionWrite =
       action !== 'reopen' && reply !== '' ? { action, text: reply } : { action };
-    act.mutate(
-      { item, body: sent },
-      {
-        onSuccess: () => {
-          if (action !== 'reopen') setText('');
-        },
+    // Промис, а не `onSuccess` вызова: тот молчит, если до ответа выбрали другое замечание.
+    act.mutateAsync({ item, body: sent }).then(
+      () => {
+        if (action !== 'reopen') setText('');
       },
+      // Отказ показывает `act.isError`.
+      () => undefined,
     );
   };
 

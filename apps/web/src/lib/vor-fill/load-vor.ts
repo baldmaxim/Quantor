@@ -30,7 +30,12 @@ export type VorLoadState =
   | { readonly stage: 'sending'; readonly fraction: number | null }
   | { readonly stage: 'reading' }
   | { readonly stage: 'failed'; readonly text: string }
-  | { readonly stage: 'done'; readonly document: CadVorDocumentRead };
+  | {
+      readonly stage: 'done';
+      readonly document: CadVorDocumentRead;
+      /** Новый ВОР действует, но прежний удалить не удалось. */
+      readonly previousKept: boolean;
+    };
 
 /** Предел сервера: книга больше не разбирается, поэтому и не отправляется. */
 export const MAX_VOR_BYTES = 20 * 1024 * 1024;
@@ -71,14 +76,17 @@ export const useLoadVor = (projectId: string) => {
           body: { revision_id: revisionId },
         }),
       );
+      let previousKept = false;
       for (const id of replaceIds) {
         // Новый ВОР уже текущий: неудалённый прежний ни на что не влияет и уйдёт при новой замене.
         await deleteCadVorDocument({
           throwOnError: true,
           path: { project_id: projectId, document_id: id },
-        }).catch(() => undefined);
+        }).catch(() => {
+          previousKept = true;
+        });
       }
-      setState({ stage: 'done', document });
+      setState({ stage: 'done', document, previousKept });
     } catch (error) {
       setState(
         error instanceof DOMException && error.name === 'AbortError'

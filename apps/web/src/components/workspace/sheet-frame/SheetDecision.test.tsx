@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pipelineSheet, pipelineView, stage } from '@/components/workspace/cad/pipeline-fixtures';
 import type { IWorkspaceSheetApproval } from '@/components/workspace/cad/types';
 
 import { DecisionBar } from './decision-fixture';
@@ -160,6 +161,37 @@ describe('решение по листу', () => {
   });
 });
 
+describe('лист с ошибкой после построенного вида', () => {
+  it.each([false, true])('принять можно, причина рядом и не главная; телефон: %s', (phone) => {
+    const onProblem = vi.fn();
+    const { onApprove } = mount({}, { group: 'failed', onProblem, phone });
+    expect(primary()).toEqual([button('Принять и дальше')]);
+    fireEvent.click(button('Что случилось'));
+    expect(onProblem).toHaveBeenCalledWith(button('Что случилось'));
+    fireEvent.click(button('Принять и дальше'));
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it('открытые замечания: принять нельзя, обе причины доступны', () => {
+    mount({ block: 'Есть открытые замечания (2)', hasOpenRemarks: true }, { group: 'failed' });
+    expect(button('Принять и дальше')).toBeDisabled();
+    expect(screen.getByRole('note')).toHaveTextContent('Есть открытые замечания (2)');
+    expect(button('Что случилось')).toBeEnabled();
+  });
+
+  it('вид принят, упали трассы: дальше идти можно, причина не пропадает', () => {
+    mount({ reviewed: true }, { group: 'failed' });
+    expect(primary()).toHaveLength(0);
+    expect(button('Следующий лист')).toBeEnabled();
+    expect(button('Что случилось')).toBeEnabled();
+  });
+
+  it('роль без права: только «Что случилось»', () => {
+    mount({}, { group: 'failed', canApprove: false });
+    expect(screen.getAllByRole('button')).toEqual([button('Что случилось')]);
+  });
+});
+
 describe('лист без решения', () => {
   const convert = {
     projectId: 'p1',
@@ -175,6 +207,76 @@ describe('лист без решения', () => {
     fireEvent.click(button('Посчитать лист'));
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.create.mock.calls[0]?.[0]).toEqual({ pages: [2], autoScale: true });
+  });
+
+  describe('контуры уже построены, конструкций нет', () => {
+    const calculated = pipelineSheet({
+      convert: stage({ job_id: 'old' }),
+      views: [pipelineView({ walls: null, zones: null })],
+      state: 'idle',
+    });
+    const ask = () => {
+      const onJobCreated = vi.fn();
+      render(
+        <DecisionBar
+          approval={null}
+          group="rest"
+          convert={{ ...convert, onJobCreated }}
+          pipelineSheet={calculated}
+        />,
+      );
+      fireEvent.click(button('Посчитать лист'));
+      return { onJobCreated, dialog: within(screen.getByRole('dialog')) };
+    };
+    const answer = (job: object) => {
+      const options = mocks.create.mock.calls[0]?.[1] as {
+        onSuccess: (job: object) => void;
+        onSettled: () => void;
+      };
+      act(() => {
+        options.onSuccess(job);
+        options.onSettled();
+      });
+    };
+
+    it('сначала вопрос о повторной приёмке и о ручных параметрах; «Отмена» ничего не запускает', () => {
+      const { dialog } = ask();
+      expect(dialog.getByText(/Приёмку вида и трассы нужно будет сделать заново/)).toBeVisible();
+      expect(dialog.getByText(/ручные параметры части конструкций могут сброситься/)).toBeVisible();
+      fireEvent.click(dialog.getByRole('button', { name: 'Отмена' }));
+      expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it('согласие запускает один этот лист и открывает новое задание', () => {
+      const { dialog, onJobCreated } = ask();
+      fireEvent.click(dialog.getByRole('button', { name: 'Посчитать заново' }));
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(mocks.create.mock.calls[0]?.[0]).toEqual({ pages: [2], autoScale: true });
+      answer({ job_id: 'new', status: 'queued', requested_pages: [2] });
+      expect(onJobCreated).toHaveBeenCalledWith('new', [2]);
+    });
+
+    it('сервер вернул прежнее задание: сказано, что считать нечего', () => {
+      const { dialog, onJobCreated } = ask();
+      fireEvent.click(dialog.getByRole('button', { name: 'Посчитать заново' }));
+      answer({ job_id: 'old', status: 'succeeded', requested_pages: [2] });
+      expect(onJobCreated).not.toHaveBeenCalled();
+      expect(screen.getByText(/заново он не считался/)).toBeInTheDocument();
+    });
+  });
+
+  it('листа ещё не считали: вопроса нет, расчёт идёт сразу', () => {
+    render(
+      <DecisionBar
+        approval={null}
+        group="rest"
+        convert={convert}
+        pipelineSheet={pipelineSheet({ convert: null, views: [], state: 'idle' })}
+      />,
+    );
+    fireEvent.click(button('Посчитать лист'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
   });
 
   it('расчёт не начался: причина под строкой листа', () => {

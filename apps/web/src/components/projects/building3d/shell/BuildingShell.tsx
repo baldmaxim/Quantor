@@ -44,6 +44,8 @@ export interface IBuildingShellProps {
   readonly layers?: ReactNode;
   readonly download?: ReactNode;
   readonly setup?: ReactNode;
+  /** В «Настроить модель» есть несохранённый ввод: Esc панель не закрывает. */
+  readonly setupDirty?: boolean;
 }
 
 /**
@@ -66,6 +68,7 @@ export const BuildingShell: FC<IBuildingShellProps> = ({
   layers,
   download,
   setup,
+  setupDirty = false,
 }) => {
   const { menu } = useBuildingChrome();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -83,6 +86,7 @@ export const BuildingShell: FC<IBuildingShellProps> = ({
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || (shown === null && !railOpen)) return;
     event.preventDefault();
+    if (shown === 'setup' && setupDirty) return;
     setPanel(null);
     setRailOpen(false);
   };

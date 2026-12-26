@@ -27,9 +27,12 @@ interface ISheetActionInput {
   readonly canCompute: boolean;
 }
 
+const PROBLEM: ISheetAction = { kind: 'problem', label: 'Что случилось', blocked: null };
+
 /**
  * Главная кнопка листа - ровно одна или ни одной. Принятому листу она не нужна: у него тихие
- * «Вернуть на проверку» и «Следующий лист».
+ * «Вернуть на проверку» и «Следующий лист». Лист с ошибкой принимают по построенному виду: сервер
+ * не смотрит, что упало после него.
  */
 export const sheetActionOf = ({
   group,
@@ -38,10 +41,10 @@ export const sheetActionOf = ({
   check,
   canCompute,
 }: ISheetActionInput): ISheetAction | null => {
-  if (group === 'failed') return { kind: 'problem', label: 'Что случилось', blocked: null };
+  if (group === 'failed' && (approval === null || !canApprove)) return PROBLEM;
   if (group === 'rest')
     return canCompute ? { kind: 'compute', label: 'Посчитать лист', blocked: null } : null;
-  if (group !== 'review' || !canApprove) return null;
+  if ((group !== 'review' && group !== 'failed') || !canApprove) return null;
   if (check) {
     // Шаги уже идут в панели: там своя кнопка «дальше», вторая сбивала бы.
     return check.running
@@ -56,3 +59,9 @@ export const sheetActionOf = ({
     blocked: approval.blocked,
   };
 };
+
+/** «Что случилось» второй кнопкой: главная - приёмка, или вид уже принят, а ошибка осталась. */
+export const sheetProblemOf = (
+  group: SheetGroup | null,
+  action: ISheetAction | null,
+): ISheetAction | null => (group === 'failed' && action?.kind !== 'problem' ? PROBLEM : null);

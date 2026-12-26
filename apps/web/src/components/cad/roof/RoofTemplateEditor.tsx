@@ -6,6 +6,7 @@ import type { CadRoofTemplateRead } from '@quantor/api-client';
 
 import { Button, cx } from '@/components/ui';
 import { ClearableInput } from '@/components/ui/ClearableInput';
+import { useCadDraft } from '@/components/workspace/cad/cad-drafts';
 import { cadErrorText } from '@/lib/cad/errors';
 import {
   ROOF_MAX_LAYERS,
@@ -83,12 +84,14 @@ export const RoofTemplateEditor: FC<IRoofTemplateEditorProps> = ({
 }) => {
   const create = useCreateCadRoofTemplate(projectId);
   const update = useUpdateCadRoofTemplate(projectId);
-  const [draft, setDraft] = useState<IRoofDraft>(() =>
+  const [initial] = useState<IRoofDraft>(() =>
     template === null ? emptyRoofDraft() : draftFromRoofTemplate(template),
   );
+  const [draft, setDraft] = useState(initial);
   const [touched, setTouched] = useState(false);
   const [failure, setFailure] = useState<{ code: string; text: string } | null>(null);
   const pending = create.isPending || update.isPending;
+  useCadDraft('состав кровли', JSON.stringify(draft) !== JSON.stringify(initial));
 
   const setLayers = (layers: readonly IRoofLayerDraft[]) => {
     setDraft({ ...draft, layers });

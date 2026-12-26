@@ -11,7 +11,7 @@ import {
   type CadSiteViewRead,
 } from '@quantor/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui';
 import { ClearableInput } from '@/components/ui/ClearableInput';
@@ -30,6 +30,8 @@ interface Props {
   state: CadDraftLevelHeightRead;
   heights: CadDraftHeightsRead;
   onRebuild: () => void;
+  /** Есть несохранённый ввод; при закрытии формы - `false`. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type Parts = CadSiteViewRead['verticals_m'];
@@ -99,7 +101,15 @@ function PartPicker({
   );
 }
 
-export function DraftHeightEditor({ projectId, draft, row, state, heights, onRebuild }: Props) {
+export function DraftHeightEditor({
+  projectId,
+  draft,
+  row,
+  state,
+  heights,
+  onRebuild,
+  onDirtyChange,
+}: Props) {
   const client = useQueryClient();
   const canEdit = useHasPermission('project.update');
   const [picked, setPicked] = useState(false);
@@ -107,6 +117,15 @@ export function DraftHeightEditor({ projectId, draft, row, state, heights, onReb
   const [height, setHeight] = useState('');
   const [depth, setDepth] = useState(String(state.thickness_mm ?? ''));
   const [source, setSource] = useState('');
+  const dirty =
+    height !== '' ||
+    source !== '' ||
+    depth !== String(state.thickness_mm ?? '') ||
+    (picked && indices.length > 0);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
   const key = siteKey(row);
   const queryKey = ['cad-building3d', projectId, 'masks'];
   const parts = row.vertical_view ? (draft.site.views[row.vertical_view]?.verticals_m ?? []) : [];

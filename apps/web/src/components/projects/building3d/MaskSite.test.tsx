@@ -1,8 +1,14 @@
-import type { CadMaskSiteRead, CadSiteLevelRead } from '@quantor/api-client';
+import type {
+  CadDraftHeightsRead,
+  CadDraftLevelHeightRead,
+  CadMaskSiteRead,
+  CadSiteLevelRead,
+} from '@quantor/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import type { SiteZone } from '@/lib/cad/mask-site';
+import { siteKey, type SiteZone } from '@/lib/cad/mask-site';
 
 import { MaskSite } from './MaskSite';
 
@@ -16,6 +22,7 @@ const viewer = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock('@/lib/cad/building-viewer-scene', () => ({ createBuildingViewer: () => viewer }));
+vi.mock('@/lib/session', () => ({ useHasPermission: () => true }));
 vi.mock('@/lib/cad/model-ifc-queries', () => ({ useModelIfcEnabled: () => false }));
 
 const level = (patch: Partial<CadSiteLevelRead>): CadSiteLevelRead => ({
@@ -87,4 +94,60 @@ it('выбор этажа открывает карточку, «Всё здан
   fireEvent.click(bar.getByRole('button', { name: 'Всё здание' }));
   expect(screen.queryByRole('button', { name: 'Открыть план этажа' })).toBeNull();
   expect(viewer.fit).toHaveBeenCalled();
+});
+
+it('Esc закрывает «Настроить модель», но не стирает введённые высоты', () => {
+  const state: CadDraftLevelHeightRead = {
+    can_undo: false,
+    height_mm: null,
+    manual: false,
+    next_label: null,
+    next_thickness_mm: null,
+    next_top_mm: null,
+    parts_mm: {},
+    source: '',
+    suggested_mm: null,
+    thickness_mm: 200,
+  };
+  const heights: CadDraftHeightsRead = {
+    inputs_sha256: 'b'.repeat(64),
+    version: 1,
+    levels: Object.fromEntries(site.levels.map((row) => [siteKey(row), state])),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MaskSite
+        projectId="p1"
+        site={site}
+        draft={{ key: 'd1', title: 'Том 1', isolated: false, site }}
+        heights={heights}
+        zone="all"
+        onZone={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(rail().getByText('+3,000'));
+  const openSetup = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё по зданию' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Настроить модель' }));
+    return screen.getByRole('textbox', { name: 'Источник правки' });
+  };
+  const field = openSetup();
+  fireEvent.change(field, { target: { value: 'разрез А-А' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(screen.getByRole('textbox', { name: 'Источник правки' })).toHaveValue('разрез А-А');
+  expect(screen.getByRole('button', { name: 'Открыть план этажа' })).toBeInTheDocument();
+
+  fireEvent.change(field, { target: { value: '' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(screen.queryByRole('textbox', { name: 'Источник правки' })).toBeNull();
+
+  // Крестик закрывает и с вводом: заново открытая форма пуста, и Esc снова работает.
+  fireEvent.change(openSetup(), { target: { value: 'разрез' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель' }));
+  const again = openSetup();
+  expect(again).toHaveValue('');
+  fireEvent.keyDown(again, { key: 'Escape' });
+  expect(screen.queryByRole('textbox', { name: 'Источник правки' })).toBeNull();
 });

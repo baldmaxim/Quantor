@@ -340,7 +340,7 @@ async def test_outage_on_a_kr_sheet_axes_is_not_hidden(
         ("walls.json", b"{", "walls.json не читается"),
         ("walls.json", b"{}", "walls.json вне контракта"),
         ("scale.json", b"{", "масштаб или проверки вида не читаются"),
-        ("monolith_pages.json", b"{", "маски тома не читаются"),
+        ("monolith_pages.json", b"{", "контуры тома не читаются"),
     ],
 )
 async def test_broken_file_is_a_report_with_a_note(

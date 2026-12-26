@@ -24,7 +24,7 @@ const sheet = (page: number, views: View[], label: string | null = null): CadPip
   ({
     page_index: page,
     page_label: label,
-    convert: { job_id: `j${page}` },
+    convert: { job_id: `j${page}`, status: 'succeeded' },
     state: 'review',
     views,
   }) as CadPipelineSheetRead;
@@ -158,6 +158,23 @@ describe('useSheetApproval', () => {
     expect(mount(rows, params(6)).result.current).toBeNull();
     expect(mount(rows, params(5, 1, 'old')).result.current).toBeNull();
     expect(mount(rows, params(9)).result.current).toBeNull();
+  });
+
+  it('конструкции, зоны или трассы упали: вид принимают; упал сам расчёт листа - нет', async () => {
+    const row = sheet(5, [
+      view(1, {
+        walls: { status: 'failed' } as View['walls'],
+        zones: { status: 'cancelled' } as View['zones'],
+      }),
+    ]);
+    const failed: CadPipelineSheetRead = { ...row, state: 'failed' };
+    const { result } = mount([failed], params(5));
+    expect(result.current?.block).toBeNull();
+    act(() => result.current?.onApprove());
+    await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(1));
+
+    const convert = { job_id: 'j5', status: 'failed' } as CadPipelineSheetRead['convert'];
+    expect(mount([{ ...failed, convert }], params(5)).result.current).toBeNull();
   });
 
   const maskSheet = (

@@ -62,6 +62,8 @@ export const RemarksScreen: FC<IScreenProps> = ({ projectId }) => {
   const userId = useSession().data?.user?.id ?? null;
   const exporting = useExportCadRemarks(projectId);
   const [search, setSearch] = useState('');
+  // Неотправленные ответы по `remarkRef`: карточка пересоздаётся при выборе другого замечания.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
   const compact = useCompact();
   const floors = useProjectFloors(projectId, access === 'open');
   const places = useMemo(() => sheetPlaces(floors.data), [floors.data]);
@@ -269,6 +271,10 @@ export const RemarksScreen: FC<IScreenProps> = ({ projectId }) => {
                     projectId={projectId}
                     item={card}
                     place={placeText(card)}
+                    draft={drafts.get(remarkRef(card)) ?? ''}
+                    onDraftChange={(text) =>
+                      setDrafts((current) => new Map(current).set(remarkRef(card), text))
+                    }
                   />
                 </>
               ) : (

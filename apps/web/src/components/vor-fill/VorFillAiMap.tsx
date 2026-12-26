@@ -4,6 +4,7 @@ import type { AiVorMapRead, AiVorMapSuggestionRead } from '@quantor/api-client';
 import { useState, type FC } from 'react';
 
 import { Button } from '@/components/ui';
+import { TEXT_BUTTON } from '@/components/volumes/cells';
 import { vorItemTitle } from '@/lib/cad/vor';
 import { useCadVorLinks, usePutCadVorLinks, vorErrorText } from '@/lib/cad/vor-queries';
 import { OBJECT_KIND_LABELS } from '@/lib/vor-fill/format';
@@ -56,8 +57,9 @@ export const VorFillAiMap: FC<IProps> = ({ projectId, canEdit }) => {
   const visible = data.suggestions.filter((row) => !rejected.has(row.item.id));
   const highOpen = visible.filter((row) => row.confidence === 'high' && hasUnlinked(row));
 
-  // Запрос связи заменяет весь набор группы: без прочитанных связей «Принять» стёрло бы прежние.
-  const linked = links.data;
+  // Запрос связи заменяет весь набор группы: по непрочитанным или устаревшим связям «Принять»
+  // стёрло бы прежние.
+  const linked = links.isFetching || links.isError ? undefined : links.data;
   const accept = async (rows: readonly AiVorMapSuggestionRead[]): Promise<void> => {
     if (linked === undefined) return;
     setBusy(true);
@@ -70,6 +72,8 @@ export const VorFillAiMap: FC<IProps> = ({ projectId, canEdit }) => {
     } catch (error) {
       setFailure(vorErrorText(error));
     } finally {
+      // Перечитывание уже начато самим запросом связи: ждём его, второго не заводим.
+      await links.refetch({ cancelRefetch: false });
       setBusy(false);
     }
   };
@@ -120,6 +124,14 @@ export const VorFillAiMap: FC<IProps> = ({ projectId, canEdit }) => {
           </span>
         )}
       </div>
+      {canEdit && links.isError && (
+        <p role="alert" className="m-0 text-sm text-danger">
+          Связи не прочитаны, принять подсказку нельзя: {vorErrorText(links.error)}{' '}
+          <button type="button" className={TEXT_BUTTON} onClick={() => void links.refetch()}>
+            Повторить
+          </button>
+        </p>
+      )}
 
       {visible.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-[var(--s-2)] p-0">

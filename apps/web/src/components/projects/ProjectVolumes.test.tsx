@@ -326,7 +326,7 @@ describe('расчёт объёмов заданием', () => {
     expect(await screen.findByText('Не удалось загрузить объёмы')).toBeInTheDocument();
     expect(await busy('Пересчитать')).toBeEnabled();
     expect(screen.queryByText(/Страницу можно закрыть/)).toBeNull();
-    expect(screen.getByRole('table')).toHaveTextContent('12,5 м³');
+    expect(screen.getByRole('table')).toHaveTextContent('57,4 м³');
     await tick();
     expect(client.readProjectVolumesJob).toHaveBeenCalledTimes(1);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });

@@ -13,4 +13,6 @@ export const planBusy = (cad: IWorkspaceCad): boolean =>
 export const hasPlanDraft = (cad: IWorkspaceCad): boolean =>
   planBusy(cad) ||
   Boolean(cad.side.view?.remarks?.draft) ||
-  Boolean(cad.side.monolith?.review?.draft);
+  Boolean(cad.side.monolith?.review?.draft) ||
+  // Образцы стиля остаются на листе и после выхода из режима по Esc.
+  Boolean(cad.side.style?.samples.length);

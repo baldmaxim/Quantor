@@ -1,5 +1,8 @@
 'use client';
 
+import type { CadPipelineSheetRead } from '@quantor/api-client';
+
+import type { ICadConvertConfirmProps } from '@/components/workspace/cad/CadConvertConfirm';
 import { maskCheckBlock, maskStepsLeft } from '@/components/workspace/cad/mask-approval';
 import type { IWorkspaceSheetApproval } from '@/components/workspace/cad/types';
 import type { IWorkspaceCad } from '@/components/workspace/cad/useWorkspaceCad';
@@ -8,7 +11,12 @@ import { VOLUME_ONLY_HINT } from '@/lib/cad/sheet-state';
 import type { SectionId } from '@/lib/documentSections';
 import type { SheetGroup } from '@/lib/sheet-status';
 
-import { sheetActionOf, type ISheetAction, type SheetActionKind } from './sheet-action';
+import {
+  sheetActionOf,
+  sheetProblemOf,
+  type ISheetAction,
+  type SheetActionKind,
+} from './sheet-action';
 import type { ISheetNext } from './SheetDecision';
 import type { ISheetNote } from './SheetNotes';
 import { useSheetCompute } from './useSheetCompute';
@@ -20,6 +28,8 @@ interface IDecisionInput {
   readonly group: SheetGroup | null;
   readonly approval: IWorkspaceSheetApproval | null;
   readonly cad: IWorkspaceCad;
+  /** Лист в конвейере: по нему видно, что расчёт у листа уже есть. */
+  readonly pipelineSheet: CadPipelineSheetRead | null;
   readonly section: SectionId | null;
   readonly canApprove: boolean;
   /** Роль и экран позволяют запускать расчёт. */
@@ -38,6 +48,10 @@ interface IDecisionInput {
 
 export interface ISheetDecision {
   readonly action: ISheetAction | null;
+  /** «Что случилось» рядом с главной кнопкой; `null` - ошибки нет или это и есть главная. */
+  readonly problem: ISheetAction | null;
+  /** Вопрос перед повторным расчётом; `null` - спрашивать не о чем. */
+  readonly confirm: ICadConvertConfirmProps | null;
   readonly hint: string | null;
   readonly pending: boolean;
   readonly waiting: boolean;
@@ -57,6 +71,7 @@ export const useSheetDecision = ({
   group,
   approval,
   cad,
+  pipelineSheet,
   section,
   canApprove,
   canCompute,
@@ -69,7 +84,7 @@ export const useSheetDecision = ({
 }: IDecisionInput): ISheetDecision => {
   const { bar, side } = cad;
   const mask = side.monolith;
-  const compute = useSheetCompute(side.convert);
+  const compute = useSheetCompute(side.convert, pipelineSheet);
 
   const byMask = approval?.byMask === true;
   const loading = !byMask && bar?.loading === true;
@@ -111,7 +126,7 @@ export const useSheetDecision = ({
 
   const notes: ISheetNote[] = [
     ...(shown && approval?.error ? [{ tone: 'alert' as const, text: approval.error }] : []),
-    ...(shown && compute.problem ? [{ tone: 'alert' as const, text: compute.problem }] : []),
+    ...(shown && compute.note ? [compute.note] : []),
     ...(shown && canCompute && volumeOnly && group === 'rest'
       ? [{ tone: 'note' as const, text: VOLUME_ONLY_HINT }]
       : []),
@@ -126,7 +141,7 @@ export const useSheetDecision = ({
     if (kind === 'accept') approval?.onApprove();
     if (kind === 'compute') {
       if (volume) onOpenPanel('job');
-      else compute.launch();
+      else compute.start();
     }
     if (kind === 'problem') {
       // У листа тома причина - в задании тома, а оно показано в панели.
@@ -144,6 +159,8 @@ export const useSheetDecision = ({
 
   return {
     action,
+    problem: shown ? sheetProblemOf(group, action) : null,
+    confirm: compute.confirm,
     hint: forward === null ? null : `Дальше: ${forward}`,
     pending: approval?.pending === true || compute.pending,
     waiting: deciding && (loading || maskLoading),

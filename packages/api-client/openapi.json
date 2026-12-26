@@ -48706,6 +48706,18 @@
       "ProjectVolumeGapRead": {
         "description": "Лист, часть конструкций которого в количества вида не вошла.",
         "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "label": {
             "title": "Label",
             "type": "string"

@@ -1,3 +1,4 @@
+import type { CadPipelineSheetRead } from '@quantor/api-client';
 import type { FC } from 'react';
 
 import type {
@@ -25,6 +26,9 @@ interface IDecisionBarProps {
   readonly onProblem?: (button: HTMLElement) => void;
   readonly convert?: IWorkspaceCad['side']['convert'];
   readonly volumeOnly?: boolean;
+  readonly pipelineSheet?: CadPipelineSheetRead | null;
+  /** Телефон: решение стоит в нижней полосе. */
+  readonly phone?: boolean;
 }
 
 const nothing = () => undefined;
@@ -42,6 +46,8 @@ export const DecisionBar: FC<IDecisionBarProps> = ({
   onProblem = nothing,
   convert = null,
   volumeOnly = false,
+  pipelineSheet = null,
+  phone = false,
 }) => {
   const decision = useSheetDecision({
     shown,
@@ -51,6 +57,7 @@ export const DecisionBar: FC<IDecisionBarProps> = ({
       bar: { views: [1], loading: false, geometryShown: true, ...bar },
       side: { monolith: mask, monolithVolume: null, convert },
     } as unknown as IWorkspaceCad,
+    pipelineSheet,
     section: mask ? 'kr' : 'ar',
     canApprove,
     canCompute: true,
@@ -63,14 +70,7 @@ export const DecisionBar: FC<IDecisionBarProps> = ({
   });
   return (
     <>
-      <SheetDecision
-        action={decision.action}
-        hint={decision.hint}
-        pending={decision.pending}
-        waiting={decision.waiting}
-        onAction={decision.onAction}
-        next={decision.next}
-      />
+      <SheetDecision {...decision} wide={phone} />
       <SheetNotes
         notes={decision.notes}
         approval={shown ? approval : null}

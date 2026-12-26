@@ -63,6 +63,7 @@ export const SheetHeader: FC<ISheetHeaderProps> = ({
           onProblemClose();
           setMenuAnchor(menuHost?.querySelector('button') ?? null);
         })}
+        views={phone ? row.views : null}
       />
     </div>
   );

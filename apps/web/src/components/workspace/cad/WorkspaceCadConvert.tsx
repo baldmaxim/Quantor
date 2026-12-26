@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type FC } from 'react';
 
 import { takeoffAccess } from '@/components/workspace/takeoff-access';
-import { Button, Dialog, DialogActions, StatusBadge } from '@/components/ui';
+import { Button, StatusBadge } from '@/components/ui';
 import { cadErrorText } from '@/lib/cad/errors';
 import { useCreateCadJob } from '@/lib/cad/queries';
 import { useSheetCalibrationStates } from '@/lib/cad/sheet-queries';
@@ -16,6 +16,7 @@ import { useFeatures } from '@/lib/queries';
 import { useCompact } from '@/lib/use-compact';
 import { useWorkspaceStore } from '@/store/workspace';
 
+import { CadConvertConfirm, CONVERT_UP_TO_DATE } from './CadConvertConfirm';
 import type { IWorkspaceCadConvert } from './types';
 
 /**
@@ -134,11 +135,7 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
           <StatusBadge tone="accent" dot={false}>
             Уже актуально
           </StatusBadge>
-          <p className="m-0 text-xs [overflow-wrap:anywhere]">
-            Лист уже посчитан с этой калибровкой по действующим правилам, заново он не считался.
-            Изменения стен, плиты и зон применяются пересчётом шага «Конструкции» или «Зоны»,
-            упавший шаг — кнопкой «Повторить» у шага.
-          </p>
+          <p className="m-0 text-xs [overflow-wrap:anywhere]">{CONVERT_UP_TO_DATE}</p>
         </div>
       )}
       {state === 'missing' && (
@@ -176,28 +173,12 @@ export const WorkspaceCadConvert: FC<IWorkspaceCadConvert & { readonly canEdit?:
         </p>
       )}
       {again && (
-        <Dialog
+        <CadConvertConfirm
           open={confirming}
-          onClose={() => setConfirming(false)}
           busy={create.isPending}
-          title="Посчитать лист заново?"
-          footer={
-            <DialogActions>
-              <Button onClick={() => setConfirming(false)} disabled={create.isPending}>
-                Отмена
-              </Button>
-              <Button variant="primary" loading={create.isPending} onClick={launch}>
-                Посчитать заново
-              </Button>
-            </DialogActions>
-          }
-        >
-          <p className="text-sm">
-            Лист будет посчитан по действующим правилам. Конструкции пересчитаются автоматически,
-            зоны листа сохранятся. Приёмку вида и трассы нужно будет сделать заново; ручные
-            параметры части конструкций могут сброситься.
-          </p>
-        </Dialog>
+          onClose={() => setConfirming(false)}
+          onConfirm={launch}
+        />
       )}
     </div>
   );

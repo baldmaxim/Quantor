@@ -24749,6 +24749,10 @@ export type ProjectUpdate = {
  */
 export type ProjectVolumeGapRead = {
     /**
+     * Job Id
+     */
+    job_id?: string | null;
+    /**
      * Label
      */
     label: string;

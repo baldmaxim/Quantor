@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sheetActionOf } from './sheet-action';
+import { sheetActionOf, sheetProblemOf } from './sheet-action';
 
 const approval = { blocked: null, hasNext: true, several: false };
 const base = {
@@ -54,6 +54,26 @@ describe('главная кнопка листа', () => {
     expect(
       sheetActionOf({ ...base, group: 'failed', canApprove: false, canCompute: false }),
     ).toMatchObject({ kind: 'problem', label: 'Что случилось' });
+  });
+
+  it('ошибка после построенного вида: главная - приёмка, «Что случилось» рядом', () => {
+    const accept = sheetActionOf({ ...base, group: 'failed' });
+    expect(accept).toEqual({ kind: 'accept', label: 'Принять и дальше', blocked: null });
+    expect(sheetProblemOf('failed', accept)?.label).toBe('Что случилось');
+  });
+
+  it('вид не построен или нет права: «Что случилось» - главная и одна', () => {
+    for (const change of [{ approval: null }, { canApprove: false }]) {
+      const only = sheetActionOf({ ...base, group: 'failed', ...change });
+      expect(only?.kind).toBe('problem');
+      expect(sheetProblemOf('failed', only)).toBeNull();
+    }
+  });
+
+  it('вид принят, упали трассы: главной кнопки нет, причина доступна', () => {
+    expect(sheetProblemOf('failed', null)?.kind).toBe('problem');
+    expect(sheetProblemOf('reviewed', null)).toBeNull();
+    expect(sheetProblemOf('review', sheetActionOf(base))).toBeNull();
   });
 
   it.each([

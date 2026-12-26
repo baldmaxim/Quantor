@@ -24,6 +24,9 @@ interface IRemarkCardProps {
 interface ICardProps extends IRemarkCardProps {
   /** Этаж, а если он не определён - документ и лист. */
   place: string;
+  /** Черновик ответа хранит экран: выбор другого замечания его не стирает. */
+  draft?: string;
+  onDraftChange?: (text: string) => void;
 }
 
 const OPEN_SHEET = 'ml-auto max-lg:h-[44px]';
@@ -65,7 +68,7 @@ const OpenOnSheet: FC<IRemarkCardProps> = ({ projectId, item }) => {
 };
 
 /** Выбранное замечание: место на листе и панель со свойствами, перепиской и действиями. */
-export const RemarkCard: FC<ICardProps> = ({ projectId, item, place }) => {
+export const RemarkCard: FC<ICardProps> = ({ projectId, item, place, draft, onDraftChange }) => {
   const state = remarkState(item);
   const sheet = `${item.document}, ${item.sheet_label}`;
   const carried = item.carried && state === 'open';
@@ -111,6 +114,8 @@ export const RemarkCard: FC<ICardProps> = ({ projectId, item, place }) => {
         <RemarkThread
           projectId={projectId}
           item={item}
+          draft={draft}
+          onDraftChange={onDraftChange}
           details={
             <div className="text-sm">
               <RemarkAssignee projectId={projectId} item={item} />

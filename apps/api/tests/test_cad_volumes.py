@@ -185,6 +185,24 @@ def test_volumes_of_a_replaced_conversion_are_not_accepted() -> None:
     assert accepted(uuid.uuid4()) == {}
 
 
+def test_gap_of_a_replaced_conversion_is_not_in_the_accepted_part() -> None:
+    """«Неполно» относится к той же части, что и числа листа: прежнее преобразование не принято."""
+    volumes = _computed(_sheet(0, _total("masonry", 2.0)), _sheet(1, no_height=True))
+    states: dict[tuple[uuid.UUID, int], SheetState] = {
+        (REVISION, 0): "done",
+        (REVISION, 1): "done",
+    }
+
+    def incomplete(converts: dict[tuple[uuid.UUID, int], uuid.UUID]) -> tuple[bool, bool]:
+        read = project_volumes.with_split(volumes, states, converts=converts)
+        split = next(g for g in read.groups if g.kind == "masonry").split
+        assert split is not None
+        return split.accepted_incomplete, split.review_incomplete
+
+    assert incomplete({}) == (True, False)
+    assert incomplete({(REVISION, 1): uuid.uuid4()}) == (False, True)
+
+
 def test_split_says_which_part_is_incomplete() -> None:
     volumes = _computed(_sheet(0, _total("masonry", 2.0)), _sheet(1, no_height=True))
     group = next(

@@ -143,6 +143,21 @@ describe('загрузка ВОР', () => {
     expect(screen.getByText('2.1 — Кладка 100')).toBeInTheDocument();
     expect(screen.getByText(/такой позиции в новом ВОР нет/)).toBeInTheDocument();
     expect(order).toEqual(['import', 'delete']);
+    expect(screen.queryByText(/удалить не удалось/)).toBeNull();
+  });
+
+  it('прежний ВОР не удалился: новый загружен, об этом сказано', async () => {
+    vi.mocked(client.deleteCadVorDocument).mockImplementation(
+      () => Promise.reject({ detail: { code: 'STORAGE_UNAVAILABLE' } }) as never,
+    );
+    const user = userEvent.setup();
+    mount([vorDocument(), vorDocument({ id: 'd0' })]);
+    await screen.findByText(/Связей с ним нет/);
+    drop(book);
+    await user.click(screen.getByRole('button', { name: 'Заменить' }));
+    expect(await screen.findByRole('dialog', { name: 'ВОР загружен' })).toBeInTheDocument();
+    expect(screen.getByText(/Прежний ВОР удалить не удалось/)).toHaveClass('text-warning');
+    expect(client.deleteCadVorDocument).toHaveBeenCalledTimes(2);
   });
 
   it('связи не прочитаны: не «связей нет», замена ждёт повтора', async () => {

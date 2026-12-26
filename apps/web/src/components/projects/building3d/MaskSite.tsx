@@ -101,6 +101,7 @@ export const MaskSite = ({
   const [failed, setFailed] = useState(false);
   const [exploded, setExploded] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
+  const [heightsDirty, setHeightsDirty] = useState(false);
   const theme = useTheme();
   const viewer = useRef<IBuildingViewer | null>(null);
   const selected = useRef<string | null>(null);
@@ -380,6 +381,7 @@ export const MaskSite = ({
         />
       }
       download={ifcEnabled && projectId && <BuildingIfcExport projectId={projectId} />}
+      setupDirty={heightsDirty}
       setup={
         draft &&
         projectId &&
@@ -393,6 +395,7 @@ export const MaskSite = ({
             heights={heights}
             state={activeHeight}
             onRebuild={() => setLayer('both')}
+            onDirtyChange={setHeightsDirty}
           />
         ) : (
           <p className="p-[var(--s-5)] text-muted">

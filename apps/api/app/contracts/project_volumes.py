@@ -45,6 +45,7 @@ class ProjectVolumeGapRead(BaseModel):
     revision_id: uuid.UUID
     page_index: int
     view: int
+    job_id: uuid.UUID | None = None
     reasons: list[str]
 
 

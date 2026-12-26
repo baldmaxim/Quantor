@@ -370,6 +370,38 @@ describe('страница «Замечания»', () => {
     expect(api.listCadProjectRemarks).toHaveBeenCalledTimes(2);
   });
 
+  it('набранный ответ переживает выбор другого замечания', async () => {
+    state.compact = false;
+    mount();
+    const user = userEvent.setup();
+    const reply = () => screen.getByRole('textbox', { name: 'Ответ' });
+    const choose = (text: string) =>
+      user.click(screen.getByRole('button', { name: new RegExp(text) }));
+    await screen.findByRole('article', { name: 'Замечание' });
+    await user.type(reply(), 'добавил стену');
+    await choose('Исправленное замечание');
+    expect(reply()).toHaveValue('');
+    await choose('Открытое замечание');
+    expect(reply()).toHaveValue('добавил стену');
+  });
+
+  it('ответ ушёл, когда выбрали другое замечание: отправленный текст в поле не возвращается', async () => {
+    state.compact = false;
+    let answer: (value: object) => void = () => undefined;
+    api.actOnCadRemark.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mount();
+    const user = userEvent.setup();
+    const reply = () => screen.getByRole('textbox', { name: 'Ответ' });
+    await screen.findByRole('article', { name: 'Замечание' });
+    await user.type(reply(), 'готово');
+    await user.click(screen.getByRole('button', { name: 'Ответить' }));
+    await user.click(screen.getByRole('button', { name: /Исправленное замечание/ }));
+    answer({ data: OPEN });
+    await waitFor(() => expect(api.listCadProjectRemarks).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: /Открытое замечание/ }));
+    expect(reply()).toHaveValue('');
+  });
+
   it('исправленное: «Осталось» без текста; открытая ссылка на лист несёт задание и замечание', async () => {
     state.url = 'filter=check&remark=r1%3Afixed';
     mount();

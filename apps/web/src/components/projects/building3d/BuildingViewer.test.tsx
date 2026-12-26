@@ -340,9 +340,20 @@ describe('Просмотрщик объекта', () => {
   it('состояния листов не пришли - значков нет, количества не названы ни принятыми, ни на проверке', async () => {
     mount({ ...NOTHING, floor: 'j1:0:0' });
     await screen.findByTestId('canvas');
-    expect(screen.queryByText('Не проверено человеком')).toBeNull();
     expect(screen.queryByRole('img', { name: 'Проверить' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'На проверке' })).toBeNull();
+  });
+
+  it('«Не проверено человеком»: и пока состояние листов неизвестно; снимает только приёмка', async () => {
+    mount(NOTHING);
+    await screen.findByTestId('canvas');
+    expect(screen.getByText('Не проверено человеком')).toBeInTheDocument();
+    cleanup();
+
+    const places = sheetPlaces(testFloors([testGroup([testFloor(1, [testSheet(0, 'done')])])]));
+    mount(NOTHING, vi.fn(), { places });
+    await screen.findByTestId('canvas');
+    expect(screen.queryByText('Не проверено человеком')).toBeNull();
   });
 
   it('«Всё здание» снимает выбор; карточка здания - сколько листов принято и что проверить', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import type { FC } from 'react';
+import { useState, type FC } from 'react';
 
 import { CadMepRevoke } from '@/components/cad/mep/CadMepRevoke';
 import { Button } from '@/components/ui';
@@ -18,16 +18,29 @@ const ROUTES_BLOCK = 'По этой приёмке приняты трассы: 
 
 /** Отзыв приёмки у принятого листа. */
 export const SheetRevoke: FC<ISheetRevokeProps> = ({ mask, mep }) => {
+  // Отказ у контуров общий на все их сохранения: здесь - только ответ на эту кнопку и этот лист.
+  const [asked, setAsked] = useState<string | null>(null);
   if (mask) {
+    const sheet = `${mask.sheet.revision_id}:${mask.sheet.page_index}`;
     const busy = mask.updating || mask.jobActive === true || !!mask.review?.draft;
     return (
-      <Button
-        className="max-lg:h-[44px]"
-        disabled={busy}
-        onClick={() => mask.onSetStatus('needs_review')}
-      >
-        {LABEL}
-      </Button>
+      <div className="flex min-w-0 flex-col items-start gap-[var(--s-2)] md:max-w-[260px]">
+        <Button
+          className="max-lg:h-[44px]"
+          disabled={busy}
+          onClick={() => {
+            setAsked(sheet);
+            mask.onSetStatus('needs_review');
+          }}
+        >
+          {LABEL}
+        </Button>
+        {asked === sheet && mask.updateError && (
+          <p role="alert" className="m-0 text-xs text-danger [overflow-wrap:anywhere]">
+            Не удалось вернуть лист: {mask.updateError}
+          </p>
+        )}
+      </div>
     );
   }
   if (!mep?.approval) return null;

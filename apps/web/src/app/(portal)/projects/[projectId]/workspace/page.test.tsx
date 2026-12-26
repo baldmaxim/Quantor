@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   approval: null as IWorkspaceSheetApproval | null,
   approvalPages: [] as number[],
   approvalMasks: [] as number[],
+  control: null as { side: string } | null,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -142,7 +143,9 @@ vi.mock('@/components/workspace/sheet/SheetCards', () => ({
     </div>
   ),
 }));
-vi.mock('@/components/workspace/cad/FloorCheck', () => ({ useFloorCheck: () => null }));
+vi.mock('@/components/workspace/cad/FloorCheck', () => ({
+  useFloorCheck: () => mocks.control,
+}));
 vi.mock('@/components/workspace/cad/useSheetApproval', () => ({
   useSheetApproval: ({
     sheets,
@@ -341,6 +344,7 @@ describe('рабочая область: несохранённое и прав�
     mocks.pipelineSheet = null;
     mocks.pipelinePending = false;
     mocks.pipelineError = false;
+    mocks.control = null;
     CAD.side.view.remarks = null;
     CAD.bar = BAR;
     CAD.monolithSheetsByPageIndex = new Map();
@@ -429,6 +433,15 @@ describe('рабочая область: несохранённое и прав�
     draft.mockRestore();
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
     expect(page()).toBe('2');
+  });
+
+  it('идёт сверка этажа: ни стрелка, ни PageDown лист не меняют', () => {
+    mocks.control = { side: 'сверка этажа' };
+    mount();
+    expect(screen.getByText('сверка этажа')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    nextSheet();
+    expect(page()).toBe('1');
   });
 
   it('роль без права: вопроса показать негде, поэтому смена листа не задерживается', () => {
@@ -618,6 +631,30 @@ describe('рабочая область: строка листа, решение
     expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
     fireEvent.click(button('Следующий лист'));
     expect(UNREVIEWED.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['широкий экран: в строке листа', false, 'header'],
+    ['телефон: в нижней полосе', true, 'footer'],
+  ] as const)('план построен, упало после него - лист принимают; %s', (_name, phone, place) => {
+    if (phone) stubWidth(true);
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'failed' }));
+    mount();
+    const decision = within(screen.getByTestId(`slot-${place}`));
+    expect(decision.getByRole('button', { name: 'Что случилось' })).toBeEnabled();
+    fireEvent.click(decision.getByRole('button', { name: 'Принять и дальше' }));
+    expect(UNREVIEWED.onApprove).toHaveBeenCalledTimes(1);
+    vi.mocked(UNREVIEWED.onApprove).mockClear();
+    fireEvent.click(decision.getByRole('button', { name: 'Что случилось' }));
+    expect(screen.getByRole('dialog', { name: 'Обработка листа' })).toBeInTheDocument();
+  });
+
+  it('план не построен: на листе с ошибкой только «Что случилось»', () => {
+    mocks.approval = null;
+    mocks.pipelineSheets.push(pipelineSheet({ page_index: 0, state: 'failed' }));
+    mount();
+    expect(button('Что случилось')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Принять/ })).toBeNull();
   });
 
   it('полоса разделов проекта: «Листы» открыт и ведёт на тот же лист', () => {

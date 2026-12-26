@@ -364,7 +364,13 @@ export const useSheetScreen = (projectId: string) => {
   useMeasureDraftEscape(tools, !control && activeTab === 'takeoff' && !planCovered && !listOpen);
   useSheetKeys((step) => {
     // Стрелкой двигают и план: начатый контур, рамка, обмер или калибровка пропали бы без вопроса.
-    if (hasPlanDraft(cad) || hasMeasureDraft(tools) || scaleDraft.getState().phase !== 'idle')
+    // Сверка этажа держит несохранённый комментарий: из неё клавишами не уходят.
+    if (
+      control ||
+      hasPlanDraft(cad) ||
+      hasMeasureDraft(tools) ||
+      scaleDraft.getState().phase !== 'idle'
+    )
       return;
     if (pages[pageIndex + step]) openSheet(pageIndex + step);
   });
@@ -385,6 +391,7 @@ export const useSheetScreen = (projectId: string) => {
     group,
     approval,
     cad,
+    pipelineSheet,
     section,
     canApprove: cadMode.allowed,
     canCompute: cadMode.canEdit,
