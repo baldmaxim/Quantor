@@ -17,14 +17,18 @@ from collections.abc import Sequence
 from math import isfinite
 from pathlib import Path
 
+from .contracts import (
+    DEFAULT_SUPPORT_GAP_TOLERANCE_M,
+    LEGAL_DISCLAIMER,
+    SupportSpec,
+    check_linear_range,
+)
 from .mesher import build_polygon_plate_mesh, build_rect_mesh
 from .mitc4_solver import InsufficientSupportsError, Mitc4Input, solve_mitc4
+from .support_gate import audit_supports
 
-_TOLERANCE_M = 0.08
-_DISCLAIMER = (
-    "Предварительный линейный расчёт. Требует проверки инженером. "
-    "Не предназначен для выпуска проектной документации."
-)
+_TOLERANCE_M = DEFAULT_SUPPORT_GAP_TOLERANCE_M
+_DISCLAIMER = LEGAL_DISCLAIMER
 
 
 def run_plate_analysis(
@@ -32,6 +36,7 @@ def run_plate_analysis(
     *,
     span_l_m: float,
     support_gaps_m: Sequence[float] = (),
+    supports: Sequence[SupportSpec] = (),
 ) -> dict[str, object]:
     """Зазоры задаются в метрах. Для идеальных узловых закреплений список пуст."""
     if not isfinite(span_l_m) or span_l_m <= 0:
@@ -52,6 +57,19 @@ def run_plate_analysis(
         "support_audit": audit,
         "metrics": {},
     }
+    if supports:
+        fixed_xy = [data.mesh.nodes_xy_m[i] for i in set(data.fixed_w_nodes)]
+        gate = audit_supports(supports, fixed_xy, tolerance_m=_TOLERANCE_M)
+        audit["support_gate_ok"] = gate.ok
+        audit["support_gate_hold_count"] = gate.hold_count
+        audit["support_gate_supported_count"] = gate.supported_count
+        if not gate.ok:
+            result["issues"] = [
+                f"{e.support_id}: {e.reason}"
+                for e in gate.entries
+                if e.status == "hold_gap_exceeded"
+            ]
+            return result
     if exceeded:
         return result
     try:
@@ -61,8 +79,10 @@ def run_plate_analysis(
         return result
 
     w = solution.max_deflection_m
-    outside = w > data.thickness_m or w / span_l_m > 1 / 100
-    result["status"] = "out_of_linear_range" if outside else "ok"
+    in_range, lin_reason = check_linear_range(w, data.thickness_m, span_l_m)
+    result["status"] = "ok" if in_range else "out_of_linear_range"
+    if lin_reason is not None:
+        result["issues"] = [lin_reason]
     metrics: dict[str, object] = {
         "max_deflection_m": w,
         "max_abs_mx": solution.max_abs_mx,
