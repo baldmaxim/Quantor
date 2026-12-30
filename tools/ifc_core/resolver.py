@@ -188,7 +188,12 @@ def validate_decision(
                 return _error_decision(element, evidences, refusal)
 
     if chosen and decision_origin == "ai" and decision.resolution_source is None:
-        return replace(decision, resolution_source="ai_resolved")
+        decision = replace(decision, resolution_source="ai_resolved")
+    if chosen and decision_origin != "deterministic":
+        source = "ai_resolved" if decision_origin == "ai" else "rule_derived"
+        if decision.resolution_source not in (source, "skill_assumption"):
+            reason = f"недопустимый resolution_source для {decision_origin}"
+            return _error_decision(element, evidences, reason)
     return decision
 
 
@@ -250,7 +255,7 @@ def _string_tuple(name: str, value: object) -> tuple[str, ...]:
 
 def _string(name: str, value: object) -> str:
     if not isinstance(value, str):
-        raise ValueError(f"{name}: ожидается строка")
+        raise TypeError(f"{name}: ожидается строка")
     return value
 
 
@@ -270,7 +275,7 @@ def _parse_source(value: object) -> ResolutionSource | None:
 
 def _parse_assumptions(value: object) -> tuple[AssumptionRef, ...]:
     if not isinstance(value, list):
-        raise ValueError("assumptions: ожидается список")
+        raise TypeError("assumptions: ожидается список")
     result: list[AssumptionRef] = []
     for item in value:
         keys: set[str] = set(item) if isinstance(item, dict) else set()
