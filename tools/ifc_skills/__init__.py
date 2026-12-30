@@ -33,6 +33,18 @@ from .skill_registry import (
     validate_package,
     write_manifest_json,
 )
+from .skill_runner import (
+    SkillProposal,
+    read_proposals_jsonl,
+    run_skill,
+    write_proposals_jsonl,
+)
+from .stage_matcher import (
+    StagePElement,
+    match_record_to_dict,
+    match_stage_to_reference,
+    write_matches_jsonl,
+)
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -47,21 +59,29 @@ __all__ = [
     "SkillApplicability",
     "SkillManifest",
     "SkillPackage",
+    "SkillProposal",
     "SkillProvenance",
     "SkillStatus",
+    "StagePElement",
     "classify_match",
     "classify_matches",
     "compute_manifest_sha256",
     "manifest_from_dict",
     "manifest_to_dict",
     "match_record_from_dict",
+    "match_record_to_dict",
+    "match_stage_to_reference",
     "promote_to_approved",
     "read_differences_jsonl",
     "read_manifest_json",
     "read_matches_jsonl",
+    "read_proposals_jsonl",
+    "run_skill",
     "summarize_differences",
     "validate_no_holdout_leak",
     "validate_package",
     "write_differences_jsonl",
     "write_manifest_json",
+    "write_matches_jsonl",
+    "write_proposals_jsonl",
 ]

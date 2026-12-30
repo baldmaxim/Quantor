@@ -512,3 +512,56 @@ def test_reject_invalid_skill_before_loading_context() -> None:
         run_skill({**_manifest(), "status": "DEPRECATED"}, _Provider(), "unreachable")
     with pytest.raises(ValueError, match="produces_source"):
         run_skill(_manifest("confirmed"), _Provider(), "unreachable")
+
+
+def test_end_to_end_normalizer_matcher_classifier(
+    reference_file: Path, tmp_path: Path
+) -> None:
+    """Синтетический прогон: нормализация IFC -> матчинг -> классификация -> сводка."""
+    from tools.ifc_skills.error_classifier import (
+        classify_matches,
+        read_differences_jsonl,
+        summarize_differences,
+        write_differences_jsonl,
+    )
+    from tools.ifc_skills.error_classifier import (
+        read_matches_jsonl as read_classifier_matches,
+    )
+
+    refs = normalize_reference(reference_file)
+    assert refs
+    target = next(item for item in refs if item.ifc_class == "IfcSlab")
+    assert target.bbox_min_mm is not None and target.bbox_max_mm is not None
+    stage_p = (
+        StagePElement(
+            element_key="p-slab-1",
+            kind=target.kind,
+            mark="P-1",
+            storey=target.actual_storey_by_z,
+            bbox_min_mm=target.bbox_min_mm,
+            bbox_max_mm=target.bbox_max_mm,
+            axes=target.axes,
+            thickness_mm=(target.thickness_mm or 200.0) - 20.0,
+            evidence_present=False,
+        ),
+    )
+    matches = match_stage_to_reference(stage_p, refs)
+    matches_path = tmp_path / "matches.v1.jsonl"
+    write_matches_jsonl(matches_path, matches)
+
+    # Проверяем строгий парсер error_classifier на выходе stage_matcher.
+    loaded_matches = read_classifier_matches(matches_path)
+    matched = [item for item in loaded_matches if item.element_key == "p-slab-1"]
+    assert len(matched) == 1
+    assert matched[0].reference_global_id == target.global_id
+
+    diffs = classify_matches(loaded_matches)
+    assert diffs
+    diffs_path = tmp_path / "differences.v1.jsonl"
+    write_differences_jsonl(diffs_path, diffs)
+    assert read_differences_jsonl(diffs_path) == diffs
+
+    summary = summarize_differences(diffs)
+    assert isinstance(summary["by_class"], dict)
+    assert sum(summary["by_class"].values()) == len(diffs)
+    assert "total_volume_m3" not in summary

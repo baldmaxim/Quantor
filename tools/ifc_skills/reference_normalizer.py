@@ -259,9 +259,11 @@ def _normalize_element(
             abs(width_mm - cut.width) if width_mm is not None else 0.0,
             abs(height_mm - cut.height) if height_mm is not None else 0.0,
         )
-        if round(max(differences), 6) > _TOLERANCE_MM:
-            if "opening_dimension_mismatch" not in defects:
-                defects.append("opening_dimension_mismatch")
+        if (
+            round(max(differences), 6) > _TOLERANCE_MM
+            and "opening_dimension_mismatch" not in defects
+        ):
+            defects.append("opening_dimension_mismatch")
 
     thickness = None
     if element.is_a("IfcSlab"):

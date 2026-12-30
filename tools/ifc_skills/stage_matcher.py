@@ -9,15 +9,13 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal
 
+from .error_classifier import MatchRecord, MatchStatus
 from .reference_normalizer import (
     NormalizedReferenceElement,
     Point,
     read_reference_jsonl,
 )
-
-MatchStatus = Literal["matched", "stage_p_only", "reference_only", "ambiguous"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,27 +37,6 @@ class StagePElement:
             if self.thickness_mm is not None:
                 values["thickness_mm"] = self.thickness_mm
             object.__setattr__(self, "parameters_mm", values)
-
-
-@dataclass(frozen=True, slots=True)
-class MatchRecord:
-    element_key: str
-    match_status: MatchStatus
-    kind: str
-    storey: str | None
-    stage_p_present: bool
-    ifc_present: bool
-    stage_p_evidence_present: bool
-    ifc_valid_solid: bool
-    axis_match_ok: bool
-    stage_p_mm: dict[str, float]
-    ifc_mm: dict[str, float]
-    parameter_diffs: dict[str, float]
-    ifc_defect_codes: tuple[str, ...] = ()
-    tolerance_mm: float = 10.0
-    reference_global_id: str | None = None
-    iou_2d: float | None = None
-    centroid_distance_mm: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

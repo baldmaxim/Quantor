@@ -85,20 +85,22 @@ def _rule(raw: Mapping[str, object], default_kind: str) -> _Rule:
     source = raw.get("produces_source")
     if source not in ("rule_derived", "skill_assumption"):
         raise ValueError("Недопустимый produces_source")
-    value = raw.get("proposed_value_mm", raw.get("value_mm"))
+    value = raw.get(
+        "proposed_value_mm", raw.get("value_mm", raw.get("default_value_mm"))
+    )
     proposed: float | None = None
     if value is not None:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("Некорректное значение proposed_value_mm")
+            raise TypeError("Некорректное значение proposed_value_mm")
         proposed = float(value)
         if not math.isfinite(proposed):
             raise ValueError("Неконечное значение proposed_value_mm")
     alternatives = raw.get("alternatives", ())
     if not isinstance(alternatives, (list, tuple)):
-        raise ValueError("Ожидается список alternatives")
-    question = raw.get("question_for_engineer", "")
+        raise TypeError("Ожидается список alternatives")
+    question = raw.get("question_for_engineer", raw.get("question_template", ""))
     if not isinstance(question, str):
-        raise ValueError("Ожидается строка question_for_engineer")
+        raise TypeError("Ожидается строка question_for_engineer")
     return _Rule(
         rule_id=_text(raw.get("rule_id", raw.get("id")), "rule_id"),
         kind=_text(raw.get("element_kind", default_kind), "element_kind"),
@@ -124,7 +126,7 @@ def _load_package(manifest_dict: Mapping[str, object] | Path | str) -> _Package:
     if isinstance(manifest_dict, (Path, str)):
         raw = json.loads(Path(manifest_dict).read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
-            raise ValueError("Ожидается объект manifest.json")
+            raise TypeError("Ожидается объект manifest.json")
         manifest_dict = raw
     if manifest_dict.get("status") == "DEPRECATED":
         raise ValueError("Пакет DEPRECATED")
@@ -146,22 +148,22 @@ def _load_package(manifest_dict: Mapping[str, object] | Path | str) -> _Package:
 
     applicability = content["applicability"]
     if not isinstance(applicability, Mapping):
-        raise ValueError("Ожидается объект applicability")
+        raise TypeError("Ожидается объект applicability")
     kinds = applicability.get("element_kinds", applicability.get("element_kind", "*"))
     if isinstance(kinds, str):
         kinds = (kinds,)
     if not isinstance(kinds, (list, tuple)):
-        raise ValueError("Некорректный element_kind")
+        raise TypeError("Некорректный element_kind")
     allowed = tuple(_text(kind, "element_kind") for kind in kinds)
     default_kind = allowed[0] if len(allowed) == 1 else "*"
 
     rules = content["rules"]
     if not isinstance(rules, (list, tuple)):
-        raise ValueError("Ожидается список rules")
+        raise TypeError("Ожидается список rules")
     parsed: list[_Rule] = []
     for rule in rules:
         if not isinstance(rule, Mapping):
-            raise ValueError("Ожидается объект правила")
+            raise TypeError("Ожидается объект правила")
         parsed.append(_rule(rule, default_kind))
     return _Package(
         _text(content["id"], "id"),

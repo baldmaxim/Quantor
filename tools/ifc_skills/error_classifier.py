@@ -58,6 +58,9 @@ class MatchRecord:
     parameter_diffs: dict[str, float]
     ifc_defect_codes: tuple[str, ...] = ()
     tolerance_mm: float = 10.0
+    reference_global_id: str | None = None
+    iou_2d: float | None = None
+    centroid_distance_mm: float | None = None
 
     def __post_init__(self) -> None:
         _require_text("match", self.element_key, self.kind)
@@ -124,9 +127,12 @@ def _verdict(
         reason = "Элемента нет в стадии П, источник решения не найден"
         return "missing_decision_p", reason, tuple(sorted(record.ifc_mm))
     undecided = tuple(sorted(record.ifc_mm.keys() - record.stage_p_mm.keys()))
-    if record.match_status == "matched" and undecided and not evidence:
-        reason = "Параметр есть в IFC, но в стадии П не задан"
-        return "missing_decision_p", reason, undecided
+    if record.match_status == "matched" and undecided:
+        if not evidence:
+            reason = "Параметр есть в IFC, но в стадии П не задан"
+            return "missing_decision_p", reason, undecided
+        reason = "Параметр есть в IFC и источник в П найден, но значение не прочитано"
+        return "read_error_p", reason, undecided
 
     if not record.stage_p_present:
         reason = "Источник в стадии П есть, но элемент не прочитан"
@@ -163,8 +169,8 @@ def classify_match(record: MatchRecord) -> DifferenceRecord | None:
     4. stage_rd_change — прочие лишние элементы П (в РД удалены); сопоставленная пара
        с расхождением сверх допуска либо, без источника в П, с несовпадением осей.
 
-    Параметр, которого нет в П при наличии источника, сам по себе расхождением
-    не считается: для него неизвестно, пропущен он при чтении или не задавался.
+    Если в сопоставленной паре параметр есть в IFC, а в П отсутствует при
+    найденном источнике, это считается read_error_p (пропуск при чтении).
     """
     diffs = _actual_diffs(record)
     exceeded = tuple(
@@ -259,6 +265,21 @@ def match_record_from_dict(data: Mapping[str, object]) -> MatchRecord:
             record.get("ifc_defect_codes", ()), "ifc_defect_codes"
         ),
         tolerance_mm=_number(record.get("tolerance_mm", 10.0), "tolerance_mm"),
+        reference_global_id=(
+            None
+            if record.get("reference_global_id") is None
+            else _string(record["reference_global_id"], "reference_global_id")
+        ),
+        iou_2d=(
+            None
+            if record.get("iou_2d") is None
+            else _number(record["iou_2d"], "iou_2d")
+        ),
+        centroid_distance_mm=(
+            None
+            if record.get("centroid_distance_mm") is None
+            else _number(record["centroid_distance_mm"], "centroid_distance_mm")
+        ),
     )
 
 
