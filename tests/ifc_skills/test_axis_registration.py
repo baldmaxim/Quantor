@@ -337,7 +337,7 @@ def _stage(name: str, x: float) -> StagePElement:
 
 
 def test_transform_preserves_explicit_parameters_and_original() -> None:
-    params = {"bottom_mm": -190, "top_mm": 10, "width_mm": 1800}
+    params: dict[str, float] = {"bottom_mm": -190, "top_mm": 10, "width_mm": 1800}
     slab = replace(_stage("S1", 0), parameters_mm=params)
     (transformed,) = transform_stage_elements([slab], _registration())
     assert transformed.parameters_mm == {

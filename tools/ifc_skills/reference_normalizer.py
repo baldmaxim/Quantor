@@ -465,7 +465,7 @@ def extract_ifc_grid_axes(ifc_model: Any) -> list[AxisLine]:
     if not grids:
         return []
 
-    placement: Callable[[entity_instance | None], _Matrix] = _grid_matrix
+    placement: Callable[[Any], Any] = _grid_matrix
     mm: float | None = None
     try:
         import ifcopenshell
