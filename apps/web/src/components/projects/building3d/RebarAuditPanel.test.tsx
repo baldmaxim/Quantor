@@ -265,7 +265,7 @@ describe('RebarAuditPanel', () => {
     showPanel();
     fill('');
     expect(screen.getByRole('textbox', { name: DEPTH })).toHaveAccessibleDescription(
-      'a = c + d/2 (обычно 30–45 мм)',
+      'в запас берите внутренний ряд: a = c + d₁ + d₂/2 (не защитный слой c)',
     );
     const gamma = screen.getByRole('textbox', { name: GAMMA });
     expect(gamma).toBeRequired();
