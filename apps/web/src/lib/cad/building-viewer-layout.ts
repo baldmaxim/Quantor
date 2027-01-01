@@ -63,6 +63,9 @@ const shiftSpec = (
           ring.map(([u, v]) => [u + dx, v + dv] as const),
         ),
       }),
+  pendingContours: spec.pendingContours?.map((ring) =>
+    ring.map(([u, v]) => [u + dx, v + dv] as const),
+  ),
   walls: spec.walls.map((wall) => ({
     ...wall,
     shell: wall.shell.map(([u, v]) => [u + dx, v + dv] as const),

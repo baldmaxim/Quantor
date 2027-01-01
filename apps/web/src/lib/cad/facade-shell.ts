@@ -160,7 +160,26 @@ export const facadeShells = (
     const groupKey = binding?.group_key;
     if (view.status === 'rejected' || !binding || !groupKey) continue;
     if (!DRAWN_BINDINGS.includes(binding.binding_status)) continue;
-    const elements = (view.elements_v2 ?? []).filter((item) => item.status !== 'rejected');
+    // В ранних файлах окна лежат отдельно. Показываем только наблюдения с
+    // надёжной привязкой, никогда не возвращаем отклонённое окно поверх v2.
+    const elements: FacadeElementV2[] = (view.elements_v2 ?? []).filter(
+      (item) => item.status !== 'rejected',
+    );
+    if (
+      !view.elements_v2?.length &&
+      view.scale_status === 'fitted' &&
+      (binding.binding_status === 'linked' || binding.binding_status === 'manual')
+    ) {
+      for (const [index, window] of view.windows.entries()) {
+        if (window.source !== 'observed') continue;
+        elements.push({
+          ...window,
+          element_id: 'observed-' + index,
+          element_kind: 'window',
+          status: 'candidate',
+        });
+      }
+    }
     for (const span of spansOf(binding)) {
       for (const floor of levelsOf(floors, groupKey, span)) {
         const floorTop = span.topMm ?? floor.base_z_mm + floor.floor_height_mm;

@@ -21,6 +21,7 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
 vi.mock('./BuildingViewerCanvas', () => ({
   BuildingViewerCanvas: ({
     selectedKey,
+    showPending,
     allGroups,
     exploded,
     measuring,
@@ -28,6 +29,7 @@ vi.mock('./BuildingViewerCanvas', () => ({
     onOpenDetail,
   }: {
     selectedKey: string | null;
+    showPending: boolean;
     allGroups: unknown[] | null;
     exploded: boolean;
     measuring: boolean;
@@ -36,6 +38,7 @@ vi.mock('./BuildingViewerCanvas', () => ({
   }) => (
     <div
       data-testid="canvas"
+      data-pending={String(showPending)}
       data-selected={selectedKey ?? ''}
       data-all={String(allGroups !== null)}
       data-exploded={String(exploded)}
@@ -222,7 +225,7 @@ describe('Просмотрщик объекта', () => {
     expect(await screen.findByText('Конструкции листа ещё не посчитаны.')).toBeInTheDocument();
   });
 
-  it('панель объясняет, почему часть контуров не видна в 3D', async () => {
+  it('панель поясняет план стен без высоты, слой можно выключить и вернуть', async () => {
     vi.mocked(client.readCadBuilding3D).mockResolvedValue({
       data: {
         floors: [
@@ -239,10 +242,17 @@ describe('Просмотрщик объекта', () => {
     } as never);
     mount({ ...NOTHING, floor: 'j1:0:0' });
     expect(await screen.findByText(/Участков стен без высоты: 1/)).toHaveTextContent(
-      'не показаны в 3D',
+      'янтарные контуры на отметке этажа',
     );
     expect(screen.getByText('Кладка, конструкций').nextSibling).toHaveTextContent('1');
     expect(screen.getByText('Перегородки ГКЛ, конструкций').nextSibling).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Конструкции' }));
+    const checkbox = screen.getByRole('checkbox', { name: 'Контуры без высоты' });
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-pending', 'false');
+    fireEvent.click(checkbox);
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-pending', 'true');
   });
 
   it('панель копии типового листа: пометка, качество совмещения, высота по стопке, без итогов листа', async () => {

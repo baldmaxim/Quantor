@@ -23,6 +23,7 @@ const localShape = (spec: SceneFloor) => {
   });
   return {
     shell: spec.shell,
+    pendingContours: spec.pendingContours,
     extraShells: spec.extraShells,
     slabBottom: y(spec.slabBottom),
     slabTop: 0,
@@ -85,7 +86,12 @@ const instance = (source: IFloorEntry, key: string): IFloorEntry => {
       return [part, mesh] as const;
     }),
   );
-  return { ...source, key, group, meshes };
+  const pending = source.pending?.clone();
+  if (pending) {
+    pending.material = pending.material.clone();
+    group.add(pending);
+  }
+  return { ...source, key, group, meshes, pending };
 };
 
 interface IFloorBatch {
@@ -111,6 +117,7 @@ export const createFloorReconciler = (root: THREE.Group) => {
         existing ?? (source ? instance(source, spec.key) : buildFloor({ ...spec, ...shape }, 0));
       if (!base) continue;
       // Группа с внешним слоем TENDER смещается только при разнесении.
+      if (base.pending) base.pending.position.y = spec.slabTop;
       for (const mesh of base.meshes.values()) mesh.position.y = spec.slabTop;
       const entry = { ...base, ghost: spec.ghost === true, offset: offsets?.get(spec.key) ?? 0 };
       if (!existing) root.add(entry.group);
@@ -129,9 +136,11 @@ export const createFloorReconciler = (root: THREE.Group) => {
         if (retained?.entries.has(entry.key)) continue;
         root.remove(entry.group);
         entry.group.clear();
+        entry.pending?.material.dispose();
         for (const mesh of entry.meshes.values()) mesh.material.dispose();
       }
       if (!retained) {
+        batch.source.pending?.geometry.dispose();
         for (const mesh of batch.source.meshes.values()) mesh.geometry.dispose();
       }
     }

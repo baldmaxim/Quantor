@@ -170,3 +170,36 @@ it('снимок для главной - в обычных цветах, экр�
   expect(colors.sort()).toEqual(PLAIN);
   expect(hexes('проверка')).toEqual([AMBER, AMBER, AMBER]);
 });
+
+it('контуры АР видны на выбранной плите, отключаются без перестроения и не попадают на снимок', async () => {
+  const base = plan();
+  viewer.setPlan(
+    {
+      ...base,
+      floors: base.floors.map((item) => ({
+        ...item,
+        maskVerticals: undefined,
+        maskBeams: undefined,
+        pendingContours: [shell],
+      })),
+    },
+    COLORS,
+  );
+  for (const frame of frames.splice(0)) frame(0);
+  const lines: THREE.LineSegments[] = [];
+  (drawn.scene as THREE.Scene).traverse((node) => {
+    if (node instanceof THREE.LineSegments && node.parent?.userData.floorKey) lines.push(node);
+  });
+  const visible = () =>
+    lines.filter((line) => line.visible).map((line) => line.parent?.userData.floorKey);
+  expect(visible()).toEqual(['принят', 'проверка']);
+  viewer.setStyle('принят', 'проверка');
+  expect(visible()).toEqual(['принят']);
+  viewer.setStyle('принят', null, false);
+  expect(visible()).toEqual([]);
+  viewer.setStyle('проверка', null, true);
+  expect(visible()).toEqual(['проверка']);
+  captured.take = () => expect(visible()).toEqual([]);
+  await viewer.snapshot();
+  expect(visible()).toEqual(['проверка']);
+});

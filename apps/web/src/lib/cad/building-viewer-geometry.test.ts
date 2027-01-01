@@ -4,7 +4,7 @@ import type {
   CadBuilding3dWindowRead,
 } from '@quantor/api-client';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildViewerPlan,
@@ -20,6 +20,7 @@ import {
   wallIdAtFace,
   wallMaterialOf,
 } from './building-viewer-geometry';
+import { createFloorReconciler } from './building-viewer-reconcile';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): number[][] => [
   [x0, y0],
@@ -104,6 +105,39 @@ describe('план просмотрщика', () => {
     expect(spec?.walls.map((w) => w.id)).toEqual(['row', 'normal']);
     expect(spec?.walls[0]?.top).toBeCloseTo(-1.4 + 0.188);
     expect(spec?.walls[1]?.top).toBeUndefined();
+  });
+
+  it('без высоты остаётся один буфер замкнутых линий на отметке, без подмены стен объёмом', () => {
+    const pending = { ...wall('masonry', rect(100, 100, 4500, 300)), height_pending: true };
+    const walls = [
+      pending,
+      { ...pending, id: 'fr', kind: 'frame_partition' as const },
+      { ...pending, id: 'bad', shell: rect(0, 0, 0, 0) },
+    ];
+    const plan = buildViewerPlan([
+      floor({ walls }),
+      floor({ walls, job_id: 'j2', base_z_mm: 3000 }),
+      floor({ walls, job_id: 'j3', elevation_known: false }),
+    ]);
+    const root = new THREE.Group();
+    const update = createFloorReconciler(root);
+    const entries = update(plan);
+    expect(entries).toHaveLength(2);
+    const [upper, lower] = entries;
+    if (!upper?.pending || !lower?.pending) throw new Error('Нет контуров');
+    expect([...upper.meshes.keys()]).toEqual(['slab']);
+    expect(upper.pending.geometry).toBe(lower.pending.geometry);
+    expect(upper.pending.material).not.toBe(lower.pending.material);
+    expect(upper.pending.position.y - lower.pending.position.y).toBeCloseTo(3);
+    const positions = lower.pending.geometry.getAttribute('position');
+    expect(positions.count).toBe(16);
+    for (let i = 0; i < positions.count; i += 1) expect(positions.getY(i)).toBe(0);
+    expect(positions.getX(0)).toBeCloseTo(positions.getX(7));
+    expect(positions.getZ(0)).toBeCloseTo(positions.getZ(7));
+    const dispose = vi.spyOn(upper.pending.geometry, 'dispose');
+    update(null);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(root.children).toHaveLength(0);
   });
 
   it('стены сдвинуты на тот же центр, что и контур; верх стен над плитой', () => {

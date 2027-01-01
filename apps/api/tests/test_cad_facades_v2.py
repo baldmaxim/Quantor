@@ -224,6 +224,7 @@ def _base(project_id: str) -> str:
 
 async def _check_access(api: AsyncClient, base: str, view: str, item: str, expected: int) -> None:
     for method, suffix, body in (
+        ("GET", "views", None),
         ("GET", "legend", None),
         ("GET", "bindings", None),
         ("PATCH", f"legend/{item}", {"status": "accepted"}),
@@ -237,7 +238,7 @@ async def _check_access(api: AsyncClient, base: str, view: str, item: str, expec
 
 
 @pytest.mark.parametrize("flags", ["cad.export=true", "cad.facades_v2=true"])
-async def test_each_flag_is_required_for_all_five_routes(flags: str) -> None:
+async def test_each_flag_is_required_for_all_routes(flags: str) -> None:
     async def settings() -> Settings:
         return clean_settings(feature_flags=flags)
 
@@ -426,6 +427,9 @@ async def test_project_ignores_archived_manual_facade_but_keeps_revision_history
         assert decision.status_code == 200
         manual = await api.put(f"{base}/views/{view['id']}/binding", json=_BINDING)
         assert manual.status_code == 200
+        [active] = (await api.get(f"{base}/views")).json()
+        assert active["id"] == view["id"] and active["revision_id"] == revision
+        assert active["status"] == "accepted"
         assert (await api.get(f"{base}/bindings")).json() == [manual.json()]
         assert len(await accepted_facades(db_session, fake_storage, project)) == 1
 
@@ -445,6 +449,7 @@ async def test_project_ignores_archived_manual_facade_but_keeps_revision_history
                 )
             )
         await db_session.commit()
+        assert (await api.get(f"{base}/views")).json() == []
         assert (await api.get(f"{base}/bindings")).json() == []
         assert (await api.get(f"{base}/takeoff")).json()["views"] == []
         # ВОР и IFC пользуются общим сборщиком.

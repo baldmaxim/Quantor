@@ -103,7 +103,8 @@ export const BuildingFloorPanel: FC<IBuildingFloorPanelProps> = ({
   const typical = floor.typical_of ?? null;
   const heightUnknown = floor.floor_height_source === 'derived_stack' ? BY_STACK : NOT_DEFINED;
   const counts = countWalls(floor.walls);
-  const pendingHeights = floor.walls?.filter((wall) => wall.height_pending).length ?? 0;
+  const pendingHeights =
+    floor.walls?.filter((wall) => wall.height_pending && wall.kind !== 'floor_slab').length ?? 0;
   const shafts = shaftWarning(floor);
   const place = [
     floor.corps ? `Корпус ${floor.corps}` : null,
@@ -180,8 +181,11 @@ export const BuildingFloorPanel: FC<IBuildingFloorPanelProps> = ({
       )}
       {pendingHeights > 0 && (
         <p className="text-xs text-warning">
-          Участков стен без высоты: {pendingHeights}. Эти контуры видны на листе, но не показаны в
-          3D. Проверьте помещения и высоты на листе.
+          Участков стен без высоты: {pendingHeights}.{' '}
+          {floor.elevation_known
+            ? 'В общем виде их можно увидеть как янтарные контуры на отметке этажа.'
+            : 'Чтобы увидеть контуры в общем виде, уточните отметку этажа.'}{' '}
+          Сверьте высоты помещений по листу.
         </p>
       )}
       {shafts !== null && <p className="text-xs text-warning">{shafts}</p>}

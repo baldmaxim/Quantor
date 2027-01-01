@@ -97,6 +97,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
   const { places } = useBuildingChrome();
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [exploded, setExploded] = useState(false);
+  const [showPending, setShowPending] = useState(true);
   const [measuring, setMeasuring] = useState(false);
   const [off, setOff] = useState<ReadonlySet<BuildingKind>>(new Set());
   const [fitSeq, setFitSeq] = useState(0);
@@ -132,6 +133,15 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
   const drawn = useMemo(
     () => withFacadeShells(withoutKinds(floors, off), facades.shells, facades.on),
     [floors, off, facades.shells, facades.on],
+  );
+  const hasPending = useMemo(
+    () =>
+      drawn.some(
+        (floor) =>
+          floor.elevation_known &&
+          floor.walls?.some((wall) => wall.height_pending && wall.kind !== 'floor_slab'),
+      ),
+    [drawn],
   );
   const tones = useMemo(() => floorTones(drawn), [drawn]);
   const arKinds = useMemo(() => arKindsOf(floors), [floors]);
@@ -226,6 +236,7 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
       <BuildingViewerCanvas
         floors={drawn}
         allGroups={isAll ? groups : null}
+        showPending={showPending}
         selectedKey={selection.floor}
         hoverKey={hoverKey}
         exploded={exploded}
@@ -304,6 +315,11 @@ export const BuildingViewer: FC<IBuildingViewerProps> = ({
         layers={
           canvasReady && (
             <BuildingLayers
+              pending={
+                hasPending && !detail
+                  ? { visible: showPending, onChange: setShowPending }
+                  : undefined
+              }
               off={off}
               onOff={setOff}
               exploded={exploded}

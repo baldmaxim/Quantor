@@ -111,6 +111,19 @@ describe('раскладка групп «Весь объект»', () => {
     expect(Math.min(...(second?.walls[0]?.shell ?? []).map(([u]) => u))).toBeCloseTo(0);
   });
 
+  it('контуры без высоты остаются на своей плите при расстановке групп', () => {
+    const placed = floors.map((item) => ({
+      ...item,
+      walls: item.walls?.map((wall) => ({ ...wall, height_pending: true, shell: item.outline })),
+    }));
+    const plan = buildAllGroupsPlan(placed, groups);
+    expect(plan?.floors).toHaveLength(2);
+    for (const spec of plan?.floors ?? []) {
+      expect(spec.pendingContours).toEqual([spec.shell]);
+      expect(spec.walls).toEqual([]);
+    }
+  });
+
   it('одна отметка - одна высота у разных групп; высоты разных групп не сдвигаются относительно друг друга', () => {
     const high = [
       floor({ job_id: 'a1', group_key: 'a' }),

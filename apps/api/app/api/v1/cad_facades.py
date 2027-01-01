@@ -21,6 +21,7 @@ from app.api.v1.deps import (
 from app.auth.permissions import Permission
 from app.auth.resolver import require_authenticated
 from app.contracts.cad_facades import (
+    ActiveFacadeViewRead,
     FacadeIssueRead,
     FacadesDecide,
     FacadesDecided,
@@ -234,6 +235,21 @@ async def _check_revision(
 
 
 _RevisionDep = Annotated[uuid.UUID | None, Depends(_check_revision)]
+
+
+@v2_router.get(
+    "/views",
+    summary="Виды фасадов действующих томов без пересборки модели",
+    dependencies=[require(Permission.DOCUMENT_READ)],
+)
+async def list_active_facade_views(
+    session: SessionDep, project: _ProjectDep
+) -> list[ActiveFacadeViewRead]:
+    rows = await v2.binding_views(session, project, None)
+    return [
+        ActiveFacadeViewRead(revision_id=row.revision_id, **cad_facades.view_read(row).model_dump())
+        for row, _ in rows
+    ]
 
 
 @v2_router.get(

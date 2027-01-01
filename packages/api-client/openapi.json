@@ -1,6 +1,269 @@
 {
   "components": {
     "schemas": {
+      "ActiveFacadeViewRead": {
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeAxis"
+            },
+            "title": "Axes",
+            "type": "array"
+          },
+          "axis_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axis From"
+          },
+          "axis_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axis To"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "body": {
+            "enum": [
+              "vector",
+              "raster"
+            ],
+            "title": "Body",
+            "type": "string"
+          },
+          "corps": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corps"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "elements_v2": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeElementV2"
+            },
+            "title": "Elements V2",
+            "type": "array"
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeFloor"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "ground_line_points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Ground Line Points",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issues_v2": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeIssue"
+            },
+            "title": "Issues V2",
+            "type": "array"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeMark"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "mm_per_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mm Per Pt"
+          },
+          "page_index": {
+            "title": "Page Index",
+            "type": "integer"
+          },
+          "residual_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual Mm"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "scale_status": {
+            "enum": [
+              "fitted",
+              "weak",
+              "text_only",
+              "none"
+            ],
+            "title": "Scale Status",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "candidate",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "view_key": {
+            "title": "View Key",
+            "type": "string"
+          },
+          "window_count": {
+            "title": "Window Count",
+            "type": "integer"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/FacadeWindow"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "seq",
+          "page_index",
+          "view_key",
+          "title",
+          "axis_from",
+          "axis_to",
+          "corps",
+          "section",
+          "body",
+          "scale_status",
+          "mm_per_pt",
+          "residual_mm",
+          "bbox",
+          "axes",
+          "marks",
+          "floors",
+          "windows",
+          "window_count",
+          "status",
+          "decided_by",
+          "decided_at",
+          "revision_id"
+        ],
+        "title": "ActiveFacadeViewRead",
+        "type": "object"
+      },
       "AdminJobRead": {
         "description": "Задание в эксплуатационном виде.\n\nОтдельно от `JobRead`: пользователю не нужны попытки и исполнитель, а администратору\nбез них не разобрать, почему задание висит. Полезная нагрузка сюда не попадает —\nв ней лежат идентификаторы и пути, а не то, что стоит показывать целиком.",
         "properties": {
@@ -71408,6 +71671,53 @@
           }
         },
         "summary": "Площади принятых фасадов и объекты сверки ВОР",
+        "tags": [
+          "cad-facades"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/cad/facades/views": {
+      "get": {
+        "operationId": "list_active_facade_views",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActiveFacadeViewRead"
+                  },
+                  "title": "Response List Active Facade Views",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Виды фасадов действующих томов без пересборки модели",
         "tags": [
           "cad-facades"
         ]

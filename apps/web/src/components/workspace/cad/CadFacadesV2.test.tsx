@@ -42,6 +42,7 @@ vi.mock('@quantor/api-client', async (importOriginal) => ({
   readMeta: vi.fn(),
   readCadBuilding3D: vi.fn(),
   readCadFacades: vi.fn(),
+  listActiveFacadeViews: vi.fn(),
   listCadFacadeLegend: vi.fn(),
   listCadFacadeBindings: vi.fn(),
   readCadFacadeTakeoff: vi.fn(),
@@ -106,6 +107,9 @@ const Panel: FC<IPanelProps> = ({ data = facadesRead(), canEdit }) => {
 beforeEach(() => {
   vi.clearAllMocks();
   session.canWrite = true;
+  vi.mocked(client.listActiveFacadeViews).mockResolvedValue(
+    answer([{ ...facadeView(), revision_id: 'r1' }]),
+  );
   vi.mocked(client.listCadFacadeBindings).mockResolvedValue(answer([FACADE_BINDING]));
   vi.mocked(client.listCadFacadeLegend).mockResolvedValue(answer([FACADE_LEGEND_ITEM]));
   vi.mocked(client.readCadFacadeTakeoff).mockResolvedValue(answer(FACADE_TAKEOFF));
@@ -352,6 +356,7 @@ describe('Фасадная оболочка в 3D', () => {
     const user = await openLayers(true);
     const group = within(await screen.findByRole('region', { name: 'Фасадная оболочка' }));
     expect(group.getAllByRole('checkbox')).toHaveLength(5);
+    expect(client.listActiveFacadeViews).not.toHaveBeenCalled();
     expect(client.listCadFacadeBindings).not.toHaveBeenCalled();
     await user.click(group.getByRole('checkbox', { name: 'Облицовка фасада' }));
     const canvas = screen.getByTestId('canvas');
@@ -366,6 +371,41 @@ describe('Фасадная оболочка в 3D', () => {
     await waitFor(() => expect(client.readMeta).toHaveBeenCalled());
     expect(screen.getByRole('region', { name: 'Показать' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Фасадная оболочка' })).toBeNull();
+  });
+
+  it('окна старых видов не требуют легенды, но требуют масштаба и надёжной привязки', () => {
+    const view = facadeView({
+      elements_v2: [],
+      scale_status: 'fitted',
+      windows: [
+        {
+          bbox: [0.1, 0.2, 0.4, 0.3],
+          width_mm: 1500,
+          height_mm: 1300,
+          z_bottom_mm: 800,
+          z_top_mm: 2100,
+          source: 'observed',
+          u0_mm: 1000,
+          u1_mm: 2500,
+        },
+      ],
+    });
+    const bound = { ...FACADE_BINDING, binding_status: 'linked' as const };
+    expect(facadeShells([view], [bound], [FACADE_FLOOR]).get('j1:0:0')).toMatchObject([
+      { kind: 'facade_windows', candidate: true, bottomMm: 800, topMm: 2100 },
+    ]);
+    const rejected = {
+      ...FACADE_ELEMENTS[0]!,
+      element_kind: 'window' as const,
+      status: 'rejected' as const,
+    };
+    expect(facadeShells([{ ...view, elements_v2: [rejected] }], [bound], [FACADE_FLOOR]).size).toBe(
+      0,
+    );
+    expect(facadeShells([view], [{ ...bound, binding_status: 'weak' }], [FACADE_FLOOR]).size).toBe(
+      0,
+    );
+    expect(facadeShells([{ ...view, scale_status: 'none' }], [bound], [FACADE_FLOOR]).size).toBe(0);
   });
 
   it('элемент ложится на грань и режется по высоте этажа; непривязанный вид не строится', () => {
