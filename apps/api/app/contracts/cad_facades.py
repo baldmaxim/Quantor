@@ -324,6 +324,10 @@ class FacadeViewRead(BaseModel):
     ground_line_points: list[tuple[float, float]] = Field(default_factory=list)
 
 
+class ActiveFacadeViewRead(FacadeViewRead):
+    revision_id: UUID
+
+
 class FacadeIssueRead(BaseModel):
     code: str
     message: str

@@ -9,8 +9,20 @@ import type * as queries from '@/lib/queries';
 
 import Building3dPage from './page';
 
-const url = vi.hoisted(() => ({ query: '', replace: vi.fn(), ifc: false }));
+const url = vi.hoisted(() => ({
+  query: '',
+  replace: vi.fn(),
+  ifc: false,
+  facades: false,
+  read: false,
+}));
 
+vi.mock('@/lib/session', () => ({
+  useHasPermission: (key: string) => key === 'document.read' && url.read,
+}));
+vi.mock('@/components/projects/building3d/BuildingFacades', () => ({
+  BuildingFacades: () => <p>Плоскость фасада</p>,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: url.replace }),
   usePathname: () => '/projects/p1/building3d',
@@ -88,7 +100,11 @@ vi.mock('@/components/shell/TopBar', () => ({ TopBar: () => null }));
 vi.mock('@/lib/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof queries>()),
   useMeta: () => ({ isSuccess: true }),
-  useFeatures: () => ({ 'cad.export': true, 'cad.ifc_export': url.ifc }),
+  useFeatures: () => ({
+    'cad.export': true,
+    'cad.ifc_export': url.ifc,
+    'cad.facades_v2': url.facades,
+  }),
   useProject: () => ({ data: { name: 'ЖК Пример' } }),
 }));
 vi.mock('@quantor/api-client', async (importOriginal) => ({
@@ -127,6 +143,8 @@ const open = async (query: string, masks: Partial<client.CadBuildingMasksRead>) 
 beforeEach(() => {
   vi.clearAllMocks();
   url.ifc = false;
+  url.facades = false;
+  url.read = false;
   vi.mocked(client.readCadFloorStates).mockResolvedValue({ data: testFloors([]) } as never);
 });
 
@@ -275,4 +293,53 @@ it('флаг выгрузки действует и для прямой ссыл
   await open('download=ifc', {});
   expect(await screen.findByText('Выгрузка IFC недоступна')).toBeVisible();
   expect(screen.queryByText('Выгрузка КР')).toBeNull();
+});
+
+it('вкладка фасадов есть в режиме КР независимо от флага IFC', async () => {
+  url.facades = true;
+  url.read = true;
+  await open('source=masks', {});
+  expect(await screen.findByRole('link', { name: 'Фасады' })).toHaveAttribute(
+    'href',
+    '/projects/p1/building3d?source=facades',
+  );
+  expect(screen.queryByRole('link', { name: 'Проверка IFC' })).toBeNull();
+});
+it('фасады не загружают КР и этажи', async () => {
+  url.facades = true;
+  url.ifc = true;
+  url.read = true;
+  await open('source=facades', {});
+  expect(await screen.findByText('Плоскость фасада')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Фасады' })).toHaveAttribute('aria-current', 'page');
+  expect(client.readCadBuildingMasks).not.toHaveBeenCalled();
+  expect(client.readCadFloorStates).not.toHaveBeenCalled();
+});
+it.each([
+  [false, true],
+  [true, false],
+])('прямая ссылка защищена флагом и правом чтения %s %s', async (enabled, read) => {
+  url.facades = enabled;
+  url.read = read;
+  await open('source=facades', {});
+  expect(await screen.findByText('Просмотр фасадов недоступен')).toBeVisible();
+  expect(screen.queryByText('Плоскость фасада')).toBeNull();
+});
+
+it('АР загружается только по отдельной ссылке и сохраняет том КР при возврате', async () => {
+  url.read = true;
+  await open('source=ar&volume=kr2&frame=volume', {});
+  expect(await screen.findByText('Конструкции по листам АР')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'АР' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '3D-модель' })).toHaveAttribute(
+    'href',
+    '/projects/p1/building3d?source=masks&volume=kr2&frame=volume',
+  );
+  expect(client.readCadBuildingMasks).not.toHaveBeenCalled();
+});
+it('прямая ссылка на АР учитывает право чтения', async () => {
+  url.read = false;
+  await open('source=ar', {});
+  expect(await screen.findByText('Просмотр АР недоступен')).toBeVisible();
+  expect(screen.queryByText('Конструкции по листам АР')).toBeNull();
 });

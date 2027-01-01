@@ -22,6 +22,7 @@ interface IBuildingViewerCanvasProps {
   /** Наведённый этаж (мышь или список): подсвечивается. */
   readonly hoverKey: string | null;
   readonly exploded: boolean;
+  readonly showPending: boolean;
   /** Замер по двум точкам вместо выбора этажа. */
   readonly measuring: boolean;
   /** Команда «Вписать»: счётчик, чтобы повторное нажатие не терялось. */
@@ -51,6 +52,7 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   selectedKey,
   hoverKey,
   exploded,
+  showPending,
   measuring,
   fitSeq,
   calcItems,
@@ -67,15 +69,21 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
     () => (allGroups === null ? buildViewerPlan(floors) : buildAllGroupsPlan(floors, allGroups)),
     [floors, allGroups],
   );
+  const pendingVisible =
+    showPending &&
+    !measuring &&
+    plan?.floors.some(
+      (spec) => (selectedKey === null || selectedKey === spec.key) && spec.pendingContours?.length,
+    );
   const byKey = useMemo(() => new Map(floors.map((floor) => [floorKey(floor), floor])), [floors]);
   const [tip, setTip] = useState<{ key: string; x: number; y: number } | null>(null);
 
   // Колбэки читаются в момент события: смена пропсов движок не пересоздаёт.
   const handlers = useRef({ onHover, onSelect, onOpenDetail, onError });
-  const state = useRef({ selectedKey, hoverKey, exploded });
+  const state = useRef({ selectedKey, hoverKey, exploded, showPending });
   useEffect(() => {
     handlers.current = { onHover, onSelect, onOpenDetail, onError };
-    state.current = { selectedKey, hoverKey, exploded };
+    state.current = { selectedKey, hoverKey, exploded, showPending };
   });
 
   useEffect(() => {
@@ -106,7 +114,7 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
     const current = view.current;
     if (current === null) return;
     current.setPlan(plan, readBuildingViewerColors());
-    current.setStyle(state.current.selectedKey, state.current.hoverKey);
+    current.setStyle(state.current.selectedKey, state.current.hoverKey, state.current.showPending);
     current.setExploded(state.current.exploded);
   }, [plan]);
 
@@ -126,8 +134,8 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
   }, [plan, calcItems, theme]);
 
   useEffect(() => {
-    view.current?.setStyle(selectedKey, hoverKey);
-  }, [selectedKey, hoverKey]);
+    view.current?.setStyle(selectedKey, hoverKey, showPending);
+  }, [selectedKey, hoverKey, showPending]);
 
   useEffect(() => {
     view.current?.setExploded(exploded);
@@ -153,6 +161,15 @@ export const BuildingViewerCanvas: FC<IBuildingViewerCanvasProps> = ({
         aria-label="Здание: этажи в объёме. Вращение - перетаскиванием, масштаб - колесом или щипком. Щелчок по этажу выбирает его, повторный щелчок или Esc снимает выбор"
         className="relative h-full w-full cursor-grab overflow-hidden active:cursor-grabbing"
       />
+      {pendingVisible && (
+        <span className="pointer-events-none absolute bottom-[var(--s-3)] left-1/2 inline-flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-[var(--s-2)] rounded-full border border-border bg-surface-raised px-[var(--s-3)] py-[var(--s-1)] text-xs text-text">
+          <span
+            aria-hidden="true"
+            className="h-2 w-4 rounded-sm border-2 border-[var(--site-thickening)]"
+          />
+          Контуры стен без высоты
+        </span>
+      )}
       {tipFloor && tip && (
         <div
           role="tooltip"

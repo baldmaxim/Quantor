@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useMemo } from 'react';
 
+import { BuildingViewerLazy } from '@/components/projects/building3d/BuildingViewerLazy';
 import { TopBar } from '@/components/shell/TopBar';
 import { Button, EmptyState, SkeletonRows } from '@/components/ui';
 import { BuildingBar } from '@/components/projects/building3d/BuildingBar';
@@ -34,6 +35,11 @@ import { useHasPermission } from '@/lib/session';
 import { useOpenSheet } from '@/lib/overview/use-open-sheet';
 import { useFeatures, useMeta, useProject } from '@/lib/queries';
 
+const BuildingFacades = dynamic(
+  () => import('@/components/projects/building3d/BuildingFacades').then((m) => m.BuildingFacades),
+  { ssr: false, loading: () => <SkeletonRows rows={5} /> },
+);
+
 const SlabPreview = dynamic(
   () => import('@/components/projects/building3d/SlabPreview').then((m) => m.SlabPreview),
   { ssr: false, loading: () => <SkeletonRows rows={6} /> },
@@ -52,7 +58,7 @@ const ProjectIfc = dynamic(
   { ssr: false, loading: () => <SkeletonRows rows={6} /> },
 );
 
-/** Общая модель по КР. АР доступен как источник для сверки и работы с листом. */
+/** Общая модель КР по умолчанию. Явный выбор АР сохраняет его собственные группы и отметки. */
 interface IPageProps {
   params: Promise<{ projectId: string }>;
 }
@@ -78,10 +84,14 @@ const Building3dPage = ({ params }: IPageProps) => {
       : 'volume';
   const project = useProject(projectId);
   const source = searchParams.get('source');
+  const architecture = !ifc && source === 'ar';
+  const facades = !ifc && source === 'facades';
+  const canRead = useHasPermission('document.read');
+  const hasFacades = features['cad.facades_v2'] === true && canRead;
   const quantities = source === 'monolith';
   const comparing = source === 'compare';
   // Разделы со своим запросом: ни маски, ни стены здания им не нужны.
-  const standalone = quantities || comparing || ifc;
+  const standalone = quantities || comparing || ifc || facades || architecture;
   useMonolithVolumes(projectId, access === 'open' && !standalone);
   const masks = useBuildingMasks(projectId, access === 'open' && !standalone);
   const preview = masks.data?.preview;
@@ -122,7 +132,10 @@ const Building3dPage = ({ params }: IPageProps) => {
   const hasModel = Boolean(preview || site || volumes.length);
   const showList = searchParams.get('list') === '1' || !hasModel;
   const choosing = masks.isPending && showMasks;
-  const states = useProjectFloors(projectId, access === 'open' && !ifc);
+  const states = useProjectFloors(
+    projectId,
+    access === 'open' && !ifc && !facades && (!architecture || canRead),
+  );
   const places = useMemo(() => sheetPlaces(states.data), [states.data]);
   const canWrite = useHasPermission('document.upload');
   const openSheet = useOpenSheet(projectId);
@@ -149,13 +162,18 @@ const Building3dPage = ({ params }: IPageProps) => {
   const bar = (
     <>
       <TopBar project={shown} section="building" />
-      {access === 'open' && isIfcEnabled(features) && (
+      {access === 'open' && (isIfcEnabled(features) || canRead || facades) && (
         <BuildingTabs
           projectId={projectId}
           volume={volume}
           frame={frame}
           checking={checking}
           exporting={exporting}
+          ifcEnabled={isIfcEnabled(features)}
+          architecture={architecture}
+          architectureEnabled={canRead}
+          facadesEnabled={hasFacades}
+          facades={facades}
         />
       )}
     </>
@@ -171,6 +189,32 @@ const Building3dPage = ({ params }: IPageProps) => {
       </>
     );
   }
+
+  if (facades)
+    return (
+      <>
+        {bar}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-bg">
+          {access === 'pending' ? (
+            <SkeletonRows rows={5} />
+          ) : hasFacades ? (
+            <BuildingFacades
+              projectId={projectId}
+              key={projectId}
+              selectedId={searchParams.get('facade')}
+              onSelect={(id) => {
+                const next = new URLSearchParams(searchParams.toString());
+                next.set('facade', id);
+                router.replace(pathname + '?' + next.toString(), { scroll: false });
+              }}
+              openSheet={openSheet}
+            />
+          ) : (
+            <EmptyState title="Просмотр фасадов недоступен" />
+          )}
+        </main>
+      </>
+    );
 
   if (ifc)
     return (
@@ -245,6 +289,7 @@ const Building3dPage = ({ params }: IPageProps) => {
   );
   let barTitle = listed ? 'Листы КР' : 'Модель здания';
   if (quantities) barTitle = 'Таблицы монолита';
+  if (architecture) barTitle = 'Модель АР';
   if (comparing) barTitle = 'АР и КР';
   const backHref = standalone || hasModel || missing ? pathname : null;
   const chrome: IBuildingChrome = {
@@ -259,10 +304,12 @@ const Building3dPage = ({ params }: IPageProps) => {
       : null,
     onOpenSheet: openSheet.open,
     masksUnverified:
-      masks.data?.sources.some(
+      architecture ||
+      (masks.data?.sources.some(
         ({ sheets }) =>
           !sheets || sheets.some((sheet) => sheet.has_masks && sheet.mask_status !== 'approved'),
-      ) ?? true,
+      ) ??
+        true),
     volumesHref: `/projects/${projectId}/vor`,
     picker:
       showMasks && masks.data && (masks.data.assemblies?.length || drafts.length) ? (
@@ -303,7 +350,9 @@ const Building3dPage = ({ params }: IPageProps) => {
               {openSheet.error}
             </p>
           )}
-          {!inShell && <BuildingBar title={barTitle} backHref={backHref} menu={menu} />}
+          {!inShell && !architecture && (
+            <BuildingBar title={barTitle} backHref={backHref} menu={menu} />
+          )}
           {!standalone && states.isError && !states.data && (
             <div
               role="alert"
@@ -341,7 +390,33 @@ const Building3dPage = ({ params }: IPageProps) => {
                 одного корпуса.
               </p>
             ) : null)}
-          {comparing ? (
+          {architecture ? (
+            canRead ? (
+              <BuildingViewerLazy
+                key={projectId}
+                projectId={projectId}
+                selection={{
+                  group: searchParams.get('group'),
+                  floor: searchParams.get('floor'),
+                  detail: searchParams.get('detail') === '1',
+                }}
+                onSelectionChange={({ group, floor, detail }) => {
+                  const next = new URLSearchParams({ source: 'ar' });
+                  if (volume) {
+                    next.set('volume', volume);
+                    next.set('frame', frame);
+                  }
+                  if (group) next.set('group', group);
+                  if (floor) next.set('floor', floor);
+                  if (floor && detail) next.set('detail', '1');
+                  open(next.toString());
+                }}
+                onOpenSheet={(floor) => openSheet.open(floor)}
+              />
+            ) : (
+              <EmptyState title="Просмотр АР недоступен" />
+            )
+          ) : comparing ? (
             <MonolithSourceReport
               key={projectId}
               projectId={projectId}

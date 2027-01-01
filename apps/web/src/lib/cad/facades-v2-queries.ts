@@ -8,12 +8,14 @@
  */
 
 import {
+  listActiveFacadeViews,
   listCadFacadeBindings,
   listCadFacadeLegend,
   patchCadFacadeLegend,
   putCadFacadeBinding,
   readCadFacadeTakeoff,
   reclassifyCadFacadeElement,
+  type ActiveFacadeViewRead,
   type FacadeBindingManualRequest,
   type FacadeBindingRead,
   type FacadeElementReclassifyRequest,
@@ -72,6 +74,25 @@ export const facadeV2Keys = {
   takeoff: (projectId: string, revisionId: string | null, revealDepthMm: number | null) =>
     [...scopeKey(projectId, revisionId), 'takeoff', revealDepthMm] as const,
 };
+
+/** Листы и окна есть и у томов без легенды отделки. */
+export const useActiveFacadeViews = (
+  projectId: string,
+  enabled: boolean,
+): UseQueryResult<ActiveFacadeViewRead[], unknown> =>
+  useQuery({
+    queryKey: [...scopeKey(projectId, null), 'active-views'],
+    enabled,
+    staleTime: STALE_MS,
+    queryFn: async () =>
+      unwrap(
+        await listActiveFacadeViews({
+          throwOnError: true,
+          path: { project_id: projectId },
+        }),
+      ),
+    retry: retryNetworkOnly,
+  });
 
 /** Образцы отделки из условных обозначений листов. */
 export const useFacadeLegend = (

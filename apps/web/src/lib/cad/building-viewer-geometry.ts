@@ -70,6 +70,8 @@ export interface IViewerLevel {
 
 export interface IViewerFloorSpec extends IBuildingFloorSpec {
   readonly walls: readonly IViewerWall[];
+  /** Проверка высот АР. Только замкнутые линии на отметке этажа, без тел. */
+  readonly pendingContours?: readonly (readonly Point2[])[];
   /** Окна этажа с высотой; пусто - окон нет или контуры не запрошены. */
   readonly windows: readonly IViewerWindow[];
   /** Участки уровней плиты; пусто - одна плита по `shell`. */
@@ -232,14 +234,17 @@ export const buildViewerPlan = (floors: readonly CadBuilding3dFloorRead[]): IVie
   const height = (mm: number): number => (mm - base.center.z) / MM_IN_M;
   const specs: IViewerFloorSpec[] = base.floors.map((spec) => {
     const walls: IViewerWall[] = [];
+    const pendingContours: Point2[][] = [];
     for (const wall of spec.floor.walls ?? []) {
-      // Контур остаётся на листе, но общая высота этажа не доказывает верх перегородки.
-      if (wall.height_pending) continue;
       const material = wallMaterialOf(wall.kind);
       const outline = cleanOutline(wall.shell);
       if (material === null || outline === null) continue;
       const shell = outline.map(toPlan);
       if (polygonAreaM2(shell) < MIN_AREA_M2) continue;
+      if (wall.height_pending) {
+        pendingContours.push(shell);
+        continue;
+      }
       const top = wall.top_mm;
       walls.push(
         top === null || top === undefined
@@ -276,6 +281,7 @@ export const buildViewerPlan = (floors: readonly CadBuilding3dFloorRead[]): IVie
     return {
       ...spec,
       walls,
+      ...(pendingContours.length ? { pendingContours } : {}),
       windows,
       levels,
       tone: sheetFloorTone(spec.floor),

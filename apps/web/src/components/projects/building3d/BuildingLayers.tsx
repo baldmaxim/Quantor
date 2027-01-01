@@ -43,6 +43,7 @@ const NO_AR: readonly ArKind[] = [];
 interface IBuildingLayersProps {
   readonly off: ReadonlySet<BuildingKind>;
   readonly onOff: (next: ReadonlySet<BuildingKind>) => void;
+  readonly pending?: { readonly visible: boolean; readonly onChange: (value: boolean) => void };
   readonly exploded: boolean;
   /** Замер идёт по собранному зданию: разнесённые этажи дали бы неверное расстояние. */
   readonly explodeDisabled: boolean;
@@ -84,12 +85,30 @@ export const BuildingLayers: FC<IBuildingLayersProps> = ({
   onExploded,
   calc,
   tones,
+  pending,
   arKinds = NO_AR,
   facades,
 }) => (
   <div className="divide-y divide-border">
     <PanelGroup title="Показать">
       <KindChecks kinds={KINDS} off={off} onOff={onOff} />
+      {pending && (
+        <>
+          <Check checked={pending.visible} onChange={pending.onChange}>
+            <span className="inline-flex items-center gap-[var(--s-2)]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-4 rounded-sm border-2 border-[var(--site-thickening)]"
+              />
+              Контуры без высоты
+            </span>
+          </Check>
+          <p className="text-xs text-muted">
+            Янтарные линии показывают план стен на отметке этажа. Выберите этаж и сверьте высоты по
+            листу.
+          </p>
+        </>
+      )}
     </PanelGroup>
     {arKinds.length > 0 && (
       <PanelGroup title="Элементы АР">

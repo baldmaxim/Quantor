@@ -5,6 +5,128 @@ export type ClientOptions = {
 };
 
 /**
+ * ActiveFacadeViewRead
+ */
+export type ActiveFacadeViewRead = {
+    /**
+     * Axes
+     */
+    axes: Array<FacadeAxis>;
+    /**
+     * Axis From
+     */
+    axis_from: string | null;
+    /**
+     * Axis To
+     */
+    axis_to: string | null;
+    /**
+     * Bbox
+     */
+    bbox: [
+        number,
+        number,
+        number,
+        number
+    ];
+    /**
+     * Body
+     */
+    body: 'vector' | 'raster';
+    /**
+     * Corps
+     */
+    corps: string | null;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Decided By
+     */
+    decided_by: string | null;
+    /**
+     * Elements V2
+     */
+    elements_v2?: Array<FacadeElementV2>;
+    /**
+     * Floors
+     */
+    floors: Array<FacadeFloor>;
+    /**
+     * Ground Line Points
+     */
+    ground_line_points?: Array<[
+        number,
+        number
+    ]>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Issues V2
+     */
+    issues_v2?: Array<FacadeIssue>;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Marks
+     */
+    marks: Array<FacadeMark>;
+    /**
+     * Mm Per Pt
+     */
+    mm_per_pt: number | null;
+    /**
+     * Page Index
+     */
+    page_index: number;
+    /**
+     * Residual Mm
+     */
+    residual_mm: number | null;
+    /**
+     * Revision Id
+     */
+    revision_id: string;
+    /**
+     * Scale Status
+     */
+    scale_status: 'fitted' | 'weak' | 'text_only' | 'none';
+    /**
+     * Section
+     */
+    section: string | null;
+    /**
+     * Seq
+     */
+    seq: number;
+    /**
+     * Status
+     */
+    status: 'candidate' | 'accepted' | 'rejected';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * View Key
+     */
+    view_key: string;
+    /**
+     * Window Count
+     */
+    window_count: number;
+    /**
+     * Windows
+     */
+    windows: Array<FacadeWindow>;
+};
+
+/**
  * AdminJobRead
  *
  * Задание в эксплуатационном виде.
@@ -37156,6 +37278,38 @@ export type ReadCadFacadeTakeoffResponses = {
 };
 
 export type ReadCadFacadeTakeoffResponse = ReadCadFacadeTakeoffResponses[keyof ReadCadFacadeTakeoffResponses];
+
+export type ListActiveFacadeViewsData = {
+    body?: never;
+    path: {
+        /**
+         * Project Id
+         */
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/cad/facades/views';
+};
+
+export type ListActiveFacadeViewsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListActiveFacadeViewsError = ListActiveFacadeViewsErrors[keyof ListActiveFacadeViewsErrors];
+
+export type ListActiveFacadeViewsResponses = {
+    /**
+     * Response List Active Facade Views
+     *
+     * Successful Response
+     */
+    200: Array<ActiveFacadeViewRead>;
+};
+
+export type ListActiveFacadeViewsResponse = ListActiveFacadeViewsResponses[keyof ListActiveFacadeViewsResponses];
 
 export type DecideCadFacadeViewsData = {
     body: FacadesDecide;

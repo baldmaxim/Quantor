@@ -32,6 +32,8 @@ export type Part =
 export interface IFloorEntry {
   readonly key: string;
   readonly group: THREE.Group;
+  /** Не входит в meshes, поэтому не перехватывает выбор и замеры. */
+  readonly pending?: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   /** Смещение по высоте при полном разнесении, м. */
   readonly offset: number;
   /** Этаж здания, не поставленного на объект: рисуется полупрозрачным. */
@@ -90,6 +92,35 @@ const addWindows = (meshes: Map<Part, FloorMesh>, spec: SceneFloor): void => {
   }
 };
 
+/** Один буфер отрезков на этаж, включая замыкающие рёбра. Координата Y строго по плите. */
+const pendingLines = (spec: SceneFloor): IFloorEntry['pending'] => {
+  const rings = spec.pendingContours;
+  if (!rings?.length) return undefined;
+  const positions = new Float32Array(rings.reduce((size, ring) => size + ring.length * 6, 0));
+  let index = 0;
+  for (const ring of rings) {
+    let previous = ring.at(-1);
+    if (!previous) continue;
+    for (const point of ring) {
+      positions[index++] = previous[0];
+      positions[index++] = spec.slabTop;
+      positions[index++] = -previous[1];
+      positions[index++] = point[0];
+      positions[index++] = spec.slabTop;
+      positions[index++] = -point[1];
+      previous = point;
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const lines = new THREE.LineSegments(
+    geometry,
+    new THREE.LineBasicMaterial({ transparent: true, depthWrite: false }),
+  );
+  lines.renderOrder = 2;
+  return lines;
+};
+
 /** Меши этажа: плита, стены двух материалов (слиянием), а без стен - прозрачный объём этажа. */
 export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null => {
   const meshes = new Map<Part, FloorMesh>();
@@ -111,6 +142,12 @@ export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null
         : mergeShells([spec.shell, ...(spec.extraShells ?? [])], spec.slabBottom, spec.slabTop);
       if (!slab) continue;
       const mesh = makeMesh(slab, spec.key);
+      // Смещаем глубину растеризации плиты вместо подмены отметки контуров.
+      if (spec.pendingContours?.length) {
+        mesh.material.polygonOffset = true;
+        mesh.material.polygonOffsetFactor = 1;
+        mesh.material.polygonOffsetUnits = 1;
+      }
       if (spec.surfaceOnly) mesh.material.side = THREE.DoubleSide;
       meshes.set(tone, mesh);
     }
@@ -173,6 +210,7 @@ export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null
   }
   addWindows(meshes, spec);
   if (
+    !spec.pendingContours?.length &&
     !spec.maskVerticals &&
     !meshes.has('beam') &&
     !meshes.has('monolith') &&
@@ -193,7 +231,10 @@ export const buildFloor = (spec: SceneFloor, offset: number): IFloorEntry | null
   const group = new THREE.Group();
   group.userData.floorKey = spec.key;
   for (const mesh of meshes.values()) group.add(mesh);
+  const pending = pendingLines(spec);
+  if (pending) group.add(pending);
   return {
+    pending,
     key: spec.key,
     group,
     offset,

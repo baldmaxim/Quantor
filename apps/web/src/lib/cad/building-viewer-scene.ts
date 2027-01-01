@@ -53,7 +53,7 @@ export interface IBuildingViewer {
   /** Новые цвета темы без пересборки модели и без сдвига камеры. */
   setColors: (colors: IBuildingViewerColors) => void;
   /** Выбранный этаж (акцент) и наведённый (подсветка); остальные этажи при выборе приглушаются. */
-  setStyle: (selectedKey: string | null, hoverKey: string | null) => void;
+  setStyle: (selectedKey: string | null, hoverKey: string | null, showPending?: boolean) => void;
   setExploded: (exploded: boolean) => void;
   /** Замер: щелчок ставит точку вместо выбора этажа; выключение убирает замер. */
   setMeasuring: (measuring: boolean) => void;
@@ -135,6 +135,7 @@ export const createBuildingViewer = (
   let entries: IFloorEntry[] = [];
   let pickTargets: THREE.Object3D[] = [];
   let colors: IBuildingViewerColors = readBuildingViewerColors();
+  let showPending = true;
   let selectedKey: string | null = null;
   let hoverKey: string | null = null;
   let exploded = false;
@@ -290,6 +291,12 @@ export const createBuildingViewer = (
       const limit = Math.min(ghost, dimmed ? 0.3 : 1);
       const review = paintReview && plan?.reviewKeys?.has(entry.key) === true;
       const tintShare = review ? REVIEW_TINT_SHARE : 1;
+      if (entry.pending) {
+        entry.pending.visible =
+          paintReview && showPending && !dimmed && !plan?.hidden?.has(entry.key);
+        entry.pending.material.color.set(colors[REVIEW_TONE]);
+        entry.pending.material.opacity = selected || hovered ? 1 : Math.min(ghost, 0.72);
+      }
       ar.style(entry.key, colors, {
         tint: lookTint(selected, hovered),
         limit: hovered && limit < 1 ? 0.6 : limit,
@@ -500,7 +507,8 @@ export const createBuildingViewer = (
       drawElement();
       requestRender();
     },
-    setStyle: (nextSelected, nextHover) => {
+    setStyle: (nextSelected, nextHover, nextPending = true) => {
+      showPending = nextPending;
       selectedKey = nextSelected;
       hoverKey = nextHover;
       applyStyle();
