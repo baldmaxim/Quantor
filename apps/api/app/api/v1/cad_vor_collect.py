@@ -195,10 +195,16 @@ class _Repeats:
 
 
 async def _repeated_plans(
-    session: SessionDep, storage: StorageDep, inputs: cad_building3d_assembly._Inputs
+    session: SessionDep,
+    storage: StorageDep,
+    context: TenantScope,
+    project: Project,
+    inputs: cad_building3d_assembly._Inputs,
 ) -> _Repeats:
     """Повторы этажей по сборке «Здания»: ВОР складывает те же листы и конструкции, что в 3D."""
-    building = (await cad_building3d_assembly._assemble(session, storage, inputs)).building
+    building = await cad_building3d_assembly.build_building3d(
+        session, storage, workspace_id=context.tenant, project_id=project.id, inputs=inputs
+    )
 
     def skipped(reason: CadBuilding3dServiceReason) -> dict[_ViewKey, str]:
         return {
@@ -332,7 +338,7 @@ async def collect(
             collected.other_sections += 1
         else:
             collected.not_in_calc += 1
-    repeats = await _repeated_plans(session, storage, inputs)
+    repeats = await _repeated_plans(session, storage, context, project, inputs)
     collected.overview_warnings.extend(repeats.warnings)
     sheets = inputs.sheets
     shared = ProjectTotalsCache(
