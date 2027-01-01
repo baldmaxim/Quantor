@@ -53,3 +53,16 @@ def test_walls_outdated(
     generator: str | None, has_slab: bool, current: str | None, expected: bool
 ) -> None:
     assert walls_outdated(generator, has_slab, current) is expected
+
+
+def test_pipeline_keeps_successful_geometry_for_crash_only_patch() -> None:
+    from app.domain import JobStatus
+    from app.models import Job
+    from app.services import cad_pipeline
+    from app.services.cad_pins import PinnedVersions
+
+    ready = Job(status=JobStatus.SUCCEEDED, payload={})
+    wall = Job(status=JobStatus.SUCCEEDED, payload={"generator_version": "cad_walls.v1.38"})
+    for version, stale in [("cad_walls.v1.38.1", False), ("cad_walls.v1.39", True)]:
+        pins = PinnedVersions(convert=None, walls=version, zones=None)
+        assert bool(cad_pipeline._stale(ready, {1: wall}, None, pins)) is stale

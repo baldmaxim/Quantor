@@ -30,6 +30,15 @@ def parse_walls_version(value: str | None) -> VersionTuple | None:
     return int(major), int(minor or 0), int(patch or 0)
 
 
+def compatible_patch(generator: str | None, current: str | None) -> bool:
+    """1.38.1 устраняет падение на пустой части без изменения ранее рассчитанных стен."""
+    return parse_walls_version(generator) == (1, 38, 0) and parse_walls_version(current) == (
+        1,
+        38,
+        1,
+    )
+
+
 def walls_outdated(generator: str | None, has_slab: bool, current: str | None) -> bool:
     """Файл конструкций устарел: нет плиты, версия генератора не читается или старше закреплённой.
 
@@ -43,8 +52,7 @@ def walls_outdated(generator: str | None, has_slab: bool, current: str | None) -
     pinned = parse_walls_version(current)
     if pinned is None:
         return False
-    # Патч 1.38.1 устраняет падение на пустой части. Уже построенные стены совместимы.
-    if parsed == (1, 38, 0) and pinned == (1, 38, 1):
+    if compatible_patch(generator, current):
         return False
     return parsed < pinned
 
