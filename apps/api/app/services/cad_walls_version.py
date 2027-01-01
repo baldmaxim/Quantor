@@ -43,6 +43,9 @@ def walls_outdated(generator: str | None, has_slab: bool, current: str | None) -
     pinned = parse_walls_version(current)
     if pinned is None:
         return False
+    # Патч 1.38.1 устраняет падение на пустой части. Уже построенные стены совместимы.
+    if parsed == (1, 38, 0) and pinned == (1, 38, 1):
+        return False
     return parsed < pinned
 
 
