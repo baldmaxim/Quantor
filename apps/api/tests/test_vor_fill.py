@@ -952,10 +952,14 @@ async def test_removed_document_and_repeated_plan_do_not_enter_volumes(
         assert (await api.get(fill)).json()["objects"]
         floor = (await api.get(building_url)).json()["floors"][0]
 
-        real = cad_building3d_assembly.build_building3d
+        real = cad_building3d_assembly._assemble
 
-        async def with_duplicate(*args: Any, **kwargs: Any) -> Any:
-            built = await real(*args, **kwargs)
+        async def with_duplicate(
+            session: AsyncSession,
+            storage: FakeObjectStorage,
+            inputs: cad_building3d_assembly._Inputs,
+        ) -> cad_building3d_assembly.Assembly:
+            built = await real(session, storage, inputs)
             repeated = CadBuilding3dServiceSheetRead.model_validate(
                 {
                     **{k: floor[k] for k in ("job_id", "revision_id", "page_index", "view")},
@@ -965,10 +969,12 @@ async def test_removed_document_and_repeated_plan_do_not_enter_volumes(
                     "message": "дубль плана",
                 }
             )
-            return built.model_copy(update={"service_sheets": [repeated]})
+            return dataclasses.replace(
+                built, building=built.building.model_copy(update={"service_sheets": [repeated]})
+            )
 
         with monkeypatch.context() as patch:
-            patch.setattr(cad_building3d_assembly, "build_building3d", with_duplicate)
+            patch.setattr(cad_building3d_assembly, "_assemble", with_duplicate)
             body = (await api.get(fill)).json()
         assert body["objects"] == [] and body["skipped_sheets"] == ["дубль плана"]
         assert any("повторных планов этажа - 1" in w for w in body["warnings"])
@@ -1006,11 +1012,16 @@ async def test_general_plan_adds_only_what_its_parts_do_not_have(
         assert {"masonry|200|", "masonry|100|", "door||1000x2100"} <= set(before)
         floor = (await api.get(f"/api/v1/projects/{project_id}/cad/building3d")).json()["floors"][0]
         address = {k: floor[k] for k in ("job_id", "revision_id", "page_index", "view", "label")}
-        real = cad_building3d_assembly.build_building3d
+        real = cad_building3d_assembly._assemble
 
-        def patched(update: dict[str, Any]) -> Callable[..., Any]:
-            async def build(*args: Any, **kwargs: Any) -> Any:
-                return (await real(*args, **kwargs)).model_copy(update=update)
+        def patched(update: dict[str, object]) -> Callable[..., object]:
+            async def build(
+                session: AsyncSession,
+                storage: FakeObjectStorage,
+                inputs: cad_building3d_assembly._Inputs,
+            ) -> cad_building3d_assembly.Assembly:
+                built = await real(session, storage, inputs)
+                return dataclasses.replace(built, building=built.building.model_copy(update=update))
 
             return build
 
@@ -1021,7 +1032,7 @@ async def test_general_plan_adds_only_what_its_parts_do_not_have(
         with monkeypatch.context() as patch:
             patch.setattr(
                 cad_building3d_assembly,
-                "build_building3d",
+                "_assemble",
                 patched({"reduced_sheets": [reduced], "warnings": [warning]}),
             )
             body = (await api.get(fill)).json()
@@ -1045,7 +1056,7 @@ async def test_general_plan_adds_only_what_its_parts_do_not_have(
         with monkeypatch.context() as patch:
             patch.setattr(
                 cad_building3d_assembly,
-                "build_building3d",
+                "_assemble",
                 patched({"service_sheets": [covered]}),
             )
             body = (await api.get(fill)).json()
