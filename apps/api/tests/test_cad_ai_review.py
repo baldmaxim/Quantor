@@ -464,6 +464,7 @@ async def test_prepare_writes_project_context_and_recovers_in_savepoint(
     )
 
     nested_entered = False
+    pending_at_flush: list[bool] = []
 
     class _Session:
         async def get(self, model: Any, obj_id: Any) -> Any:
@@ -482,6 +483,7 @@ async def test_prepare_writes_project_context_and_recovers_in_savepoint(
         async def begin_nested(self) -> Any:
             nonlocal nested_entered
             nested_entered = True
+            pending_at_flush.append("prompt_version_id" in review_job.payload)
             yield
 
     monkeypatch.setattr(ai_review, "_download", AsyncMock())
@@ -494,6 +496,8 @@ async def test_prepare_writes_project_context_and_recovers_in_savepoint(
 
     await ai_review._prepare(cast(AsyncSession, _Session()), review_job, AsyncMock(), tmp_path)
     assert nested_entered is True
+    assert not any(pending_at_flush)
+    assert review_job.payload["prompt_version_id"] == str(PROMPT_ID)
     assert json.loads((tmp_path / "project_context.json").read_text(encoding="utf-8")) == {}
 
 

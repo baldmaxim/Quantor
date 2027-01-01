@@ -452,7 +452,6 @@ async def _prepare(
         "prompt_version_id": str(prompt.id),
         "prompt_version": prompt.version,
     }
-    job.payload = {**job.payload, **prompt_ref}
     # Текст дословно, без перекодирования: по этим байтам считается prompt_sha256.
     (root / "prompt.txt").write_bytes((prompt.text + PACK_PROMPT_BLOCK).encode())
     manifest = {
@@ -469,25 +468,32 @@ async def _prepare(
         "view_zone": _view_zone_of(walls.payload),
     }
     (root / "manifest.json").write_bytes(cad.params_bytes(manifest))
-    project = await session.get(Project, job.project_id) if job.project_id is not None else None
-    project_context_payload: dict[str, Any] = {}
-    if project is not None:
-        from app.services import cad_project_context
+    # begin_nested всегда вызывает flush. Если заранее записать payload, UPDATE
+    # заблокирует heartbeat в другой сессии на всё время сборки большого проекта.
+    try:
+        project = await session.get(Project, job.project_id) if job.project_id is not None else None
+        project_context_payload: dict[str, Any] = {}
+        if project is not None:
+            from app.services import cad_project_context
 
-        try:
-            # Савепоинт: ошибка БД при сборке контекста не переводит сессию в aborted.
-            async with session.begin_nested():
-                ctx = await cad_project_context.build_project_context(
-                    session,
-                    storage,
-                    project=project,
-                    focus_revision_id=revision_id,
-                    focus_page_index=payload["page_index"],
-                    focus_view=payload["view"],
+            try:
+                # Савепоинт: ошибка БД при сборке контекста не переводит сессию в aborted.
+                async with session.begin_nested():
+                    ctx = await cad_project_context.build_project_context(
+                        session,
+                        storage,
+                        project=project,
+                        focus_revision_id=revision_id,
+                        focus_page_index=payload["page_index"],
+                        focus_view=payload["view"],
+                    )
+                project_context_payload = ctx.model_dump(mode="json", by_alias=True)
+            except Exception:
+                log.warning(
+                    "cad_ai_review_project_context_skipped", job_id=str(job.id), exc_info=True
                 )
-            project_context_payload = ctx.model_dump(mode="json", by_alias=True)
-        except Exception:
-            log.warning("cad_ai_review_project_context_skipped", job_id=str(job.id), exc_info=True)
+    finally:
+        job.payload = {**job.payload, **prompt_ref}
     (root / "project_context.json").write_text(
         json.dumps(project_context_payload, ensure_ascii=False), encoding="utf-8"
     )
